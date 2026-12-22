@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.22 12:10';
+const BUILD = '2026.12.22 13:03';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -67313,6 +67313,9 @@ async function runExtPP(mode = 'offline', opts = {}) {
  */
 let ppAutoTimer = null, ppAutoPending = false;
 function scheduleAutoPP() {
+  // веб-сайтда (саҳифа window.__gazPPManual = true берса) pandapipes фақат тугма билан: ҳар бир очувчи 78 МБ пакетни
+  // юкламасин ва ҳисобот фон ҳисобини кутмасин (Render, 22.12.2026: тўлиқ ҳисобот 138 с → 41 с)
+  if (typeof window !== 'undefined' && window.__gazPPManual === true) return;
   clearTimeout(ppAutoTimer); ppAutoPending = true;
   ppAutoTimer = setTimeout(async () => {
     ppAutoPending = false;
