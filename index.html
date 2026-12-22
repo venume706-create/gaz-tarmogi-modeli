@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="uz-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Gaz taqsimlash tarmoqlarining gidravlik hisobi: bosim va sarf rejimlar boʻyicha, hisobotlar. Bitta HTML fayl, server kerak emas.">
+<!-- жадваллардаги рақамлар телефон рақами деб белгиланмайди (мобил браузерлар) -->
+<meta name="format-detection" content="telephone=no">
+<title>Gaz tarmogʻi gidravlik modeli</title>
+<style>
+/* Дизайн: тўқ «бошқарув панели» — чапда бўлимлар рўйхати, ҳар бир вазифа учун алоҳида экран.
+   [RU] Тёмный дашборд: слева список функций по группам, у каждой функции свой экран. Шрифты системные — офлайн тот же вид. */
+:root{
+  --bg:#0e131f;--bg2:#0a0e18;--panel:#161d2c;--panel2:#1b2436;--soft:#202b40;--line:#2a3550;--line2:#1f2941;
+  --ink:#e9eefb;--ink2:#cbd5ea;--muted:#95a3c0;--accent:#4d8dff;--accent-soft:#1d2b48;--accent-ink:#ffffff;
+  --ok:#3ddc84;--ok-bg:#0f2f21;--warn:#ffb020;--warn-bg:#352611;--bad:#ff5f6d;--bad-bg:#3a1620;--info:#6fb3ff;--tip-bg:#13243c;
+  --input:#0f1626;--grid:#222c44;--sh:0 1px 2px rgba(0,0,0,.4),0 8px 24px -12px rgba(0,0,0,.6);--sh2:0 2px 6px rgba(0,0,0,.45);
+  --r:10px;--r2:7px;--hd:"Segoe UI Semibold","Segoe UI",system-ui,Arial,sans-serif;--mono:"Cascadia Mono",Consolas,"Courier New",monospace;
+  /* 01.12.2026 (ТТ 4.3.4: Chrome 90+, Firefox 85+, Edge 90+): color-mix функцияси ўрнига олдиндан ҳисобланган аралаш ранглар (--mx-асос-фоиз[-иккинчи ранг]) */
+  --mx-accent-30:rgba(77,141,255,.3);--mx-accent-35:rgba(77,141,255,.35);--mx-accent-40-line:#385896;--mx-accent-55-7c5cff:#6277ff;--mx-accent-70:rgba(77,141,255,.7);--mx-accent-80:rgba(77,141,255,.8);--mx-accent-9:rgba(77,141,255,.09);--mx-bad-22:rgba(255,95,109,.22);--mx-bad-45-line:#8a485d;--mx-muted-45:rgba(149,163,192,.45);--mx-ok-10:rgba(61,220,132,.1);--mx-ok-22:rgba(61,220,132,.22);--mx-ok-45:rgba(61,220,132,.45);--mx-ok-45-line:#338067;
+  --top-bg:rgba(22,29,44,.9);color-scheme:dark}
+:root[data-theme="light"]{color-scheme:light;--top-bg:rgba(255,255,255,.9);
+  --bg:#eef1f7;--bg2:#e4e9f2;--panel:#ffffff;--panel2:#f7f9fc;--soft:#eef2f8;--line:#d4dced;--line2:#e3e9f4;
+  --ink:#121a2b;--ink2:#2b3850;--muted:#5d6b86;--accent:#1d64d8;--accent-soft:#e3ecfd;--accent-ink:#ffffff;
+  --ok:#0f7d44;--ok-bg:#e3f6ec;--warn:#9a6400;--warn-bg:#fdf1d8;--bad:#c8102e;--bad-bg:#fde8ea;--info:#1d64d8;--tip-bg:#e6effd;
+  --input:#ffffff;--grid:#e3e9f4;--sh:0 1px 2px rgba(16,24,40,.06),0 8px 20px -14px rgba(16,24,40,.35);--sh2:0 2px 6px rgba(16,24,40,.1);
+  --mx-accent-30:rgba(29,100,216,.3);--mx-accent-35:rgba(29,100,216,.35);--mx-accent-40-line:#8bace5;--mx-accent-55-7c5cff:#4860ea;--mx-accent-70:rgba(29,100,216,.7);--mx-accent-80:rgba(29,100,216,.8);--mx-accent-9:rgba(29,100,216,.09);--mx-bad-22:rgba(200,16,46,.22);--mx-bad-45-line:#cf8097;--mx-muted-45:rgba(93,107,134,.45);--mx-ok-10:rgba(15,125,68,.1);--mx-ok-22:rgba(15,125,68,.22);--mx-ok-45:rgba(15,125,68,.45);--mx-ok-45-line:#7bb1a1}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+body{overflow-x:hidden}
+/* айлантириш чизиқлари мавзу рангида (тўқ мавзуда оқ йўлак чиқмасин) */
+*{scrollbar-color:var(--mx-muted-45) transparent}
+::selection{background:var(--accent);color:#fff}
+h1,h2,h3,h4{font-family:var(--hd);font-weight:600;letter-spacing:-.2px}
+/* ---------- сарлавҳа ---------- */
+.app-top{display:flex;align-items:center;gap:12px 14px;flex-wrap:nowrap;padding:8px 16px;background:var(--top-bg);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:30;
+  min-height:52px}
+.brand{display:flex;align-items:center;gap:11px;min-width:0;flex:0 1 auto}
+/* оддий режимда ўртада бўшлик қолмасин — сарлавҳа ўнг тугмаларгача чўзилади */
+body.simple .brand{flex:1 1 auto}
+.brand .logo{width:38px;height:38px;flex:none;border-radius:11px;background:linear-gradient(145deg,#5a9bff 0%,var(--accent) 45%,#6b4de8 100%);
+  display:flex;align-items:center;justify-content:center;color:#fff;position:relative;isolation:isolate;
+  box-shadow:0 1px 0 rgba(255,255,255,.28) inset,0 6px 16px -8px rgba(77,141,255,.75)}
+.brand .logo::after{content:"";position:absolute;inset:3px;border-radius:8px;border:1px dashed rgba(255,255,255,.22);pointer-events:none}
+.brand .logo svg{width:22px;height:22px;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));z-index:1}
+.brand h1{margin:0;font-size:15.5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand h1 b{font-weight:400;color:var(--muted)}
+.top-mid{display:flex;align-items:center;gap:10px;flex:1 1 auto;min-width:0;overflow:hidden}
+.top-acts{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto;flex-wrap:nowrap}
+.top-acts .ico-btn{width:34px;height:34px;padding:0;justify-content:center;border-radius:9px}
+.top-acts .ico-btn svg{width:18px;height:18px}
+.top-acts .act-ico{width:15px;height:15px;opacity:.9}
+.lang-sel{font:inherit;font-size:12.5px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;max-width:140px}
+html[data-lang=ru] [data-nolat].ru,html[data-lang=en] [data-nolat].ru{display:none}
+.statusline{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;flex:1 1 auto}
+.statusline .nm{color:var(--ink2);font-weight:600}
+.statusline .dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--ok);
+  box-shadow:0 0 0 3px var(--mx-ok-22),0 0 8px var(--mx-ok-45)}
+.statusline.bad .dot{background:var(--bad);box-shadow:0 0 0 3px var(--mx-bad-22)}
+.statusline.bad{color:var(--bad)}
+/* ---------- тугмалар ---------- */
+button,.btn{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:var(--r2);padding:6px 11px;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:7px;transition:background .13s,border-color .13s,color .13s,box-shadow .13s}
+button:hover{background:var(--soft);border-color:var(--accent)}
+button.primary{box-shadow:0 1px 2px rgba(0,0,0,.25),0 4px 12px -6px var(--mx-accent-70)}
+button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.primary:hover{filter:brightness(1.1);background:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+button svg{width:16px;height:16px;flex:none}
+#modeBtn .mode-ico{width:18px;height:18px;border-radius:6px;display:grid;place-items:center;background:linear-gradient(145deg,var(--mx-accent-55-7c5cff),#5b3fd4);
+  box-shadow:0 1px 0 rgba(255,255,255,.25) inset,0 3px 8px -4px rgba(91,63,212,.7);color:#fff}
+#modeBtn .mode-ico svg{width:12px;height:12px}
+/* ---------- макет ---------- */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);align-items:start;min-height:calc(100vh - var(--hdr,56px))}
+.app-side{position:sticky;top:var(--hdr,56px);align-self:start;max-height:calc(100vh - var(--hdr,56px));overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:14px 10px 20px;scrollbar-width:thin}
+.app-body{min-width:0;padding:18px 20px 60px}
+body.simple .app{grid-template-columns:minmax(0,1fr)}
+body.simple .expert-only{display:none!important}body:not(.simple) .simple-only{display:none!important}
+/* ---------- чап меню ---------- */
+.tabs{display:flex;flex-direction:column;gap:2px}
+.navgrp{font-size:11px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);padding:14px 10px 5px}
+.navgrp:first-child{padding-top:2px}
+.tabs button{width:100%;justify-content:flex-start;background:transparent;border:1px solid transparent;color:var(--ink2);font-weight:500;padding:8px 10px;text-align:left;border-radius:var(--r2);gap:10px}
+.tabs button:hover{background:var(--soft);border-color:transparent;color:var(--ink)}
+.tabs button.on{background:var(--accent-soft);color:var(--ink);font-weight:600;box-shadow:inset 3px 0 0 var(--accent)}
+.tabs button svg{width:17px;height:17px;opacity:.85;flex:none}
+.tabs button.on svg{opacity:1;color:var(--accent)}
+.tabs .lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tabs .cnt{margin-left:auto;min-width:21px;text-align:center;padding:1px 6px;border-radius:20px;background:var(--bad);color:#fff;font-size:11.5px;font-weight:700}
+/* ---------- саҳифа сарлавҳаси ---------- */
+#resultsBar{margin-bottom:16px}
+/* бошқа бўлимларда кўрсаткичлар ингичка қатор бўлиб туради — экран асосий ишга қолади */
+#resultsBar.compact .kpis{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+#resultsBar.compact .kpi{flex:0 0 auto;width:auto;min-width:146px;padding:7px 11px;box-shadow:none}
+#resultsBar.compact .kpi .l{font-size:10.5px}
+#resultsBar.compact .kpi .v{font-size:16px;margin:1px 0 0}
+#resultsBar.compact .kpi .s{display:none}
+#kpis .kpi .s{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.page-head{margin:0 0 16px}
+.page-head h2{margin:0;font-size:21px}
+.page-head p{margin:3px 0 0;font-size:13.5px;color:var(--muted)}
+/* ---------- карточка / панель ---------- */
+section.card,.panel,.kd,.chart{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+section.card{padding:14px 16px;margin-top:14px}
+.panel{padding:16px 18px;min-height:220px;position:relative}
+section.card>h2,details>summary{font-size:15.5px;margin:0 0 10px}
+details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
+details>summary::before{content:"›";display:inline-block;transition:transform .15s;color:var(--muted);font-size:19px;line-height:1}
+details[open]>summary::before{transform:rotate(90deg)}
+details[open]>summary{margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:10px 14px}
+label.f,div.f{display:flex;flex-direction:column;font-size:12.5px;font-weight:600;color:var(--muted);gap:4px;min-width:0}
+input,select,textarea{font:inherit;font-size:14px;color:var(--ink);background:var(--input);border:1px solid var(--line);border-radius:var(--r2);padding:7px 9px;min-width:0;width:100%}
+input:hover,select:hover{border-color:var(--accent)}
+input[data-oor]{border-color:var(--bad)!important;background:var(--bad-bg)!important}
+input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);padding:0}
+/* ---------- банерлар ---------- */
+.banner{padding:11px 14px;margin:0 0 14px;font-size:13.5px;border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:var(--r2);background:var(--panel)}
+.banner.red{background:var(--bad-bg);border-left-color:var(--bad)}
+.banner.yellow{background:var(--warn-bg);border-left-color:var(--warn)}
+details.oldsec{margin:0 0 14px}details.oldsec>summary{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:9px 14px;background:var(--panel2);font-size:13.5px;font-weight:600;color:var(--muted);margin:0}
+details.oldsec>summary:hover{color:var(--ink);border-color:var(--accent)}details.oldsec[open]>summary{margin-bottom:12px}
+/* 08.12.2026: енгил режим (perf.js) — секин компьютер: анимация, ўтиш ва орқа фон хиралаштириш ўчади */
+/* анимация олиб ташланмайди (кўп элемент асосий услубда яширин — opacity:0, чизиқ чизилмаган), балки бир лаҳзада якунига етади: 1 мс, кечикишсиз, бир марта */
+html.lite *,html.lite *::before,html.lite *::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}
+html.lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.lite-btn,.fs-btn{font-size:16px;line-height:1}.fs-btn.on{color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}.lite-btn.on{color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+/* 06.12.2026: «Ой бўйича ҳисоб» панели (app_oy.js) */
+.oy .oy-h{margin:16px 0 8px;font-size:15px}
+.oy .oy-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.oy .oy-f{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel2);min-width:0}
+.oy .oy-f>span{font-size:12px;font-weight:600;color:var(--muted)}
+.oy .oy-f>div{display:flex;align-items:baseline;gap:6px}
+.oy .oy-f input{flex:1;min-width:0;width:100%;font:inherit;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);padding:2px 0;outline:none}
+.oy .oy-f input:focus{border-bottom-color:var(--accent)}
+.oy .oy-f u{text-decoration:none;font-size:12px;color:var(--muted);white-space:nowrap}
+.oy .oy-f small{font-size:11px;color:var(--muted)}
+.oy .oy-f.ed{border-color:var(--warn);background:var(--warn-bg)}.oy .oy-f.ed small{color:var(--warn)}
+.oy .oy-f.bad{border-color:var(--bad)}
+.trk td.ok{color:var(--ok)}.trk td.warn{color:var(--warn);font-weight:600}.trk td.bad{color:var(--bad);font-weight:600}.trk table td{vertical-align:top}
+.oy .oy-acts{margin-top:14px;align-items:center}
+.oy .oy-tag{display:inline-block;font-size:12px;font-weight:600;color:var(--warn);border:1px solid var(--warn);border-radius:9px;padding:1px 9px;vertical-align:middle}
+.oy .oy-empty{border:1px dashed var(--line);border-radius:10px;padding:14px;color:var(--muted);font-size:13.5px;margin-top:10px}
+.oy .oy-cards .kpi{display:flex;flex-direction:column;gap:2px}.oy .oy-cards .kpi .v{font-size:20px}
+.oy .oy-res{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.oy .oy-res h3{margin:0 0 10px}
+.oy .oy-selinfo{font-size:14px;color:var(--ink2)}.oy .oy-selinfo b{color:var(--ink)}
+.oy .oy-month{border-top:1px dashed var(--line);margin-top:12px}.oy .oy-month:first-of-type{border-top:0}.oy .oy-month h3 .small{padding:2px 9px;font-size:12px;margin-left:6px}
+.oy .oy-sum{width:100%;border-collapse:collapse;font-size:13px}.oy .oy-sum th,.oy .oy-sum td{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}.oy .oy-sum td.num{text-align:right;font-variant-numeric:tabular-nums}
+.oy .oy-det{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}.oy .oy-det>summary{cursor:pointer;font-weight:600}
+/* 08.12.2026 кеч: давр танлаш — битта ихчам тугма ва бир ойлик календарь (фойдаланувчи намунаси бўйича) */
+.oy .oy-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:12px 0 6px}.oy .oy-bar>button.small{padding:4px 10px;font-size:12.5px}
+.oy .oy-rp{position:relative}
+.oy .oy-rpb{display:inline-flex;align-items:center;gap:9px;padding:9px 14px;border-radius:11px;border:1.5px solid var(--line);background:var(--panel2);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.oy .oy-rpb svg{width:19px;height:19px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round}.oy .oy-rpb i{font-style:normal;font-size:11px;color:var(--muted);margin-left:2px}
+.oy .oy-rpb:hover,.oy .oy-rpb.on{border-color:var(--accent);background:var(--panel2)}.oy .oy-rpb.on{box-shadow:0 0 0 3px var(--accent-soft)}.oy .oy-rpb.empty{border-color:var(--accent);color:var(--accent)}
+.oy .oy-pop{position:absolute;z-index:60;top:calc(100% + 8px);left:0;width:336px;max-width:calc(100vw - 32px);padding:14px 14px 12px;border-radius:16px;border:1px solid var(--line);background:var(--panel);box-shadow:0 22px 54px rgba(0,0,0,.5)}
+.oy .oy-pop-h{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px}
+.oy .oy-nav{width:36px;height:36px;padding:0;border:0;border-radius:50%;background:transparent;font-size:22px;line-height:1;font-weight:500;color:var(--ink)}.oy .oy-nav:hover:not(:disabled){background:var(--soft)}
+.oy .oy-pmn{display:flex;flex-direction:column;align-items:center;gap:0;padding:2px 10px;border:0;border-radius:10px;background:transparent;font-size:16.5px;font-weight:800;color:var(--ink)}.oy .oy-pmn small{font-size:11px;font-weight:500;color:var(--muted)}.oy .oy-pmn:hover:not(:disabled){background:var(--soft)}
+.oy .oy-pop-g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:3px}.oy .oy-pop-g i{font-style:normal;font-size:12px;font-weight:600;color:var(--muted);text-align:center;padding:4px 0 7px}
+.oy .oy-pd{display:flex;align-items:center;justify-content:center;height:40px;min-width:0;padding:0;border:0;border-radius:0;background:transparent;font-size:14.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.oy .oy-pd span{display:inline-flex;align-items:center;justify-content:center;width:37px;height:37px;border-radius:50%}
+.oy .oy-pd:hover:not(:disabled){background:transparent}.oy .oy-pd:hover:not(:disabled) span{background:var(--soft);box-shadow:0 0 0 1px var(--accent) inset}
+.oy .oy-pd.in,.oy .oy-pd.hv,.oy .oy-pd.in:hover:not(:disabled),.oy .oy-pd.hv:hover:not(:disabled){background:var(--accent-soft)}
+.oy .oy-pd.st,.oy .oy-pd.st:hover:not(:disabled){background:linear-gradient(90deg,transparent 50%,var(--accent-soft) 50%)}.oy .oy-pd.en,.oy .oy-pd.en:hover:not(:disabled){background:linear-gradient(90deg,var(--accent-soft) 50%,transparent 50%)}.oy .oy-pd.st.en{background:transparent}
+.oy .oy-pd.st span,.oy .oy-pd.en span,.oy .oy-pd.pv span{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.oy .oy-pd:disabled{opacity:.28;cursor:not-allowed}
+.oy .oy-pop-f{margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.35}.oy .oy-pop-f b{color:var(--ink)}
+/* 08.12.2026: соатлик ҳисоб (app_soat.js) — кун → соатлар → катаклар → бош панелдагидек натижа */
+.oy .oy-hb{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:11px;border:1.5px solid var(--line);background:var(--panel2);font-size:14.5px;font-weight:700}.oy .oy-hb:hover,.oy .oy-hb.on{border-color:var(--accent)}.oy .oy-hb.on{background:var(--accent);color:var(--accent-ink);box-shadow:0 0 0 3px var(--accent-soft)}
+.oy .sot-pick{display:grid;grid-template-columns:336px minmax(0,1fr);gap:16px;align-items:start;margin:12px 0 6px}
+.oy .sot-cal,.oy .sot-hrs{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--panel2)}.oy .sot-mn{font-size:16px;font-weight:800}.oy .sot-mn small{font-size:11px;font-weight:500;color:var(--muted)}
+.oy .oy-hb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.oy .sot-steps{display:flex;flex-wrap:wrap;gap:6px 10px;list-style:none;margin:12px 0 2px;padding:0}.oy .sot-steps li{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--muted)}
+.oy .sot-steps li+li::before{content:"";width:18px;height:1.5px;background:var(--line);margin-right:3px}.oy .sot-steps i{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);font-style:normal;font-size:11.5px}
+.oy .sot-steps li.now{color:var(--ink)}.oy .sot-steps li.now i{border-color:var(--accent);background:var(--accent);color:var(--accent-ink);box-shadow:0 0 0 4px var(--accent-soft)}.oy .sot-steps li.done{color:var(--ok)}.oy .sot-steps li.done i{border-color:var(--ok);color:var(--ok)}
+.oy .sot-hh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:12px}.oy .sot-hh>div{display:flex;flex-direction:column;gap:2px}.oy .sot-hh b{font-size:16px}.oy .sot-hh span{color:var(--muted);font-size:12.5px}
+.oy .sot-sel{padding:6px 12px;border-radius:999px;background:var(--accent-soft);color:var(--ink);font-size:13px;font-variant-numeric:tabular-nums;border:1px solid var(--accent)}.oy .sot-sel.pend{border-style:dashed}
+.oy .sot-day{display:flex;flex-direction:column;gap:8px}
+.oy .sot-per{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;align-items:stretch;--pc:#8b9bff}.oy .sot-per.p-m{--pc:#ffb020}.oy .sot-per.p-d{--pc:#ffd84d}.oy .sot-per.p-e{--pc:#ff7a9a}
+.oy .sot-ph{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:12px;border:1px solid var(--line);background:var(--panel);text-align:left;white-space:normal}.oy .sot-ph svg{width:22px;height:22px;flex:none;fill:none;stroke:var(--pc);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.oy .sot-ph span{display:flex;flex-direction:column;line-height:1.15}.oy .sot-ph b{font-size:13.5px}.oy .sot-ph small{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}.oy .sot-ph:hover:not(:disabled),.oy .sot-ph.on{border-color:var(--pc)}.oy .sot-ph.on{box-shadow:inset 3px 0 0 var(--pc)}
+.oy .sot-g6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.oy .sot-hc{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:50px;min-width:44px;padding:0 0 4px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden;transition:transform .12s ease,border-color .12s ease,background .12s ease}
+.oy .sot-hc .t{display:flex;align-items:baseline;font-variant-numeric:tabular-nums}.oy .sot-hc .t b{font-size:16px;line-height:1}.oy .sot-hc .t small{font-size:10.5px;color:var(--muted);margin-left:1px}
+.oy .sot-hc i{position:absolute;left:0;bottom:0;height:3px;border-radius:0 3px 0 0;background:var(--pc);opacity:.85}
+.oy .sot-hc em{font-style:normal;font-size:9.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;line-height:1}
+.oy .sot-hc .pk{position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--panel)}.oy .sot-pre .pk{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);vertical-align:1px;margin-right:2px}
+.oy .sot-hc:hover:not(:disabled){transform:translateY(-1px);border-color:var(--accent)}
+.oy .sot-hc.on{background:var(--accent-soft);border-color:var(--accent)}
+.oy .sot-hc.edge,.oy .sot-hc.pv{background:linear-gradient(135deg,#4d8dff,#7a5cff);border-color:transparent;color:#fff;box-shadow:0 6px 16px -6px rgba(77,141,255,.75)}.oy .sot-hc.edge .t small,.oy .sot-hc.pv .t small{color:rgba(255,255,255,.75)}.oy .sot-hc.edge i,.oy .sot-hc.pv i{background:#fff;opacity:.6}
+.oy .sot-hc.pv{animation:sotPv 1.6s ease-in-out infinite}@keyframes sotPv{0%,100%{box-shadow:0 0 0 0 rgba(77,141,255,.55)}50%{box-shadow:0 0 0 6px rgba(77,141,255,0)}}
+.oy .sot-hc:disabled{opacity:.35;cursor:not-allowed;transform:none}
+@media (prefers-reduced-motion:reduce){html:not(.anim) .oy .sot-hc{transition:none}html:not(.anim) .oy .sot-hc.pv{animation:none}}
+.oy .sot-pre{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:12px}.oy .sot-pre button{padding:5px 12px;font-size:12.5px;border-radius:999px}.oy .sot-pre button.on{border-color:var(--accent);color:var(--accent)}
+.oy .sot-warn{margin-top:3px;font-size:11.5px;color:var(--warn)}.oy .sot-hi{margin:0 0 12px;padding:9px 12px;border-radius:10px;border:1px solid #7a1f6d;background:rgba(122,31,109,.14);font-size:13px;line-height:1.45}
+.oy .sot-note{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.oy .sot-in h4{font-size:14px}.oy .sot-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.oy .sot-tab{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;font-variant-numeric:tabular-nums}.oy .sot-tab i{width:8px;height:8px;border-radius:50%;background:var(--ok)}.oy .sot-tab.warn i{background:var(--warn)}.oy .sot-tab.bad i{background:var(--bad)}
+.oy .sot-tab.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.oy .sot-cap{margin:0 0 10px;font-size:13.5px;color:var(--ink2)}.oy .sot-h4{margin:16px 0 8px;font-size:14.5px}
+.oy .sot-kpis{margin-bottom:12px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}.oy .sot-kpis .kpi{display:flex;flex-direction:column;gap:4px}.oy .sot-kpis .kpi .v{font-size:20px;line-height:1.15}.oy .sot-kpis .kpi .s{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;color:var(--muted)}.oy .sot-charts{margin-bottom:4px}.oy .sot-sum .linkish{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;font-weight:600}.oy .sot-sum tr.ed td{background:var(--warn-bg)}
+@media (max-width:900px){.oy .sot-pick{grid-template-columns:1fr}}
+@media (max-width:560px){.oy .sot-per{grid-template-columns:1fr}.oy .sot-g6{grid-template-columns:repeat(3,minmax(0,1fr))}.oy .sot-note{margin-left:0}}
+.oy .tbl-wrap{overflow-x:auto;max-width:100%}
+@media (max-width:520px){.oy .oy-pop{position:fixed;left:12px;right:12px;top:72px;width:auto;max-width:none;max-height:calc(100vh - 90px);overflow:auto}}
+.oy .oy-pop-q{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;border-top:1px solid var(--line);padding-top:10px}.oy .oy-pop-q button{padding:4px 10px;font-size:12.5px}.oy .oy-pop-q button:last-child{margin-left:auto}
+/* кунлар календари (ҳар қисм ёнида): думалоқ кунлар, кетма-кет танланганлари туташган; тортиб ёки Shift билан оралиқ */
+.oy .oy-d.off{opacity:.28;cursor:not-allowed}
+/* 08.12.2026: кунлар — ой жадвали ёнида календарь, танланган кунлар ой остида */
+.oy .oy-mwrap{display:grid;grid-template-columns:minmax(0,1fr) 262px;gap:14px;align-items:start}
+.oy .oy-cal{border:1px solid var(--line);border-radius:12px;padding:9px 10px 10px;background:var(--panel2)}
+.oy .oy-cal-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:7px;font-size:12.5px}.oy .oy-cal-h span{color:var(--muted);flex:1;min-width:0}.oy .oy-cal-h button{padding:1px 8px}
+.oy .oy-cal-g{display:grid;grid-template-columns:repeat(7,1fr);row-gap:3px;touch-action:pan-y;user-select:none;-webkit-user-select:none}.oy .oy-cal-g i{font-style:normal;font-size:10.5px;font-weight:600;color:var(--muted);text-align:center;padding-bottom:3px}
+.oy .oy-d{position:relative;display:flex;align-items:center;justify-content:center;height:31px;min-width:0;padding:0;border:0;border-radius:0;background:transparent;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.oy .oy-d span{display:inline-flex;align-items:center;justify-content:center;width:29px;height:29px;border-radius:50%}
+.oy .oy-d:hover:not(:disabled){background:transparent}.oy .oy-d:hover:not(:disabled) span{box-shadow:0 0 0 1px var(--accent) inset}
+.oy .oy-d.on span{background:var(--accent);color:var(--accent-ink)}
+.oy .oy-d.on.jl.jr,.oy .oy-d.on.jl.jr:hover:not(:disabled){background:var(--accent-soft)}.oy .oy-d.on.jr:not(.jl),.oy .oy-d.on.jr:not(.jl):hover:not(:disabled){background:linear-gradient(90deg,transparent 50%,var(--accent-soft) 50%)}.oy .oy-d.on.jl:not(.jr),.oy .oy-d.on.jl:not(.jr):hover:not(:disabled){background:linear-gradient(90deg,var(--accent-soft) 50%,transparent 50%)}
+.oy .oy-d.dr span{box-shadow:0 0 0 2px var(--accent) inset;background:var(--accent-soft)}.oy .oy-d.dr.un span{box-shadow:0 0 0 2px var(--warn) inset;background:transparent;color:var(--muted)}
+.oy .oy-d.ed::after{content:"";position:absolute;top:1px;right:calc(50% - 15px);width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 1.5px var(--panel2)}.oy .oy-d.ed:not(.on)::after{background:transparent;box-shadow:inset 0 0 0 1.5px var(--warn)}
+.oy .oy-cal-n{margin-top:7px;font-size:11px;line-height:1.35;color:var(--muted)}
+.oy .oy-days{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:8px 12px 6px;background:var(--panel2)}.oy .oy-days h4{margin:2px 0 8px;font-size:13.5px}
+.oy .oy-dt{width:100%;border-collapse:collapse;font-size:13px}.oy .oy-dt th{font-size:12px;color:var(--muted);text-align:left;font-weight:600;padding:3px 6px;border-bottom:1px solid var(--line)}
+.oy .oy-dt td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}.oy .oy-dt td input{width:100%;max-width:200px;min-width:90px;font:inherit;font-weight:700;font-variant-numeric:tabular-nums;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);padding:2px 0;outline:none}
+.oy .oy-dt td input:focus{border-bottom-color:var(--accent)}.oy .oy-dt td small{display:block;font-size:10.5px;color:var(--muted)}.oy .oy-dt td.ed{background:var(--warn-bg)}.oy .oy-dt td.ed small{color:var(--warn)}.oy .oy-dt tr.bad td{box-shadow:inset 0 -1px 0 var(--bad)}
+.oy .oy-dt tfoot td{border-top:2px solid var(--line);border-bottom:0;padding-top:7px}.oy .oy-dt tfoot b{font-size:14px;font-variant-numeric:tabular-nums}.oy .oy-dt tfoot small{display:block;font-size:10.5px;color:var(--muted)}
+.oy .oy-dres td.nw,.oy .oy-dres td:nth-child(4){white-space:nowrap}.oy .oy-dres caption{text-align:left;font-weight:600;padding:8px 0 4px}.oy .oy-dres tr.ed td{background:var(--warn-bg)}
+.oy .oy-jr{margin-top:14px;border:1px solid var(--warn);border-radius:12px;padding:8px 12px;background:var(--warn-bg)}.oy .oy-jr h3{margin:2px 0 6px;font-size:14.5px}.oy .oy-jr p{margin:0 0 6px;font-size:13px}
+@media (max-width:900px){.oy .oy-mwrap{grid-template-columns:1fr}}
+details.banner.fold{padding:0}
+details.banner.fold:not([open]){display:inline-block;width:auto;max-width:100%;border-left-width:1px;border-color:var(--warn);border-radius:10px;margin-right:8px}
+details.banner.fold:not([open])>summary:hover{filter:brightness(1.12)}
+details.banner.fold>summary{padding:10px 14px;margin:0;flex-wrap:wrap;font-size:13.5px}
+details.banner.fold>summary .fcnt{background:var(--warn);color:#1a1300;border-radius:9px;padding:1px 9px;font-size:12px;font-weight:700}
+details.banner.fold>summary .fhint{margin-left:auto;font-size:12px;color:var(--muted)}
+details.banner.fold[open]>summary{margin:0;border-bottom:1px solid var(--line)}
+details.banner.fold[open]>summary .fhint{display:none}
+details.banner.fold>.fbody{padding:8px 14px 12px;max-height:380px;overflow:auto}
+.banner.info{background:var(--tip-bg);border-left-color:var(--info)}
+/* ---------- режимлар ---------- */
+.scen{display:flex;flex-wrap:nowrap;gap:4px;flex:0 0 auto}
+.scen .scen-lbl{align-self:center;font-size:12px;color:var(--muted);margin-right:4px;font-weight:600}
+.wrapcells td,.wrapcells th{white-space:normal!important;overflow-wrap:anywhere;vertical-align:top}
+.scen button{font-size:12.5px;font-weight:700;padding:0;width:28px;height:28px;border-radius:50%;justify-content:center;
+  background:var(--soft);border-color:var(--line);color:var(--ink2);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+.scen button:hover{color:var(--ink)}
+.scen button.on{background:linear-gradient(160deg,var(--accent),#2f6fd6);border-color:transparent;color:var(--accent-ink);
+  box-shadow:0 1px 0 rgba(255,255,255,.22) inset,0 4px 12px -6px var(--mx-accent-80)}
+/* ---------- кўрсаткич карточкалари ---------- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(186px,1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;background:var(--panel);min-width:0;box-shadow:var(--sh)}
+.kpi .l{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.kpi .v{font-size:23px;font-weight:700;line-height:1.2;overflow-wrap:anywhere;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi .s{font-size:12.5px;color:var(--muted)}
+.kpi .ru{display:block;font-size:11px;line-height:1.25;color:var(--muted);opacity:.85;font-style:italic;margin:1px 0 2px}
+#resultsBar.compact .kpi .ru{display:none}
+.kpi.bad{border-color:var(--mx-bad-45-line)}.kpi.bad .v{color:var(--bad)}.kpi.good .v{color:var(--ok)}
+button.kpi{display:flex;flex-direction:column;align-items:stretch;text-align:left;white-space:normal;width:100%;font-weight:400;cursor:pointer}
+button.kpi .l,button.kpi .v,button.kpi .s{display:block}
+button.kpi{transition:background .13s,border-color .13s,box-shadow .13s,transform .13s}
+button.kpi:hover{background:var(--panel2);border-color:var(--accent);transform:translateY(-1px)}
+button.kpi.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--mx-accent-35),var(--sh)}
+/* ---------- карточка айланади: олд томон — сон, орқа — сон қаердан келди (исбот) ---------- */
+.kpi-cell{perspective:1200px;-webkit-perspective:1200px;min-width:0}
+.kpi-inner{display:grid;height:100%;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .5s cubic-bezier(.34,1.45,.55,1)}
+.kpi-inner>*{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+/* Safari: орқа томон яширилиши учун олд томонда ҳам 3D transform бўлиши керак (ҳовердаги силжиш шу билан бирга) */
+.kpi-cell button.kpi{position:relative;transform:rotateY(0deg)}
+.kpi-cell button.kpi:hover{transform:rotateY(0deg) translateY(-1px)}
+/* айланадиган карточка белгиси — бурчакдаги «↻» (босиш мумкинлиги кўриниб турсин) */
+.kpi-cell button.kpi::after{content:'↻';position:absolute;top:8px;right:10px;font-size:15px;line-height:1;color:var(--muted);opacity:.75}
+.kpi-cell button.kpi:hover::after{color:var(--accent);opacity:1}
+.kpi-cell button.kpi .l{padding-right:18px}
+.kpi-cell.flipped .kpi-inner{transform:rotateY(180deg)}
+.kpi-cell.flipped button.kpi{pointer-events:none}
+.kpi-cell:not(.flipped) .kpi-back{pointer-events:none}
+@media (min-width:700px){.kpi-cell.wide{grid-column:span 2}}
+/* 3D айланиш ишламаган муҳит: орқа томон текис кўрсатилади (app.js flipKpi текширади) */
+.kpi-cell.flat .kpi-inner,.kpi-cell.flat .kpi-back{transform:none!important;transition:none!important}
+.kpi-cell.flat.flipped button.kpi{visibility:hidden}
+.kpi-back{transform:rotateY(180deg);display:flex;flex-direction:column;gap:6px;min-width:0;padding:12px 14px;border:1px solid var(--accent);border-radius:var(--r);
+  background:var(--panel);box-shadow:var(--sh);font-size:12.5px;line-height:1.4;overflow-wrap:anywhere;cursor:pointer}
+.kpi-back .kb-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.kpi-back .kb-t{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.kpi-back .kb-v{font-size:15px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.kpi-back.bad .kb-v{color:var(--bad)}.kpi-back.good .kb-v{color:var(--ok)}
+.kpi-back .kb-sub{font-size:11px;font-weight:700;color:var(--accent);border-bottom:1px solid var(--line);padding-bottom:4px}
+.kpi-back .kb-r b{display:block;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.kpi-back .kb-r span{font-variant-numeric:tabular-nums}
+.kpi-back .kb-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:6px}
+.kpi-back .kb-btns button{font-size:12px;padding:4px 10px;cursor:pointer}
+.kpi-back .kb-btns button.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--mx-accent-30)}
+/* ---------- карточка таркиби (батафсил рўйхат) ---------- */
+.kd{margin-top:14px;padding:12px 14px}
+.kd-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.kd-btns{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.kd-sum{margin:6px 0;color:var(--muted)}
+.kd-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.kd-tabs button{border-radius:20px;font-size:13px;padding:5px 11px}
+.kd-tabs button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.kd-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.kd-tools input{flex:1 1 220px;min-width:0}
+.kd-empty{font-weight:600;margin:12px 0;color:var(--muted)}
+.kdt{border-collapse:collapse;width:100%;font-size:13.5px}
+.kdt th,.kdt td{padding:7px 10px;border-bottom:1px solid var(--line2);vertical-align:top}
+.kdt th{text-align:left;white-space:nowrap;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px;background:var(--panel2)}
+.kdt td:first-child{white-space:nowrap}
+.kdt th[data-kd-sort]{cursor:pointer;user-select:none}.kdt th[data-kd-sort]:hover{color:var(--accent)}
+.kdt td.n,.kdt th.n{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+.kdt tbody tr{cursor:pointer}.kdt tbody tr:hover{background:var(--soft)}.kdt tbody tr.sel{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.kdt .kd-show{padding:3px 9px;font-size:12px}
+.gr{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.gr i{width:9px;height:9px;border-radius:50%;display:inline-block;background:currentColor}
+.gr.ok{color:var(--ok)}.gr.warn{color:var(--warn)}.gr.bad{color:var(--bad)}.gr.muted{color:var(--muted)}.gr.muted i{background:transparent;border:1.5px solid var(--muted)}
+/* ---------- графиклар (SVG, кутубхонасиз) ---------- */
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:14px;margin-bottom:14px}
+@media (max-width:520px){.charts{grid-template-columns:minmax(0,1fr)}}
+.chart{padding:14px 16px;min-width:0}
+.chart h3{margin:0 0 2px;font-size:14.5px}
+.chart .sub{font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart .big{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.chart .big b{font-size:24px;font-variant-numeric:tabular-nums}
+.ch-row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.ch-leg{display:flex;flex-direction:column;gap:7px;font-size:13px;min-width:150px;flex:1 1 150px}
+.ch-leg div{display:flex;align-items:center;gap:8px}
+.ch-leg i{width:10px;height:10px;border-radius:3px;flex:none}
+.ch-leg b{margin-left:auto;font-variant-numeric:tabular-nums}
+.ch-leg span.p{color:var(--muted);min-width:46px;text-align:right;font-variant-numeric:tabular-nums}
+.ch-ax{font-size:11.5px;fill:var(--muted)}
+.statusline .nm{max-width:270px;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.ch-grid{stroke:var(--grid);stroke-width:1}
+/* ---------- жадваллар ---------- */
+.tw{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:var(--r)}
+/* 08.12.2026: катта жадваллар йиғиқ (tblfold.js) — биринчи қаторлар, пастда хиралашиш ва тугма */
+.tfold:not(.open){max-height:var(--fh,380px);overflow-y:hidden;-webkit-mask-image:linear-gradient(#000 calc(100% - 64px),rgba(0,0,0,.12));mask-image:linear-gradient(#000 calc(100% - 64px),rgba(0,0,0,.12))}
+.tfold-b{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:40px;margin:6px 0 12px;border:1px dashed var(--line);border-radius:var(--r);background:transparent;color:var(--accent,#4d8dff);font-weight:600;cursor:pointer}
+.tfold-b:hover,.tfold-b:focus-visible{border-style:solid;border-color:var(--accent,#4d8dff);background:rgba(77,141,255,.08);outline:none}
+@media print{.tfold{max-height:none!important;-webkit-mask-image:none!important;mask-image:none!important}.tfold-b{display:none!important}}
+.inv .ok{color:var(--ok);font-weight:600}.inv .warn{color:var(--warn);font-weight:600}.inv .bad{color:var(--bad);font-weight:600}.inv td{vertical-align:top}
+table.t{border-collapse:collapse;font-size:13px;min-width:100%}
+table.t th,table.t td{border-bottom:1px solid var(--line2);padding:5px 9px;text-align:left;white-space:nowrap}
+table.t th{background:var(--panel2);color:var(--muted);position:sticky;top:0;font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;z-index:1}
+table.t tbody tr:hover{background:var(--soft)}
+table.t td{padding:3px 7px}
+table.t td input,table.t td select{padding:2px 6px;font-size:13px;line-height:1.25;height:27px;border-radius:5px}
+table.t td select{min-width:92px;width:auto}
+table.t td.r{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums}
+table.t td input.w1{width:74px}table.t td input.w2{width:114px}table.t td input.w3{width:164px}table.t td input.w0{width:62px}
+.res{background:var(--mx-accent-9)}
+.st{display:inline-block;padding:1px 8px;font-size:12px;font-weight:600;border-radius:20px;border:1px solid currentColor}
+.st.ok{color:var(--ok)}.st.warn{color:var(--warn);background:var(--warn-bg)}.st.high{color:#7a1f6d}
+.st.bad,.st.dead,.st.fast,.st.lowin,.st.highin,.st.over,.st.limited{color:var(--bad);background:var(--bad-bg)}
+.st.nosrc,.st.off{color:var(--muted)}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;align-items:center}
+/* 06.12.2026: узун матнли тугма тор экранда (400 px) қаторни кенгайтирмасин — сатрга бўлинади */
+.row-actions>.btn,.row-actions>button{max-width:100%;white-space:normal}
+/* форма қаторида: рўйхат ва майдон ўз энида (умумий width:100% формани бир нечта қаторга бўлиб юборарди) */
+.row-actions>select,.row-actions>input,.row-actions>label>select,.row-actions>label>input:not([type=checkbox]):not([type=radio]){width:auto;max-width:100%}
+.row-actions>select,.row-actions>label>select{min-width:150px;max-width:340px}
+.row-actions>input[type=date]{min-width:150px}
+.ng-inl{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}.ng-inl>select,.ng-inl>input{width:auto;max-width:340px}.ng-inl>input[type=date]{min-width:150px}
+/* «Миллий даража»: қадамма-қадам йўл харитаси (nat_guide.js) */
+.ng-bar{position:sticky;top:calc(var(--gz-top,76px) + 66px);z-index:58;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;margin:10px 0;background:var(--bg,#0c1421);border:1px solid var(--line);border-radius:var(--r2);box-shadow:var(--sh)}
+.ng-chip{min-width:34px;height:30px;padding:0 8px;border-radius:999px;font-weight:700;cursor:pointer;border:1px solid var(--line);background:var(--input);color:var(--ink)}
+.ng-chip.ng-ok{border-color:var(--ok);color:var(--ok)}.ng-chip.ng-todo{border-color:var(--warn);color:var(--warn)}.ng-chip.ng-warn{border-color:var(--bad);color:var(--bad)}.ng-chip.ng-opt{color:var(--muted)}
+.ng-chip.ng-cur{background:var(--warn);color:#111;border-color:var(--warn)}
+.ng-map{border:1px solid var(--line);border-radius:var(--r2);padding:12px 14px;margin:10px 0 16px;scroll-margin-top:200px}
+.ng-steps{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.ng-steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:var(--r2)}
+.ng-steps li.ng-cur{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+.ng-ic{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:800;border:1px solid var(--line)}
+.ng-ok .ng-ic,.ng-okc{color:var(--ok);border-color:var(--ok)}.ng-todo .ng-ic,.ng-todoc{color:var(--warn);border-color:var(--warn)}.ng-warn .ng-ic,.ng-warnc{color:var(--bad);border-color:var(--bad)}.ng-opt .ng-ic{color:var(--muted)}
+.ng-t{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;min-width:0}.ng-st{font-size:13px;color:var(--muted)}.ng-nx{font-size:13px;color:var(--warn);flex-basis:100%}
+.ng-sec{margin-top:18px;padding-top:4px;border-top:1px dashed var(--line)}.ng-h{scroll-margin-top:200px}
+.ng-box{border-left:4px solid var(--info);background:var(--mx-accent-9,transparent);border-radius:var(--r2);padding:10px 12px;margin:6px 0 12px;font-size:14px;line-height:1.5;display:grid;gap:4px}
+.ng-box.ng-todo{border-left-color:var(--warn)}.ng-box.ng-warn{border-left-color:var(--bad)}.ng-box.ng-ok{border-left-color:var(--ok)}
+.ng-now{font-size:13px}.ng-foot{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.ng-docs{display:grid;gap:4px;margin:6px 0}.ng-doc{margin:0}.ng-dn{min-width:min(100%,360px)}
+/* ---------- файл юклаш ---------- */
+.drop{display:block;border:2px dashed var(--line);border-radius:var(--r);padding:28px 16px;text-align:center;cursor:pointer;background:var(--panel2);transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop b{font-size:16px;font-family:var(--hd)}
+.status{margin:14px 0;font-size:15.5px;font-weight:600}
+.status.bad{color:var(--bad)}.status.good{color:var(--ok)}.status.warn{color:var(--warn)}
+/* ---------- текширув карточкалари ---------- */
+.chk{border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:var(--r2);padding:11px 14px;margin:10px 0;background:var(--panel2)}
+.chk.crit{border-left-color:var(--bad)}.chk.warn{border-left-color:var(--warn)}.chk.tip{border-left-color:var(--info)}
+.chk h4{margin:0 0 6px;font-size:14.5px}
+.chk .lv{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-right:8px;padding:2px 7px;border-radius:20px;border:1px solid currentColor}
+.chk.crit .lv{color:var(--bad)}.chk.warn .lv{color:var(--warn)}.chk.tip .lv{color:var(--info)}
+.chk dl{display:grid;grid-template-columns:minmax(90px,150px) 1fr;gap:3px 12px;margin:4px 0 0;font-size:13.5px}
+.chk dt{color:var(--muted);font-weight:600}.chk dd{margin:0;overflow-wrap:anywhere}
+/* Рецензент мезонлари бўйича баҳо — «китоб»: чапда мезонлар (корешоклар), ўнгда очиқ саҳифа. [RU] Панель оценки «книжкой». */
+.sbook{border:1px solid var(--line);border-radius:var(--r);background:var(--panel);box-shadow:var(--sh);overflow:hidden;margin:6px 0 16px}
+.sbook-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.sbook-total{font-size:38px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sbook-total small,.sbook .pscore small{font-size:.45em;color:var(--muted);font-weight:600}
+.sbook-body{display:grid;grid-template-columns:minmax(230px,290px) minmax(0,1fr)}
+.sbook-spines{display:flex;flex-direction:column;gap:6px;padding:12px 10px;background:var(--bg2);border-right:1px solid var(--line);position:relative}
+.sbook-spines::after{content:"";position:absolute;top:0;bottom:0;right:0;width:16px;background:linear-gradient(to right,transparent,rgba(0,0,0,.22));pointer-events:none}
+.spine{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:4px 8px;width:100%;text-align:left;white-space:normal;font-weight:500;font-size:13px;padding:8px 10px;line-height:1.25}
+.spine .n{font-size:11.5px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.spine .sc{font-weight:700;font-variant-numeric:tabular-nums;font-size:14px}
+.spine .bar{grid-column:2/4;height:4px;border-radius:2px;background:var(--line2);overflow:hidden}
+.spine .bar i,.sbook .pbar i{display:block;height:100%;border-radius:inherit}
+.spine.on{border-color:var(--accent);background:var(--panel);box-shadow:0 0 0 2px var(--mx-accent-30)}
+.sbook-page{padding:16px 22px 18px;min-width:0}
+.sbook-page .ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px}
+.sbook-page .ptitle .n{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.4px}
+.sbook-page .ptitle h3{margin:0;font-size:18px;flex:1;min-width:200px}
+.sbook-page .pscore{font-size:30px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sbook .pbar{height:8px;border-radius:4px;background:var(--line2);overflow:hidden;margin:10px 0 2px}
+.sbook-page h4{margin:20px 0 8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);padding-bottom:5px;border-bottom:1px solid var(--line2)}
+.sbook-page table.sb-parts td{white-space:normal;vertical-align:top}
+.sbook-page table.sb-parts td:first-child{white-space:nowrap}
+.sb-facts{display:grid;grid-template-columns:minmax(150px,230px) minmax(0,1fr);gap:7px 14px;margin:0;font-size:13.5px}
+.sb-facts dt{color:var(--ink2);font-weight:600}.sb-facts dt .st{margin-right:6px;font-size:11px}.sb-facts dd{margin:0;overflow-wrap:anywhere}
+.sbook .formula{font-family:var(--mono);font-size:12.5px;background:var(--input);border:1px solid var(--line2);border-radius:var(--r2);padding:6px 10px;margin:4px 0;overflow-x:auto;white-space:pre-wrap}
+.sb-steps{list-style:none;counter-reset:sb;margin:0;padding:0}
+.sb-steps li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;padding:9px 0;border-bottom:1px dashed var(--line2);font-size:13.5px}
+.sb-steps li::before{counter-increment:sb;content:counter(sb);width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:12.5px;display:grid;place-items:center}
+.sb-steps li button{margin-top:6px;font-size:12.5px;padding:4px 10px}
+.sb-steps .gain{font-weight:700;color:var(--ok);white-space:nowrap;font-variant-numeric:tabular-nums}
+.sbook-nav{display:flex;justify-content:space-between;gap:8px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.sbook-nav button{white-space:normal;text-align:left;max-width:48%}
+@media (max-width:900px){.sbook-body{grid-template-columns:1fr}.sbook-spines{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}.sbook-spines::after{display:none}.spine{min-width:210px}.sb-facts{grid-template-columns:1fr}.sb-facts dt{margin-top:4px}}
+/* ---------- схема ---------- */
+.sch{position:relative}
+.sch-tools{display:flex;gap:8px;margin-bottom:10px}
+.sch-view{border:1px solid var(--line);border-radius:var(--r);height:62vh;min-height:330px;overflow:hidden;touch-action:none;background:var(--bg2);color:var(--ink);cursor:grab;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:34px 34px}
+.sch-view svg{width:100%;height:100%;display:block}
+.sch-tip{position:absolute;z-index:5;max-width:260px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r2);padding:9px 11px;font-size:12.5px;box-shadow:var(--sh);pointer-events:none}
+.sch-tip h4{margin:0 0 4px;font-size:13px}.sch-tip div{display:flex;justify-content:space-between;gap:10px}.sch-tip span{color:var(--muted)}
+.sch-hl{fill:none;stroke:var(--warn);stroke-width:5;pointer-events:none;animation:schpulse 1s ease-in-out 3}
+.sch-hl-line{stroke:var(--warn);stroke-opacity:.7;pointer-events:none}
+@keyframes schpulse{50%{stroke-opacity:.25}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12.5px;font-weight:500;color:var(--muted);margin:10px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block}.legend .ln{width:20px;height:4px;border-radius:2px}
+.legend .dot{width:10px;height:10px;border-radius:50%}
+.legend .sq{width:10px;height:10px;background:var(--ink)}.legend .sq2{width:10px;height:10px;border:2px solid var(--ink)}
+.legend .dash{width:20px;border-top:2px dashed var(--muted)}
+.method h3{font-size:15px;margin:18px 0 6px}
+.method .formula{font-family:'Times New Roman',serif;font-size:16px;margin:4px 0 4px 12px;color:var(--ink)}
+.prof svg{display:block;max-width:100%;height:auto;margin:0 0 8px;color:var(--ink)}
+.muted{color:var(--muted)}.small{font-size:12.5px}.hide{display:none!important}
+/* клавиатура учун: «асосий қисмга ўтиш» ҳаволаси фақат фокус олганда кўринади (дизайн ўзгармайди) */
+.skip{position:absolute;left:-9999px;top:0}.skip:focus{left:8px;top:8px;z-index:10000;padding:8px 12px;background:#fff;color:#000;border-radius:6px}#main:focus{outline:none}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:var(--r);padding:11px 17px;z-index:10050;max-width:92vw;
+  font-size:14px;font-weight:600;box-shadow:var(--sh)}
+/* ---------- оддий режим ---------- */
+.step{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px;margin-top:16px;box-shadow:var(--sh);display:grid;grid-template-columns:48px 1fr;gap:4px 16px}
+.step :not(table).num{width:40px;height:40px;border-radius:11px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-family:var(--hd);font-size:20px;font-weight:700}
+.step.done :not(table).num{background:var(--ok);color:#06251a}.step.todo :not(table).num{background:var(--warn);color:#2b1d00}
+.step h2{font-size:19px;margin:6px 0 8px}.step .body{grid-column:2;min-width:0}
+.step p{margin:7px 0}
+.big{font-size:16px;padding:11px 20px}
+.bigrow{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.ready-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;padding:10px 12px;border:1px solid var(--ok);border-radius:10px;background:var(--mx-ok-10)}
+.ready-row button{font-size:13px}.ver{font-size:11px;font-weight:400;opacity:.6;margin-left:6px}
+.small-acts{margin:4px 0 8px}.small-acts button{font-size:12.5px;padding:5px 10px;font-weight:500}
+.say{font-size:16px;line-height:1.6}.say b{font-size:17px}
+.okline{color:var(--ok);font-weight:700}.badline{color:var(--bad);font-weight:700}.warnline{color:var(--warn);font-weight:700}
+.need{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:var(--r2);padding:12px 14px;margin:10px 0;display:grid;grid-template-columns:1fr minmax(150px,230px);gap:8px 16px;align-items:center;background:var(--panel2)}
+.need.crit{border-left-color:var(--bad)}.need .q{font-weight:700;font-size:15px}.need .h{font-size:13px;color:var(--muted)}
+.need input,.need select{font-size:16px;padding:9px 11px}
+.wiz-prog{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px}
+.wiz-prog .ps{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);padding:9px 12px;min-width:0}
+.wiz-prog .pn{width:28px;height:28px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--soft);color:var(--muted)}
+.wiz-prog .pt{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wiz-prog .done .pn{background:var(--ok);color:#06251a}.wiz-prog .done{border-color:var(--mx-ok-45-line)}
+.wiz-prog .todo .pn{background:var(--bad);color:#fff}.wiz-prog .todo{border-color:var(--bad);background:var(--bad-bg)}
+.wiz-prog .now .pn{background:var(--accent);color:#fff}.wiz-prog .now{border-color:var(--accent)}
+.wiz-prog .lock{opacity:.55}
+.wiz-err{display:flex;gap:14px;align-items:flex-start;border:2px solid var(--bad);background:var(--bad-bg);border-radius:var(--r);padding:14px 16px;margin-top:14px;font-size:15px}
+.wiz-err .ic{width:34px;height:34px;flex:none;border-radius:50%;background:var(--bad);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
+.step.lock{opacity:.6}.step.lock :not(table).num{background:var(--soft);color:var(--muted)}
+@media (max-width:620px){.wiz-prog{grid-template-columns:repeat(2,1fr)}}
+.wiz-pie{border:1px solid var(--line);border-radius:var(--r);background:var(--panel2);padding:14px 16px;margin:12px 0}
+.wiz-pie .ch-leg{font-size:15px;gap:10px}.wiz-pie .ch-leg b{font-size:17px}.wiz-pie .ch-leg span.p{font-size:17px;font-weight:700;color:var(--ink);min-width:52px}
+ul.plain,ol.plain{margin:6px 0;padding-left:22px}ul.plain li,ol.plain li{margin:4px 0}ol.plain>li{font-size:15px}
+#wizard .sch-view{height:50vh;min-height:300px}
+.whatif{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:14px 0;background:var(--panel2)}
+.whatif input[type=range]{width:100%;accent-color:var(--accent);border:none;padding:0;height:28px;background:transparent}
+/* ---------- тайёр файллар ---------- */
+#files{border-color:var(--mx-accent-40-line);margin-top:0;margin-bottom:14px}
+#files h2{font-size:15.5px;margin:0 0 10px}
+.flist{display:flex;flex-direction:column;gap:8px}
+.fitem{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:var(--r2);background:var(--panel2);padding:9px 11px}
+.fitem.fresh{animation:fr 1.4s ease-out}@keyframes fr{from{background:var(--accent-soft)}to{background:var(--panel2)}}
+.fitem .fic{font-size:22px}.fitem .fmeta{flex:1 1 200px;min-width:0;display:flex;flex-direction:column}.fitem .fmeta b{font-size:14.5px}
+.fitem .fmeta span{overflow-wrap:anywhere}
+/* узун матнли тугмалар тор экранда сатрга сиғмаса — кейинги қаторга ўтади, экрандан чиқиб кетмайди */
+.bigrow button,.ready-row button{white-space:normal;max-width:100%;text-align:left}
+/* ---------- кичик экран ---------- */
+@media (max-width:980px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .app-side{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px;overflow-x:auto}
+  .tabs{flex-direction:row;gap:6px;flex-wrap:nowrap}
+  .tabs button{width:auto;padding:7px 11px}
+  .tabs button.on{box-shadow:inset 0 -3px 0 var(--accent)}
+  .navgrp{display:none}
+  .app-body{padding:14px 14px 50px}
+}
+@media (max-width:900px){
+  .app-top{flex-wrap:wrap;row-gap:8px}
+  /* мутахассис: режимлар + статус иккинчи қаторда, бўш жой қолдирмай */
+  body:not(.simple) .top-mid{order:3;flex:1 1 100%;min-width:100%}
+  body:not(.simple) .brand{flex:1 1 auto}
+  .statusline{flex:1 1 auto}
+}
+@media (max-width:620px){
+  .app-top{padding:9px 13px;position:static;flex-wrap:wrap}
+  .brand h1{font-size:15px}.brand h1 b{display:none}
+  .kpi .v{font-size:19px}
+  .panel{padding:12px 13px}
+  .step{grid-template-columns:1fr}.step .body{grid-column:1}.need{grid-template-columns:1fr}
+  .fitem{flex-wrap:wrap}.fitem .fmeta{flex-basis:calc(100% - 46px)}.fitem button.primary{flex:1;justify-content:center}
+  .top-acts{width:100%;margin-left:0;flex-wrap:wrap}.top-acts button{flex:1 1 auto;justify-content:center;padding:7px 10px}
+  .top-acts button[data-act=theme],.top-acts .ico-btn{flex:none}
+  .lang-sel{max-width:none;flex:1 1 120px}
+  .tabs .lbl{display:none}
+  .tabs button{padding:8px 10px}
+}
+@media (prefers-reduced-motion:reduce){html:not(.anim) *{transition:none!important;animation:none!important}}
+/* этап 2: намуна схемаси занжири ва босим майдонлари */
+td.chain{min-width:420px;line-height:1.9}
+.chip{display:inline-block;vertical-align:middle;border:1px solid var(--line,#8884);border-radius:8px;padding:2px 8px;margin:2px 0;line-height:1.35;font-size:12.5px}
+.chip.grp{border-color:#c0447a;background:#c0447a14}.chip.low{border-left:4px solid #d9a100}.chip.mid{border-left:4px solid #2f6db3}.chip.high1,.chip.high2{border-left:4px solid #8e2c5a}
+.pin{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.bal-bar{width:160px;height:10px;border-radius:5px;background:#8882;overflow:hidden}.bal-bar span{display:block;height:100%}
+.bal-bar .in{background:#2f6db3}.bal-bar .ok{background:#2e9d5b}.bal-bar .loss{background:#c0262d}.bal-bar .meas{background:#d9a100}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Асосий қисмга ўтиш</a>
+<noscript><p style="margin:24px;font:16px system-ui,sans-serif;color:#fff;background:#8a1c1c;padding:16px;border-radius:8px">Дастур ишлаши учун браузерда JavaScript ёқилган бўлиши керак. Для работы программы включите JavaScript в браузере.</p></noscript>
+<header class="app-top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path fill="#fff" d="M12.2 2.1c.35 2.55-.75 4.05-2.05 5.4C8.6 9.1 7.1 10.6 7.1 13.5a5.1 5.1 0 1 0 10.2 0c0-2.15-1-3.7-2.05-4.9-.2.75-.7 1.45-1.35 1.85.25-2.95-1.15-5.7-2.7-8.35Z"/><path fill="#b9d4ff" opacity=".9" d="M12 13c.15 1.05-.5 1.6-.85 2.1a2 2 0 1 0 3.55 1.35c0-.95-.45-1.55-.95-2.1-.15.4-.4.65-.7.75.15-.85-.55-1.55-1.05-2.1Z"/><circle cx="12.1" cy="16.2" r="1.05" fill="#fff" opacity=".35"/></svg></span>
+    <h1>Газ тармоғи <b>— гидравлик модель</b> <span id="ver" class="ver"></span></h1>
+  </div>
+  <div class="top-mid expert-only">
+    <div class="scen" id="scenBtns"></div>
+    <div class="statusline" id="statusLine"></div>
+  </div>
+  <div class="top-acts">
+    <button type="button" data-act="vizOpen" title="Ҳудуд кўриниши: ГТС → МФЙ → кўчалар схемаси, рангли зоналар ва барча бўлимлар">🗺 Ҳудуд кўриниши</button>
+    <button type="button" data-act="lphOpen" title="Лойиҳа ва участка ҳисоби — «Иш маркази»: МФЙ / кўча локал ҳисоби, янги газ қувури, реконструкция, ҳалқали тармоқ ва газлаштириш лойиҳалари; умумий натижа, график, PDF ва Excel">Лойиҳа ва участка ҳисоби</button>
+    <button type="button" data-act="save" title="Лойиҳани .json файлга сақлаш"><svg class="act-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4.5h10.5L19 8v11.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19.5v-13A2 2 0 0 1 5 4.5Z"/><path d="M8 4.5V9h7.5V4.5M8 17.5h8"/></svg>Сақлаш</button>
+    <button type="button" data-act="open" title="Сақланган лойиҳани очиш"><svg class="act-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 8.5V6.2A1.7 1.7 0 0 1 5.2 4.5h4.1l2 2h7.5A1.7 1.7 0 0 1 20.5 8.2v2.3"/><path d="M3.8 10.5h16.4l-1.5 8.2a1.5 1.5 0 0 1-1.5 1.2H6.8a1.5 1.5 0 0 1-1.5-1.2L3.8 10.5Z"/></svg>Очиш</button>
+    <button type="button" id="modeBtn" data-act="mode"></button>
+    <button type="button" class="ico-btn lite-btn" data-act="lite" aria-pressed="false" aria-label="Енгил режим (секин компьютер учун)" title="Енгил режим: анимациялар ўчади, дастур секин компьютерда ҳам равон ишлайди">⚡</button>
+    <button type="button" class="ico-btn fs-btn" data-act="fullscreen" aria-pressed="false" aria-label="Бутун экран" title="Бутун экран">⛶</button>
+    <button type="button" class="ico-btn" data-act="theme" aria-label="Мавзуни алмаштириш" title="Ёруғ / тўқ мавзу"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6"/><path fill="currentColor" d="M12 4.2a7.8 7.8 0 0 0 0 15.6V4.2Z"/><circle cx="12" cy="12" r="2.2" fill="var(--panel2)" stroke="currentColor" stroke-width="1.2"/></svg></button>
+    <input type="file" id="fileJson" accept=".json,application/json" aria-label="Сақланган лойиҳа файли (.json)" hidden>
+  </div>
+</header>
+<div class="app">
+  <aside class="app-side expert-only"><nav class="tabs" id="tabs" aria-label="Бўлимлар менюси"></nav></aside>
+  <main class="app-body" id="main" tabindex="-1">
+    <div class="page-head expert-only"><h2 id="pageTitle"></h2><p id="pageSub"></p></div>
+    <div id="frameBanner" class="banner red hide">Файл дастур ичидаги кўриш ойнасида очилган — бу ерда юклаб олиш ишламаслиги мумкин. Файлни телефон ёки компьютерда Chrome орқали очинг.</div>
+    <div id="restoreBanner" class="banner info hide">Аввалги лойиҳа браузерда сақланган: <b id="restoreName"></b>. Дастур бўш очилди — маълумот юкланмагунча кўрсаткичлар 0. <button type="button" data-act="restoreDraft">Аввалги лойиҳани тиклаш</button></div>
+    <div id="libBanner" class="banner red hide">Excel ва PDF кутубхоналари юкланмади — интернет алоқасини текширинг. Ҳисоб ва схема ишлайди.</div>
+    <div id="sampleBanner" class="banner yellow hide expert-only">Намуна маълумотлар. Ўз тармоғингиз Excel файлини «Маълумот юклаш» бўлимида юкланг.</div>
+    <section id="files" class="card hide" aria-live="polite"></section>
+    <div id="wizard" class="simple-only"></div>
+    <div id="errs" role="alert" aria-live="polite"></div>
+    <div class="expert-only" id="resultsBar">
+      <div class="kpis" id="kpis"></div>
+      <div id="kpiDetail"></div>
+    </div>
+    <div class="panel expert-only" id="panel"></div>
+  </main>
+</div>
+<div id="toast" class="toast hide" role="status" aria-live="polite" aria-atomic="true"></div>
+
+
+
+
+
+
+
+<script type="application/json" id="gaz-i18n"></script>
+<script type="text/plain" id="gaz-pdffont" data-src="blok_pdffont.js"></script>
+<script type="text/plain" id="gaz-font-sans" data-src="blok_font-sans.js"></script>
+<script type="text/plain" id="gaz-font-sans-bold" data-src="blok_font-sans-bold.js"></script>
+<script type="text/plain" id="gaz-tpl-v10" data-src="blok_tpl-v10.js"></script>
+<script type="application/json" id="gaz-tpl-preview">{"v":1,"src":"data/shablon_v10.xlsx","sha256":"5d0b39e1e75d2456b17488ab754f4178362fc8ee1e9b4c306d144ce34e7f23fa","styles":["FFF2A8","B7E4B0","F4A6A6","DCE9F7","215064","1F4E79","FFFF00","BDD7EE","DDEBF7"],"sheets":[{"name":"Бошлаш","nRows":55,"cols":[30,180,372,72,72,72,180,204],"letters":["A","B","C","D","E","F","G","H"],"heights":{"1":34,"4":30,"5":30,"6":30,"7":30,"10":32,"11":32,"12":32,"13":32,"14":32,"15":32,"16":32,"18":30,"19":32,"20":32,"21":46,"22":46,"23":46,"24":46,"25":46,"26":32,"27":32,"28":32,"29":46,"30":46,"32":34,"35":30,"36":30,"37":30,"38":30,"39":30,"40":30,"41":30,"42":30,"43":30,"44":30,"45":30,"46":30,"47":34,"50":32,"51":32,"52":32,"53":32,"54":32},"merges":[[46,1,46,5],[54,1,54,7],[5,1,5,7],[45,1,45,5],[14,1,14,7],[4,1,4,7],[50,1,50,7],[42,1,42,5],[38,1,38,5],[41,1,41,5],[15,1,15,7],[53,1,53,7],[6,1,6,7],[47,2,47,7],[43,1,43,5],[37,1,37,5],[51,1,51,7],[11,1,11,7],[36,1,36,5],[1,1,1,7],[10,1,10,7],[39,1,39,5],[32,2,32,7],[7,1,7,7],[13,1,13,7],[16,1,16,7],[12,1,12,7],[52,1,52,7],[44,1,44,5],[35,1,35,5],[40,1,40,5],[0,1,0,2],[9,1,9,2],[34,1,34,6]],"groups":[{"r":0,"cells":[0,["ГАЗ ТАҚСИМЛАШ ТАРМОҒИ — ДАСТУР УЧУН ЯГОНА МАЪЛУМОТЛАР ШАБЛОНИ",0],0,0,0,0,0,0]},{"r":1,"cells":[0,["Ҳар қандай шаҳар ёки туман ГТС учун. Тўлдириб, дастурга юкланг: «Маълумот юклаш» → файлни танланг. Тугун ID ёзилмайди — дастур нуқталарни МФЙ ва кўча номи бўйича ўзи топади.",0],0,0,0,0,0,0]},{"r":2,"cells":[0,0,0,0,0,0,0,0]},{"r":3,"cells":[0,["РАНГЛАР",0],0,0,0,0,0,0]},{"r":4,"cells":[["",1],["САРИҚ — маълумот ҳали йўқ. Катакни танланг: нима ёзилиши, мисол, қаердан олиниши ва ким бериши изоҳда чиқади.",0],0,0,0,0,0,0]},{"r":5,"cells":[["",2],["ЯШИЛ — маълумот тўғри киритилди.",0],0,0,0,0,0,0]},{"r":6,"cells":[["",3],["ҚИЗИЛ — маълумот нотўғри. Шу қаторнинг «Текширув» устунида нима нотўғри экани ва қандай тузатиш ёзилган (✖). «●» — қатор бошланган, лекин мажбурий катак ҳали бўш.",0],0,0,0,0,0,0]},{"r":7,"cells":[["",4],["КЎК — ўзи чиқади (формула). Тегманг; фақат паспорт бўйича бошқача бўлса — устига ёзинг.",0],0,0,0,0,0,0]},{"r":8,"cells":[0,0,0,0,0,0,0,0]},{"r":9,"cells":[0,["ҚАНДАЙ ИШЛАНАДИ — 7 ҚАДАМ (биринчи марта тўлдираётган ходим учун)",0],0,0,0,0,0,0]},{"r":10,"cells":[0,["1. Пастдаги жадвалда варақ номини босинг (масалан «1_Умумий») — ўша варақ очилади. Варақлар 1 дан 13 гача тартибда тўлдирилади.",0],0,0,0,0,0,0]},{"r":11,"cells":[0,["2. САРИҚ катакни сичқонча билан босинг. Ёнида кичик изоҳ чиқади: нима ёзилади, мисол, маълумотни қаердан ва кимдан олиш мумкин.",0],0,0,0,0,0,0]},{"r":12,"cells":[0,["3. Қийматни ёзинг ва Enter босинг. Катак ЯШИЛ бўлса — тўғри. Рўйхатли катакда (▼ белгиси) ёзманг — рўйхатдан танланг.",0],0,0,0,0,0,0]},{"r":13,"cells":[0,["4. Катак ҚИЗИЛ бўлса — шу қаторнинг энг ўнгидаги «Текширув» устунига қаранг: у ерда нима нотўғри экани ва қандай тузатиш ёзилган.",0],0,0,0,0,0,0]},{"r":14,"cells":[0,["5. Маълумотни топа олмасангиз — катакни БЎШ қолдиринг ва раҳбарингиздан сўранг. Тахминий сон ЁЗМАНГ: нотўғри сон бўш катакдан ёмонроқ.",0],0,0,0,0,0,0]},{"r":15,"cells":[0,["6. Тушунарсиз сўз учраса — «Атамалар» варағига қаранг. Ҳар бир сариқ катакнинг изоҳида мисол бор.",0],0,0,0,0,0,0]},{"r":16,"cells":[0,["7. Ҳамма варақ тугагач шу варақдаги «ФАЙЛ ҲОЛАТИ» қаторига қаранг: «ТАЙЁР» деб яшил ёнса — файлни сақлаб, юборинг. Қизил бўлса — «Хато ✖» устунида сон турган варақларни тузатинг.",0],0,0,0,0,0,0]},{"r":17,"cells":[0,0,0,0,0,0,0,0]},{"r":18,"cells":[["Қадам",5],["Варақ (босинг)",5],["Нима тўлдирилади",5],["Тайёр ✔",5],["Тўлиқ эмас ●",5],["Хато ✖",5],["Қаердан олинади",5],["Ким беради (одатда)",5]]},{"r":19,"cells":[["1",0],["1_Умумий",0,1,"1_Умумий"],["Умумий маълумотлар: объект, ГТС босими, газ паспорти, масъуллар",0],["",0,2],["",0,2],["",0,2],["ГТС паспорти, газ паспорти, буйруқлар",0],["ПТО, диспетчер, лаборатория",0]]},{"r":20,"cells":[["2",0],["2_Ойлик",0,1,"2_Ойлик"],["Ойлик: 12 ой газ қабули, ГТС босими, йўқотишлар, етказилган газ",0],["",0,2],["",0,2],["",0,2],["ойлик ҳисоботлар, ҳисоблагичлар",0],["ҳисоб бўлими",0]]},{"r":21,"cells":[["3",0],["3_Кўчалар",0,1,"3_Кўчалар"],["Кўчалар: МФЙ, кўча, хонадон ва газ асбоблари — 4–10-варақлардан ОЛДИН тўлдирилади (улар кўча номини шу ердан олади)",0],["",0,2],["",0,2],["",0,2],["абонентлар базаси, тармоқ схемаси",0],["абонент бўлими, ПТО",0]]},{"r":22,"cells":[["4",0],["4_Қувурлар",0,1,"4_Қувурлар"],["Қувурлар: кўча, босим даражаси, диаметр, узунлик ва ҳар қатор учун қувур ҳужжати (M: паспорт ёки ижро ҳужжати №, сана)",0],["",0,2],["",0,2],["",0,2],["ижро схемаси, қувур паспортлари",0],["ПТО",0]]},{"r":23,"cells":[["5",0],["5_Регуляторлар",0,1,"5_Регуляторлар"],["ГРП ва ШРП регуляторлари: кўча, русум, сони, амалдаги босим, созлаш далолатномаси",0],["",0,2],["",0,2],["",0,2],["ГРП/ШРП паспортлари, режим карталари",0],["ГРП хизмати",0]]},{"r":24,"cells":[["6",0],["6_Меъёр_ва_паспорт",0,1,"6_Меъёр_ва_паспорт"],["Меъёр ва паспорт жадваллари: регулятор русумлари, асбоблар, сортамент (янги русум бўлса — қўшилади)",0],["—",0],["—",0],["—",0],["заводской паспортлар",0],["ГРП хизмати, ПТО",0]]},{"r":25,"cells":[["7",0],["7_Босим_ўлчовлари",0,1,"7_Босим_ўлчовлари"],["Босим ўлчовлари: бир кунда, бир соат ичида — ГТС босими ва сарфи, ШРП ва кўча охири босимлари (тугун ID керак эмас)",0],["",0,2],["",0,2],["",0,2],["дала ўлчови (манометр)",0],["слесарлар, ГТС оператори, метролог",0]]},{"r":26,"cells":[["8",0],["8_Задвижкалар",0,1,"8_Задвижкалар"],["Ёпиқ задвижкалар (бўлса)",0],["",0,2],["",0,2],["",0,2],["эксплуатация журнали",0],["участка устаси",0]]},{"r":27,"cells":[["9",0],["9_Қўшимча_истеъмолчилар",0,1,"9_Қўшимча_истеъмолчилар"],["Аҳолидан ташқари истеъмолчилар (корхона, муассаса)",0],["",0,2],["",0,2],["",0,2],["шартномалар, техник шартлар",0],["абонент бўлими",0]]},{"r":28,"cells":[["10",0],["10_МФЙ_таъминоти",0,1,"10_МФЙ_таъминоти"],["МФЙ таъминоти: ҳар МФЙ қайси ГРП дан газ олади",0],["",0,2],["",0,2],["",0,2],["тармоқ схемаси",0],["ПТО",0]]},{"r":29,"cells":[["11",0],["Саволлар",0,1,"Саволлар"],["Қисқа саволлар (5 та): газ нуқтаси, талаб асоси, ғадир-будурлик норматив банди, авария (N-1) элементи, ўлчов соатида корхоналар сарфи — ҳар бири асоси ва жавоб берган шахс билан",0],["",0,2],["",0,2],["",0,2],["хатлар, буйруқлар, нормативлар",0],["бош муҳандис, ПТО, диспетчер",0]]},{"r":30,"cells":[["12",0],["13_ГТС_МФЙ_қувурлари",0,1,"13_ГТС_МФЙ_қувурлари"],["ГТС → МФЙ қувурлари: ЎЗИ ТЎЛАДИ (10- ва 3-варақдан) — фақат кўриб чиқинг",0],["—",0],["—",0],["—",0],["—",0],["—",0]]},{"r":31,"cells":[0,0,0,0,0,0,0,0]},{"r":32,"cells":[0,["ФАЙЛ ҲОЛАТИ",0],["",0,2],0,0,0,0,0]},{"r":33,"cells":[0,0,0,0,0,0,0,0]},{"r":34,"cells":[0,["ДАСТУР ҚАБУЛ ҚИЛИШИ УЧУН («мажбурий» — бўлмаса қабул қилинмайди; «балл учун» — бўлмаса дастур шартли қиймат олади, балл пасаяди)",0],0,0,0,0,0,0]},{"r":35,"cells":[0,["[мажбурий] Тасдиқловчи — «текширди» дан бошқа шахс («1_Умумий», C26)",0],0,0,0,0,["",0,2],0]},{"r":36,"cells":[0,["[мажбурий] Газ сифати нуқтаси («Саволлар», 1-савол)",0],0,0,0,0,["",0,2],0]},{"r":37,"cells":[0,["[мажбурий] Ғадир-будурлик норматив банди («Саволлар»)",0],0,0,0,0,["",0,2],0]},{"r":38,"cells":[0,["[балл учун] Авария (N-1) элементи («Саволлар»)",0],0,0,0,0,["",0,2],0]},{"r":39,"cells":[0,["[ихтиёрий] Ўлчов соатида корхоналар сарфи («Саволлар», 5-савол)",0],0,0,0,0,["",0,2],0]},{"r":40,"cells":[0,["[балл учун] Ҳар бир қувур қаторида ҳужжат («4_Қувурлар», M)",0],0,0,0,0,["",0,2],0]},{"r":41,"cells":[0,["[балл учун] ГТС → МФЙ қувури ҳужжати («3_Кўчалар», P)",0],0,0,0,0,["",0,2],0]},{"r":42,"cells":[0,["[мажбурий] Ҳар бир регулятор: созлаш далолатномаси («5_Регуляторлар», K)",0],0,0,0,0,["",0,2],0]},{"r":43,"cells":[0,["[балл учун] Ҳар бир регулятор: завод рақами («5_Регуляторлар», L)",0],0,0,0,0,["",0,2],0]},{"r":44,"cells":[0,["[мажбурий] Норматив таҳрир лойиҳа ташкилоти билан келишилган («1_Умумий», C19: ташкилот, хат №, сана)",0],0,0,0,0,["",0,2],0]},{"r":45,"cells":[0,["[мажбурий] Бош ГРП (бўлса): русум, Q_max, кириш максимуми («1_Умумий», C23–C25)",0],0,0,0,0,["",0,2],0]},{"r":46,"cells":[0,["[балл учун] Бош ГРП (бўлса): созлаш далолатномаси («1_Умумий», C29)",0],0,0,0,0,["",0,2],0]},{"r":47,"cells":[0,["ҚАБУЛ ҲОЛАТИ",0],["",0,2],0,0,0,0,0]},{"r":48,"cells":[0,0,0,0,0,0,0,0]},{"r":49,"cells":[0,["ҚОИДАЛАР",0],0,0,0,0,0,0]},{"r":50,"cells":[0,["• Бўш катак = «маълумот йўқ» (0 эмас). Ҳеч нарсани «тахминан» ёзманг: ҳужжатда йўқ бўлса — бўш қолдиринг, дастур уни «маълумот етишмайди» деб кўрсатади.",0],0,0,0,0,0,0]},{"r":51,"cells":[0,["• Бир хил маълумот икки марта ёзилмайди: кўча номи фақат «3_Кўчалар» да ёзилади, бошқа варақларда рўйхатдан (▼) танланади; ГТС → МФЙ қувури узунлиги ва диаметри МФЙ нинг биринчи кўчасида ёзилади.",0],0,0,0,0,0,0]},{"r":52,"cells":[0,["• Қаторлар захираси: 1000 кўча, 3000 қувур қатори, 600 регулятор, 120 МФЙ. Қатор ўчирманг ва қўшманг — бўш қаторлар зарар қилмайди.",0],0,0,0,0,0,0]},{"r":53,"cells":[0,["• Бошқа файлдан кўчирганда «Фақат қийматлар» (Paste Values) билан қўйинг — акс ҳолда ранг ва изоҳлар бузилади.",0],0,0,0,0,0,0]},{"r":54,"cells":[0,["• Варақ номларини ўзгартирманг; «Дастур_учун» варағи — дастур харитаси, тегилмайди.",0],0,0,0,0,0,0]}]},{"name":"Атамалар","nRows":23,"cols":[168,720],"letters":["A","B"],"heights":{"2":32,"4":32,"7":32,"8":32,"11":32,"14":32,"17":32,"20":32,"21":32},"merges":[],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],["АТАМАЛАР — тушунарсиз сўз учраса, шу ердан қаранг",0]]},{"r":1,"cells":[0,0]},{"r":2,"cells":[["ГТС (ГРС)",0],["Газ тақсимлаш станцияси — шаҳар ёки туманга газ кирадиган бош нуқта. Унинг чиқишидаги босим ва сарф оператор журналида ёзилади.",0]]},{"r":3,"cells":[["МФЙ",0],["Маҳалла фуқаролар йиғини — маҳалла номи. Ҳар бир кўча қайсидир МФЙ га тегишли. Номини ҳамма жойда бир хил ёзинг.",0]]},{"r":4,"cells":[["ГРП",0],["Газ тартибга солиш пункти — ЮҚОРИ босимни ЎРТА босимга туширадиган бино ёки шкаф. Одатда МФЙ ёки бир неча кўчани таъминлайди.",0]]},{"r":5,"cells":[["ШРП",0],["Шкафли тартибга солиш пункти — ЎРТА босимни ПАСТ (хонадон) босимига туширадиган шкаф. Одатда кўча бошида туради.",0]]},{"r":6,"cells":[["Регулятор русуми",0],["Регуляторнинг заводской номи (маркаси): РДУК-200, РДНК-400 ва ҳ.к. Ёрлиғида ёки паспортида ёзилган.",0]]},{"r":7,"cells":[["Босим даражаси",0],["Қувурдаги газ босими тоифаси. ПАСТ — ШРП дан кейин, хонадонларга борадиган қувур. ЎРТА — ГРП ва ШРП орасидаги қувур. ЮҚОРИ — ГТС дан ГРП гача бўлган қувур.",0]]},{"r":8,"cells":[["Ташқи диаметр (Dн)",0],["Қувурнинг ташқи ўлчами, мм: 57, 76, 89, 108, 159, 219, 273 ва ҳ.к. Ижро схемасида ёки қувур паспортида «Ø» белгиси билан ёзилади.",0]]},{"r":9,"cells":[["Девор қалинлиги (S)",0],["Қувур деворининг қалинлиги, мм. Қувур паспорти ёки сертификатида «159×4,5» кўринишида: 159 — диаметр, 4,5 — девор.",0]]},{"r":10,"cells":[["Рухсат этилган босим (P_доп)",0],["Қувурга лойиҳа бўйича рухсат этилган энг катта иш босими, кгс/см². Лойиҳа ёки синов далолатномасида ёзилади.",0]]},{"r":11,"cells":[["Чиқиш босими (уставка)",0],["Регулятор созланган босим — регулятордан чиқаётган газ шу босимда бўлиши керак. Режим картаси ёки созлаш далолатномасида ёзилади.",0]]},{"r":12,"cells":[["Созлаш далолатномаси",0],["Регулятор созлангани ҳақидаги ҳужжат (акт): рақами ва санаси бор. ГРП хизматида сақланади.",0]]},{"r":13,"cells":[["кгс/см²",0],["Босим бирлиги (юқори ва ўрта босим учун). 1 кгс/см² ≈ 0,1 МПа ≈ 98 кПа. Манометр шкаласида шундай ёзилган бўлади.",0]]},{"r":14,"cells":[["мм сув уст.",0],["Миллиметр сув устуни — паст босим бирлиги (хонадон босими). Меъёрий қиймат одатда 130–300 мм сув уст. U-симон манометр шу бирликда кўрсатади.",0]]},{"r":15,"cells":[["Хонадон",0],["Газга уланган битта уй ёки квартира (абонент). Абонент бўлими базасида кўча бўйича сони бор.",0]]},{"r":16,"cells":[["Газ асбоблари",0],["Хонадондаги газ ишлатадиган жиҳозлар: плита (4 ёки 2 кўзли), иситиш қозони (АГВ), сув иситгич (колонка).",0]]},{"r":17,"cells":[["Ўлчов серияси",0],["Бир кунда ва бир соат ичида бир неча нуқтада бир вақтда қилинган босим ўлчовлари тўплами. Сана, соат ва шу пайтдаги ГТС босими ва сарфи билан бирга ёзилади.",0]]},{"r":18,"cells":[["Кўча охиридаги босим",0],["Кўчадаги ШРП дан энг узоқ уйнинг киришида ўлчанган босим, мм сув уст. U-симон манометр билан ўлчанади.",0]]},{"r":19,"cells":[["Задвижка",0],["Қувурдаги газни очиб-ёпадиган арматура. Бу файлда фақат ҳозир ЁПИҚ турганлари ёзилади.",0]]},{"r":20,"cells":[["Газ паспорти",0],["Газ сифати ҳақидаги ҳужжат: зичлик, ёниш иссиқлиги. Газ етказувчи ташкилот беради (лаборатория ёки диспетчерда бўлади).",0]]},{"r":21,"cells":[["Ижро схемаси",0],["Қурилган газ тармоғининг ҳақиқий чизмаси: қувурлар қаердан ўтгани, диаметри ва узунлиги. ПТО (ишлаб чиқариш-техник бўлим) да сақланади.",0]]},{"r":22,"cells":[["ПТО",0],["Ишлаб чиқариш-техник бўлим — тармоқ схемалари, паспортлар ва ижро ҳужжатлари сақланадиган бўлим.",0]]}]},{"name":"Инструкция (рус)","nRows":26,"cols":[24,900],"letters":["A","B"],"heights":{"1":36,"5":36,"10":36,"11":52,"12":36,"13":36,"16":36,"17":36,"18":36,"21":36,"22":36},"merges":[],"groups":[{"r":0,"cells":[0,["Единый шаблон исходных данных газораспределительной сети — краткая инструкция",0]]},{"r":1,"cells":[0,["Шаблон подходит для любого города или района. Заполните листы и загрузите файл в программу («Маълумот юклаш»). Номера узлов (ID) нигде не нужны: программа сама находит точку по названию МФЙ и улицы.",0]]},{"r":2,"cells":[0,["Цвета",0]]},{"r":3,"cells":[["",1],["ЖЁЛТЫЙ — данных ещё нет. Выберите ячейку мышкой: появится подсказка — что вводить, пример, откуда взять и кто даёт.",0]]},{"r":4,"cells":[["",2],["ЗЕЛЁНЫЙ — введено правильно.",0]]},{"r":5,"cells":[["",3],["КРАСНЫЙ — введено неправильно. В столбце «Текширув» этой строки написано, что именно не так и как исправить (знак ✖). Знак ● — строка начата, но обязательная ячейка ещё пуста.",0]]},{"r":6,"cells":[["",4],["ГОЛУБОЙ — заполняется сам (формула). Не трогать; вписывать поверх только если по паспорту значение другое.",0]]},{"r":7,"cells":[0,["Порядок заполнения (лист «Бошлаш» — ссылки на листы и состояние каждого)",0]]},{"r":8,"cells":[0,["1_Умумий — общие данные: объект, давление ГТС, паспорт газа, ответственные.",0]]},{"r":9,"cells":[0,["2_Ойлик — 12 месяцев: приём газа, давление ГТС, потери, отпуск потребителям.",0]]},{"r":10,"cells":[0,["3_Кўчалар — улицы: МФЙ, улица, квартиры и газовые приборы. Заполняется ДО листов 4–10: остальные листы берут название улицы отсюда из списка.",0]]},{"r":11,"cells":[0,["4_Қувурлар — трубы: улица, ступень давления, диаметр, длина. Толщина стенки и допустимое давление подставляются по норме; если по паспорту другие — впишите поверх. В столбце M — документ на трубу (паспорт или исполнительная документация: №, дата с годом). Без документа толщина стенки считается условной, и балл ниже.",0]]},{"r":12,"cells":[0,["Если ГРП сам подаёт газ в дома (на улице нет ШРП): на листе 5 у этого ГРП «Юқори», фактическое давление на выходе (J) — в мм вод. ст.; на листе 3 в столбце M можно указать эту же улицу. Трубы после такого ГРП — «Ўрта» (или «Паст»), отдельный ШРП не нужен.",0]]},{"r":13,"cells":[0,["Лист «Бошлаш», блок «ЮҚОРИ БАЛЛ (9,1) УЧУН»: список документов и ответов, без которых программа даст низкий балл даже при безошибочном файле. Все строки должны быть зелёными.",0]]},{"r":14,"cells":[0,["5_Регуляторлар — ГРП и ШРП: улица, марка, количество, фактическое давление, акт настройки.",0]]},{"r":15,"cells":[0,["6_Меъёр_ва_паспорт — справочные таблицы (марки регуляторов, приборы, сортамент); новая марка добавляется сюда.",0]]},{"r":16,"cells":[0,["7_Босим_ўлчовлари — замеры давления: в один день и в пределах одного часа; давление и расход ГТС, давление на ШРП и в конце улицы. Точка — улица из списка, ID не нужен.",0]]},{"r":17,"cells":[0,["8_Задвижкалар — закрытые задвижки (если есть). 9_Қўшимча_истеъмолчилар — предприятия и учреждения. 10_МФЙ_таъминоти — какой ГРП питает каждую МФЙ.",0]]},{"r":18,"cells":[0,["Саволлар — 5 коротких вопросов (точка качества газа по письму «Ўзтрансгаз», основание расчётного спроса, пункт норматива шероховатости, элемент аварии (N-1), расход предприятий в час замера). На каждый: ответ, документ-основание, кто ответил. Не знаете — строка пустая.",0]]},{"r":19,"cells":[0,["13_ГТС_МФЙ_қувурлари — заполняется сам из листов 10 и 3; только просмотреть.",0]]},{"r":20,"cells":[0,["Правила",0]]},{"r":21,"cells":[0,["• Пустая ячейка означает «данных нет», а не ноль. Ничего не вписывайте «примерно»: если в документе нет — оставьте пусто, программа покажет это как недостающие данные.",0]]},{"r":22,"cells":[0,["• Одни и те же данные не вводятся дважды: название улицы пишется только на листе 3, длина и диаметр трубы ГТС → МФЙ — только у первой улицы каждой МФЙ.",0]]},{"r":23,"cells":[0,["• Запас строк: 1000 улиц, 3000 строк труб, 600 регуляторов, 120 МФЙ. Строки не удалять и не вставлять — пустые строки не мешают.",0]]},{"r":24,"cells":[0,["• При копировании из другого файла вставляйте «только значения» (Paste Values), иначе собьются цвета и подсказки.",0]]},{"r":25,"cells":[0,["• Листы не переименовывать.",0]]}]},{"name":"1_Умумий","nRows":29,"cols":[30,300,240,84,372],"letters":["A","B","C","D","E"],"heights":{"1":44},"merges":[[0,0,0,1],[0,2,0,3]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["1-қадам. Умумий маълумотлар — C устунидаги сариқ катакларни тўлдиринг (ҳар қатор — битта савол).",0],0,["Кейинги: 2_Ойлик ►",0,1,"2_Ойлик"]]},{"r":1,"cells":[["№",6],["Кўрсаткич",6],["Қиймат",7],["Бирлик",6],["Текширув",5]]},{"r":2,"cells":[["1",0],["Объект (ГТС номи)",0],["",1],0,["",0,2]]},{"r":3,"cells":[["2",0],["Вилоят, туман",0],["",1],0,["",0,2]]},{"r":4,"cells":[["3",0],["Ижрочи ташкилот",0],["",1],0,["",0,2]]},{"r":5,"cells":[["4",0],["Ҳисобни бажарди",0],["",1],0,["",0,2]]},{"r":6,"cells":[["5",0],["Ҳисобни текширди",0],["",1],0,["",0,2]]},{"r":7,"cells":[["6",0],["ГТС чиқиш босими, ёзги ўртача",0],["",1],["кгс/см²",0],["",0,2]]},{"r":8,"cells":[["7",0],["ГТС чиқиш босими, қишки ўртача",0],["",1],["кгс/см²",0],["",0,2]]},{"r":9,"cells":[["8",0],["Газ зичлиги (газ паспорти бўйича)",0],["",1],["кг/м³",0],["",0,2]]},{"r":10,"cells":[["9",0],["Зичлик қайси ҳароратда берилган",0],["",1],["°C",0],["",0,2]]},{"r":11,"cells":[["10",0],["Шаҳарга киришда бош ГРП борми",0],["",1],["Ҳа / Йўқ",0],["",0,2]]},{"r":12,"cells":[["11",0],["Бош ГРП чиқиш босими (бор бўлса)",0],["",1],["кгс/см²",0],["",0,2]]},{"r":13,"cells":[["12",0],["Тармоқда ёпиқ задвижка борми",0],["",1],["Ҳа / Йўқ",0],["",0,2]]},{"r":14,"cells":[["13",0],["Аҳолидан ташқари истеъмолчи борми",0],["",1],["Ҳа / Йўқ",0],["",0,2]]},{"r":15,"cells":[["14",0],["Газнинг қуйи ёниш иссиқлиги (газ паспорти бўйича)",0],["",1],["МЖ/м³",0],["",0,2]]},{"r":16,"cells":[["15",0],["«2_Ойлик» маълумотлари йили",0],["",1],["йил",0],["",0,2]]},{"r":17,"cells":[["16",0],["Калибровка мезони (модель ↔ ўлчов)",0],["",1],["±%",0],["",0,2]]},{"r":18,"cells":[["17",0],["Норматив келишуви (ташкилот, №, сана)",0],["",1],["матн",0],["",0,2]]},{"r":19,"cells":[["18",0],["Асбоб олдидаги мезон (100 / 65)",0],["",1],["мм сув уст.",0],["",0,2]]},{"r":20,"cells":[["19",0],["Ўлчов билан аниқланган сизиш, йил (йўқ бўлса 0)",0],["",1],["м³",0],["",0,2]]},{"r":21,"cells":[["20",0],["«4_Қувурлар» даги девор қалинлиги қувур паспортига мос (Ҳа / Йўқ)",0],["",1],["Ҳа / Йўқ",0],["",0,2]]},{"r":22,"cells":[["21",0],["Бош ГРП русуми",0],["",1],["матн",0],["",0,2]]},{"r":23,"cells":[["22",0],["Бош ГРП Q_max (паспорт)",0],["",1],["м³/соат",0],["",0,2]]},{"r":24,"cells":[["23",0],["Бош ГРП кириш максимуми (паспорт)",0],["",1],["МПа",0],["",0,2]]},{"r":25,"cells":[["24",0],["Ҳисоботни тасдиқлайди (лавозими, Ф.И.Ш.) — «текширди» дан бошқа шахс",0],["",1],["матн",0],["",0,2]]},{"r":26,"cells":[["25",0],["Газ паспорти (№, сана, берган ташкилот)",0],["",1],["матн",0],["",0,2]]},{"r":27,"cells":[["26",0],["«4_Қувурлар» даги рухсат этилган босим (P_доп) қайси ҳужжат бўйича (лойиҳа ёки ижро ҳужжати №, сана)",0],["",1],["матн",0],["",0,2]]},{"r":28,"cells":[["27",0],["Бош ГРП созлаш далолатномаси (№, сана)",0],["",1],["матн",0],["",0,2]]}]},{"name":"2_Ойлик","nRows":14,"cols":[30,72,96,84,72,78,84,78,108,64,372],"letters":["A","B","C","D","E","F","G","H","I","J","K"],"heights":{"1":44},"merges":[[0,0,0,1],[0,2,0,7],[1,8,1,9]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["2-қадам. Ойлик маълумотлар — ўтган тўлиқ йилнинг 12 ойи: ҳар ой учун бир қатор.",0],0,0,0,0,0,["Кейинги: 3_Кўчалар ►",0,1,"3_Кўчалар"],0,0]},{"r":1,"cells":[["№",6],["Ой",6],["Қабул қилинган газ, м³",7],["ГТС энг кам чиқиш босими, кгс/см²",7],["Ўз эҳтиёжи, минг м³",7],["Технологик эҳтиёж, минг м³",7],["Меъёрий технологик йўқотиш, минг м³",7],["Авария йўқотиши, минг м³",7],["Истеъмолчиларга етказилган газ, м³",7],0,["Текширув",5]]},{"r":2,"cells":[["1",0],["Январь",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":3,"cells":[["2",0],["Февраль",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":4,"cells":[["3",0],["Март",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":5,"cells":[["4",0],["Апрель",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":6,"cells":[["5",0],["Май",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":7,"cells":[["6",0],["Июнь",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":8,"cells":[["7",0],["Июль",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":9,"cells":[["8",0],["Август",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":10,"cells":[["9",0],["Сентябрь",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":11,"cells":[["10",0],["Октябрь",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":12,"cells":[["11",0],["Ноябрь",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":13,"cells":[["12",0],["Декабрь",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]}]},{"name":"3_Кўчалар","nRows":1002,"cols":[30,108,132,66,54,54,54,54,84,78,66,66,168,84,72,156,372],"letters":["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q"],"heights":{"1":80},"merges":[[0,0,0,1],[0,2,0,7]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["3-қадам. Кўчалар рўйхати — ҳар кўча учун бир қатор: МФЙ, кўча номи, хонадон ва газ асбоблари сони. Бу варақ 4–10-варақлардан ОЛДИН тўлдирилади.",0],0,0,0,0,0,["Кейинги: 4_Қувурлар ►",0,1,"4_Қувурлар"],0,0,0,0,0,0,0,0]},{"r":1,"cells":[["№",6],["МФЙ",7],["Кўча номи",7],["Хонадонлар сони",7],["Плита (4 кўзли)",7],["Плита (2 кўзли)",7],["Иситиш қозони",7],["Сув иситгич",7],["ГТСдан МФЙгача қувур узунлиги, м",7],["ГТСдан МФЙгача қувур узунлиги, м (ҳисобда)",8],["Шу қувур ташқи диаметри, мм",7],["Шу кўчада ШРП бор",8],["Таъминловчи ШРП жойлашган кўча номи (шу кўчада ШРП бўлмаса)",7],["Кириш нуқталари сони",7],["Баландлик, м",7],["ГТС → МФЙ қувури ҳужжати (паспорт / ижро, №, сана)",7],["Текширув",5]]},{"r":2,"cells":[["1",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],["",1],["",8,2],["",1],["",8,2],["",1],["",1],["",1],["",1],["",0,2]]},{"r":3,"n":999,"num":2,"cells":[["2",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],["",1,2],["",8,2],["",1,2],["",8,2],["",1],["",1],["",1],["",1,2],["",0,2]]}]},{"name":"4_Қувурлар","nRows":3002,"cols":[30,108,132,72,72,60,72,66,66,66,60,78,156,372],"letters":["A","B","C","D","E","F","G","H","I","J","K","L","M","N"],"heights":{"1":80},"merges":[[0,0,0,1],[0,2,0,7]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["4-қадам. Қувурлар — ҳар кўчадаги ҳар диаметр учун бир қатор: кўча, босим даражаси, диаметр, узунлик. Кўк катаклар ўзи чиқади.",0],0,0,0,0,0,["Кейинги: 5_Регуляторлар ►",0,1,"5_Регуляторлар"],0,0,0,0,0]},{"r":1,"cells":[["№",6],["МФЙ",7],["Кўча номи",7],["Босим даражаси",7],["Ётқизилиши",7],["Ташқи диаметр, мм",7],["Узунлик, м",7],["Узунлик, м (ҳисобда)",8],["Девор қалинлиги, мм",8],["Ички диаметр, мм",8],["Материал",8],["Рухсат этилган босим, кгс/см²",8],["Қувур ҳужжати (паспорт / ижро, №, сана)",8],["Текширув",5]]},{"r":2,"n":3000,"num":1,"cells":[["1",0],["",1],["",1],["",1],["",1],["",1],["",1],["",8,2],["",8,2],["",8,2],["",8,2],["",8,2],["",1],["",0,2]]}]},{"name":"5_Регуляторлар","nRows":602,"cols":[30,108,132,168,72,42,72,66,144,96,120,108,64,64,372],"letters":["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O"],"heights":{"1":80},"merges":[[0,0,0,1],[0,2,0,7],[1,11,1,13]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["5-қадам. ГРП ва ШРП — ҳар регулятор тури учун бир қатор: қайси кўчада, русуми, нечта.",0],0,0,0,0,0,["Кейинги: 6_Меъёр_ва_паспорт ►",0,1,"6_Меъёр_ва_паспорт"],0,0,0,0,0,0]},{"r":1,"cells":[["№",6],["МФЙ",7],["Кўча номи",7],["Русуми",7],["Кириш босими даражаси",7],["Сони",7],["Чиқиш босими (уставка)",8],["Уставка бирлиги",8],["Таъминловчи ГРП жойлашган кўча",8],["Амалдаги чиқиш босими",7],["Созлаш далолатномаси (№, сана)",7],["Завод рақами (заводской №)",7],0,0,["Текширув",5]]},{"r":2,"n":600,"num":1,"cells":[["1",0],["",1],["",1],["",1],["",1],["",1],["",8,2],["",8,2],["",8,2],["",1],["",1],["",1],0,0,["",0,2]]}]},{"name":"6_Меъёр_ва_паспорт","nRows":65,"cols":[30,264,96,108,108,96,96],"letters":["A","B","C","D","E","F","G"],"heights":{"1":44,"26":44,"33":44,"55":44,"61":44},"merges":[[54,0,54,4],[32,0,32,4],[25,0,25,6],[0,0,0,1],[60,0,60,4],[0,2,0,5],[1,4,1,5],[55,4,55,5]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["6-қадам. Маълумотнома жадваллари — одатда ўзгартирилмайди. Фақат рўйхатда йўқ регулятор русуми бўлса, шу ерга қўшинг.",0],0,0,0,["Кейинги: 7_Босим_ўлчовлари ►",0,1,"7_Босим_ўлчовлари"]]},{"r":1,"cells":[["№",6],["Регулятор русуми",6],["Сони",8],["Кириш босими максимуми, МПа",6],["Энг катта сарф, м³/соат",6],0,0]},{"r":2,"cells":[["1",0],["РДУК-200",0],["",8,2],["1,2",0],["12000",0],0,0]},{"r":3,"cells":[["2",0],["РДУК-100",0],["",8,2],["1,2",0],["6500",0],0,0]},{"r":4,"cells":[["3",0],["РДБК-(1,25)",0],["",8,2],["1,2",0],["600",0],0,0]},{"r":5,"cells":[["4",0],["РДУК-80",0],["",8,2],["1,2",0],["4200",0],0,0]},{"r":6,"cells":[["5",0],["РДУК-50",0],["",8,2],["1,2",0],["2100",0],0,0]},{"r":7,"cells":[["6",0],["РДГ-100",0],["",8,2],["1,2",0],["8500",0],0,0]},{"r":8,"cells":[["7",0],["Н-600",0],["",8,2],["0,6",0],["600",0],0,0]},{"r":9,"cells":[["8",0],["РДБК-100",0],["",8,2],["1,2",0],["7000",0],0,0]},{"r":10,"cells":[["9",0],["РДВК-80",0],["",8,2],["1,2",0],["3800",0],0,0]},{"r":11,"cells":[["10",0],["РДГ-50",0],["",8,2],["1,2",0],["3500",0],0,0]},{"r":12,"cells":[["11",0],["РД-50",0],["",8,2],["0,6",0],["1200",0],0,0]},{"r":13,"cells":[["12",0],["ШП-50",0],["",8,2],["0,6",0],["800",0],0,0]},{"r":14,"cells":[["13",0],["РД-40Ф",0],["",8,2],["0,6",0],["900",0],0,0]},{"r":15,"cells":[["14",0],["РД-32",0],["",8,2],["0,3",0],["400",0],0,0]},{"r":16,"cells":[["15",0],["РДНК-400",0],["",8,2],["0,6",0],["400",0],0,0]},{"r":17,"cells":[["16",0],["РДНК-1000",0],["",8,2],["0,6",0],["1000",0],0,0]},{"r":18,"cells":[["17",0],["РДБК-1,50",0],["",8,2],["1,2",0],["2800",0],0,0]},{"r":19,"cells":[["18",0],["Регулятор давления газа Dival",0],["",8,2],["1,6",0],["4500",0],0,0]},{"r":20,"cells":[["19",0],["Регулятор давления Reval",0],["",8,2],["1,6",0],["9000",0],0,0]},{"r":21,"n":3,"num":20,"cells":[["20",0],["",7],["",8,2],["",7],["",7],0,0]},{"r":24,"cells":[0,0,0,0,0,0,0]},{"r":25,"cells":[["Газ асбоблари: номинал сарф ва босим",0],0,0,0,0,0,0]},{"r":26,"cells":[["№",6],["Газ асбоби",6],["Сони",8],["Номинал иссиқлик қуввати, кВт",8],["Номинал сарф, м³/соат",8],["Номинал босим, мм сув уст.",8],["Энг кам иш босими, мм сув уст.",8]]},{"r":27,"cells":[["1",0],["Плита (4 кўзли)",0],["",8,2],["10",8],["",8,2],["130",8],["65",8]]},{"r":28,"cells":[["2",0],["Плита (2 кўзли)",0],["",8,2],["3,4",8],["",8,2],["130",8],["65",8]]},{"r":29,"cells":[["3",0],["Иситиш қозони",0],["",8,2],["11,6",8],["",8,2],["130",8],["65",8]]},{"r":30,"cells":[["4",0],["Сув иситгич",0],["",8,2],["18",8],["",8,2],["130",8],["65",8]]},{"r":31,"cells":[0,0,0,0,0,0,0]},{"r":32,"cells":[["Қувур девори ва ички диаметри (ташқи диаметр бўйича)",0],0,0,0,0,0,0]},{"r":33,"cells":[["№",6],["Қувур ташқи диаметри, мм",6],["Девор қалинлиги, мм",8],["Ички диаметр, мм",8],["Материал",8],0,0]},{"r":34,"cells":[["1",0],["20",0],["3",8],["",8,2],["Пўлат",8],0,0]},{"r":35,"cells":[["2",0],["25",0],["3",8],["",8,2],["Пўлат",8],0,0]},{"r":36,"cells":[["3",0],["32",0],["3",8],["",8,2],["Пўлат",8],0,0]},{"r":37,"cells":[["4",0],["40",0],["3,5",8],["",8,2],["Пўлат",8],0,0]},{"r":38,"cells":[["5",0],["57",0],["3,5",8],["",8,2],["Пўлат",8],0,0]},{"r":39,"cells":[["6",0],["76",0],["3,5",8],["",8,2],["Пўлат",8],0,0]},{"r":40,"cells":[["7",0],["80",0],["3,5",8],["",8,2],["Пўлат",8],0,0]},{"r":41,"cells":[["8",0],["89",0],["3,5",8],["",8,2],["Пўлат",8],0,0]},{"r":42,"cells":[["9",0],["100",0],["4",8],["",8,2],["Пўлат",8],0,0]},{"r":43,"cells":[["10",0],["102",0],["4",8],["",8,2],["Пўлат",8],0,0]},{"r":44,"cells":[["11",0],["114",0],["4",8],["",8,2],["Пўлат",8],0,0]},{"r":45,"cells":[["12",0],["133",0],["4",8],["",8,2],["Пўлат",8],0,0]},{"r":46,"cells":[["13",0],["159",0],["4,5",8],["",8,2],["Пўлат",8],0,0]},{"r":47,"cells":[["14",0],["219",0],["6",8],["",8,2],["Пўлат",8],0,0]},{"r":48,"cells":[["15",0],["273",0],["7",8],["",8,2],["Пўлат",8],0,0]},{"r":49,"cells":[["16",0],["325",0],["8",8],["",8,2],["Пўлат",8],0,0]},{"r":50,"cells":[["17",0],["377",0],["9",8],["",8,2],["Пўлат",8],0,0]},{"r":51,"cells":[["18",0],["426",0],["9",8],["",8,2],["Пўлат",8],0,0]},{"r":52,"cells":[["19",0],["530",0],["8",8],["",8,2],["Пўлат",8],0,0]},{"r":53,"cells":[0,0,0,0,0,0,0]},{"r":54,"cells":[["Босим даражалари бўйича меъёрлар (ШНҚ 2.04.08-22)",0],0,0,0,0,0,0]},{"r":55,"cells":[["№",6],["Босим даражаси",6],["Рухсат этилган босим, кгс/см²",8],["Кириши шу даражадаги регуляторнинг чиқиш босими",8],["Чиқиш босими бирлиги",8],0,0]},{"r":56,"cells":[["1",0],["Паст",0],["0,05",8],["",8],["",8],0,0]},{"r":57,"cells":[["2",0],["Ўрта",0],["3",8],["3",8],["кПа",8],0,0]},{"r":58,"cells":[["3",0],["Юқори",0],["",8,2],["3",8],["кгс/см²",8],0,0]},{"r":59,"cells":[0,0,0,0,0,0,0]},{"r":60,"cells":[["Ҳисоб параметрлари",0],0,0,0,0,0,0]},{"r":61,"cells":[["№",6],["Параметр",6],["Қиймат",8],0,0,0,0]},{"r":62,"cells":[["1",0],["Узунлик чегараси, кўчадаги қувур: кичик қиймат км деб олинади (0 = ишлатилмайди)",0],["0",8],0,0,0,0]},{"r":63,"cells":[["2",0],["Узунлик чегараси, ГТСдан МФЙгача қувур (0 = ишлатилмайди)",0],["0",8],0,0,0,0]},{"r":64,"cells":[["3",0],["Газнинг қуйи ёниш иссиқлиги, МЖ/м³",0],["",8,2],0,0,0,0]}]},{"name":"7_Босим_ўлчовлари","nRows":143,"cols":[30,156,180,108,108,96,96,108,64,372],"letters":["A","B","C","D","E","F","G","I","J","K"],"heights":{"1":44,"7":44,"50":44,"93":44},"merges":[[49,0,49,4],[136,0,136,5],[137,0,137,5],[135,0,135,6],[6,0,6,4],[92,0,92,4],[0,0,0,1],[138,0,138,5],[0,2,0,6],[1,6,1,7]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["7-қадам. Босим ўлчовлари — аввал серия санаси ва ГТС кўрсаткичи (3–5-қатор), кейин ҳар кўчадаги ўлчов. Ҳаммаси бир кунда, бир соат ичида.",0],0,0,0,0,["Кейинги: 8_Задвижкалар ►",0,1,"8_Задвижкалар"],0,0]},{"r":1,"cells":[["№",6],["Серия",6],["Режим",8],["Сана",7],["Соат",7],["ГТС чиқиш босими, кгс/см²",7],["ГТС сарфи, м³/соат",7],0,0,["Текширув",5]]},{"r":2,"cells":[["1",0],["1-серия",0],["Энг юқори юклама",8],["",1],["",1],["",1],["",1],0,0,["",0,2]]},{"r":3,"cells":[["2",0],["2-серия",0],["Ўртача юклама",8],["",1],["",1],["",1],["",1],0,0,["",0,2]]},{"r":4,"cells":[["3",0],["3-серия",0],["Энг юқори юклама (бошқа кун)",8],["",1],["",1],["",1],["",1],0,0,["",0,2]]},{"r":5,"cells":[0,0,0,0,0,0,0,0,0,0]},{"r":6,"cells":[["1-серия ўлчовлари: энг юқори юклама — ҳар МФЙдан битта кўча",0],0,0,0,0,0,0,0,0,0]},{"r":7,"cells":[["№",6],["Кўча номи",7],["ГРП кириш босими, кгс/см²",7],["ГРП чиқиш босими, мм сув уст.",7],["Кўча охиридаги босим, мм сув уст.",7],["Соат (ЧЧ:ММ)",7],["Манометр, синфи",7],["Ким ўлчади",7],0,["Текширув",5]]},{"r":8,"n":40,"num":1,"cells":[["1",0],["",1],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":48,"cells":[0,0,0,0,0,0,0,0,0,0]},{"r":49,"cells":[["2-серия ўлчовлари: ўртача юклама — ҳар МФЙдан битта кўча",0],0,0,0,0,0,0,0,0,0]},{"r":50,"cells":[["№",6],["Кўча номи",8],["ГРП кириш босими, кгс/см²",7],["ГРП чиқиш босими, мм сув уст.",7],["Кўча охиридаги босим, мм сув уст.",7],["Соат (ЧЧ:ММ)",7],["Манометр, синфи",7],["Ким ўлчади",7],0,["Текширув",5]]},{"r":51,"n":40,"num":1,"cells":[["1",0],["",8,2],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":91,"cells":[0,0,0,0,0,0,0,0,0,0]},{"r":92,"cells":[["3-серия ўлчовлари: энг юқори юклама (бошқа кун) — ҳар МФЙдан битта кўча",0],0,0,0,0,0,0,0,0,0]},{"r":93,"cells":[["№",6],["Кўча номи",8],["ГРП кириш босими, кгс/см²",7],["ГРП чиқиш босими, мм сув уст.",7],["Кўча охиридаги босим, мм сув уст.",7],["Соат (ЧЧ:ММ)",7],["Манометр, синфи",7],["Ким ўлчади",7],0,["Текширув",5]]},{"r":94,"n":40,"num":1,"cells":[["1",0],["",8,2],["",1],["",1],["",1],["",1],["",1],["",1],0,["",0,2]]},{"r":134,"cells":[0,0,0,0,0,0,0,0,0,0]},{"r":135,"cells":[["Изоҳ: керакли ўлчовлар сони",0],0,0,0,0,0,0,0,0,0]},{"r":136,"cells":[["3 серия: энг юқори юклама, ўртача юклама ва бошқа кунда яна энг юқори юклама.",0],0,0,0,0,0,0,0,0,0]},{"r":137,"cells":[["Ҳар бир серияда ҳар МФЙдан битта кўча (ГРП/ШРП дан энг узоқ кўча): жами ўлчовлар сони = 3 × МФЙлар сони.",0],0,0,0,0,0,0,0,0,0]},{"r":138,"cells":[["2 ва 3-серияда кўчалар 1-сериядагидек; кўча номи автоматик чиқади.",0],0,0,0,0,0,0,0,0,0]},{"r":139,"cells":[0,0,0,0,0,0,0,0,0,0]},{"r":140,"cells":[0,["Киритилган ўлчовлар",0],["",8,2],0,0,0,0,0,0,0]},{"r":141,"cells":[0,["Керак",0],["",8,2],0,0,0,0,0,0,0]},{"r":142,"cells":[0,["Етишмаяпти",0],["",8,2],0,0,0,0,0,0,0]}]},{"name":"8_Задвижкалар","nRows":52,"cols":[30,156,240,64,372],"letters":["A","B","C","D","E"],"heights":{"1":44},"merges":[[0,0,0,1],[0,2,0,3]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["8-қадам. Ёпиқ задвижкалар — фақат ҳозир ёпиқ турганлари. Йўқ бўлса — варақ бўш қолади.",0],0,["Кейинги: 9_Қўшимча_истеъмолчилар ►",0,1,"9_Қўшимча_истеъмолчилар"]]},{"r":1,"cells":[["№",6],["Кўча номи",7],["Жойи (уй рақами ёки мўлжал)",7],0,["Текширув",5]]},{"r":2,"n":50,"num":1,"cells":[["1",0],["",1],["",1],0,["",0,2]]}]},{"name":"9_Қўшимча_истеъмолчилар","nRows":102,"cols":[30,156,84,96,108,64,372],"letters":["A","B","C","D","E","F","G"],"heights":{"1":44},"merges":[[0,0,0,1],[0,2,0,5],[1,4,1,5]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["9-қадам. Корхона ва муассасалар (аҳолидан ташқари истеъмолчилар) — кўча бўйича жами. Йўқ бўлса — бўш қолади.",0],0,0,0,["Кейинги: 10_МФЙ_таъминоти ►",0,1,"10_МФЙ_таъминоти"]]},{"r":1,"cells":[["№",6],["Кўча номи",7],["Корхона ва объектлар сони",7],["Қайси босимдан уланган",7],["Жами энг юқори соатлик сарф, м³/соат",7],0,["Текширув",5]]},{"r":2,"n":100,"num":1,"cells":[["1",0],["",1],["",1],["",1],["",1],0,["",0,2]]}]},{"name":"10_МФЙ_таъминоти","nRows":122,"cols":[30,156,240,64,372],"letters":["A","B","C","D","E"],"heights":{"1":44},"merges":[[0,0,0,1],[0,2,0,3],[1,2,1,3]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["10-қадам. Ҳар бир МФЙ қайси ГРП дан газ олади — ҳар МФЙ учун бир қатор.",0],0,["Кейинги: Саволлар ►",0,1,"Саволлар"]]},{"r":1,"cells":[["№",6],["МФЙ",7],["Таъминловчи ГРП жойлашган кўча (ГТСдан тўғридан-тўғри бўлса: ГТС)",7],0,["Текширув",5]]},{"r":2,"n":120,"num":1,"cells":[["1",0],["",1],["",1],0,["",0,2]]}]},{"name":"Саволлар","nRows":10,"cols":[30,276,156,180,180,360,372],"letters":["A","B","C","D","E","F","G"],"heights":{"1":34,"2":64,"3":64,"4":64,"5":64,"6":64,"7":64,"9":32},"merges":[[9,1,9,5],[0,0,0,1],[0,2,0,4]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["11-қадам. Қисқа саволлар — ҳар бирига жавоб, асоси (ҳужжат №, сана) ва ким жавоб бергани. Билмасангиз — қатор бўш қолади.",0],0,0,["Кейинги: 13_ГТС_МФЙ_қувурлари ►",0,1,"13_ГТС_МФЙ_қувурлари"],0]},{"r":1,"cells":[["№",5],["Савол",5],["Жавоб",5],["Асос: ҳужжат ёки хат (№, сана)",5],["Жавоб берган шахс (лавозими, Ф.И.Ш.)",5],["Нима ёзилади (мисол)",5],["Текширув",5]]},{"r":2,"cells":[["1",0],["Шу ГТС газни «Ўзтрансгаз» хатидаги қайси газ сифати нуқтасидан олади? (нуқта рақами)",0],["",1],["",1],["",1],["Фақат нуқта рақами, 1 дан 45 гача (хат жадвалидан). Масалан: 42. Дастур шу нуқтанинг газ зичлигини хатдан ўзи олади.",0],["",0,2]]},{"r":3,"cells":[["2",0],["Ҳисобий талаб (энг юқори соатлик сарф) нимага асосланган?",0],["",1],["",1],["",1],["Истеъмолчилар сони ва асбоблари, сарф меъёри ва бир вақтда ишлаш коэффициенти қайси ҳужжатдан олингани. Бўш бўлса — дастур кўчалар маълумотидан ўзи тиклашга ҳаракат қилади.",0],["",0,2]]},{"r":4,"cells":[["3",0],["Қувурлар ғадир-будурлиги (n) қайси норматив ҳужжатнинг қайси бандидан олинади?",0],["",1],["",1],["",1],["Норматив ҳужжат номи ва банд рақами. Масалан: ШНҚ 2.04.08-22, 37-банд (янги пўлат 0,01 см; эски пўлат 0,1 см; полиэтилен 0,0007 см).",0],["",0,2]]},{"r":5,"cells":[["4",0],["Авария (N-1) синовида қайси элемент ўчирилади? Регулятор турган кўча номи (шу кўча ГРП си) ёки МФЙ номи (ГТС → МФЙ қувури)",0],["",1],["",1],["",1],["Энг муҳим деб ҳисобланган ГРП нинг кўчаси (5-варақдан) ёки МФЙ номи (унинг ГТС → МФЙ қувури ўчирилади). Дастур шу элементни ўчириб, тармоқни қайта ҳисоблайди.",0],["",0,2]]},{"r":6,"cells":[["5",0],["Босим ўлчови соатида (7-варақ, 1-серия) корхона ва ташкилотлар жами қанча газ олган, м³/соат?",0],["",1],["",1],["",1],["Фақат сон, м³/соат. Ўлчов соатидаги ГТС сарфининг қанчаси уйларга кетганини ажратиш учун керак. 7-варақда ГТС сарфи ёзилган бўлиши шарт.",0],["",0,2]]},{"r":7,"cells":[0,0,["",1],["",1],["",1],0,0]},{"r":8,"cells":[0,0,0,0,0,0,0]},{"r":9,"cells":[0,["Жавобни билмасангиз — қаторни бўш қолдиринг. Тахминий жавоб ёзманг: бўш қатор дастур учун «маълумот йўқ» дегани, нотўғри жавоб эса — хато.",0],0,0,0,0,0]}]},{"name":"13_ГТС_МФЙ_қувурлари","nRows":122,"cols":[30,180,108,84,108,72],"letters":["A","B","C","D","E","F"],"heights":{"1":48},"merges":[[0,0,0,1],[0,2,0,4]],"groups":[{"r":0,"cells":[["◄ Бошлаш",0,1,"Бошлаш"],0,["12-қадам. Бу варақ ЎЗИ ТЎЛАДИ — фақат кўриб чиқинг, ҳеч нарса ёзманг.",0],0,0,["Кейинги: Бошлаш ►",0,1,"Бошлаш"]]},{"r":1,"cells":[["№",7],["МФЙ (рўйхатдан ▼)",7],["Қувур ташқи диаметри, мм (▼)",7],["Девор S, мм (ўзи)",7],["P_доп, кгс/см² (ўзи, ШНҚ 2.04.08-22)",7],["Материал (ўзи)",7]]},{"r":2,"n":120,"num":1,"cells":[["1",0],["",4,2],["",4,2],["",9,2],["",9,2],["",9,2]]}]}],"calc":[{"s":"3_Кўчалар","c":"J","r0":3,"r1":1002,"f":"IF(I3=\"\",\"\",IF(I3<'6_Меъёр_ва_паспорт'!$C$64,I3*1000,I3))"},{"s":"3_Кўчалар","c":"L","r0":3,"r1":1002,"f":"IF(C3=\"\",\"\",IF(COUNTIFS('5_Регуляторлар'!$B$3:$B$1000,B3,'5_Регуляторлар'!$C$3:$C$1000,C3,'5_Регуляторлар'!$E$3:$E$1000,\"Ўрта\")>0,\"Ҳа\",\"\"))"},{"s":"3_Кўчалар","c":"I","r0":4,"r1":1002,"f":"IF($B4=\"\",\"\",IFERROR(INDEX(I$3:I3,MATCH($B4,$B$3:$B3,0)),\"\"))"},{"s":"3_Кўчалар","c":"K","r0":4,"r1":1002,"f":"IF($B4=\"\",\"\",IFERROR(INDEX(K$3:K3,MATCH($B4,$B$3:$B3,0)),\"\"))"},{"s":"3_Кўчалар","c":"P","r0":4,"r1":1002,"f":"IF($B4=\"\",\"\",IFERROR(INDEX(P$3:P3,MATCH($B4,$B$3:$B3,0))&\"\",\"\"))"},{"s":"4_Қувурлар","c":"H","r0":3,"r1":3002,"f":"IF(G3=\"\",\"\",IF(G3<'6_Меъёр_ва_паспорт'!$C$63,G3*1000,G3))"},{"s":"4_Қувурлар","c":"I","r0":3,"r1":3002,"f":"IF(F3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$C$35:$C$53,MATCH(F3,'6_Меъёр_ва_паспорт'!$B$35:$B$53,0)),\"\"))"},{"s":"4_Қувурлар","c":"J","r0":3,"r1":3002,"f":"IF(F3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$D$35:$D$53,MATCH(F3,'6_Меъёр_ва_паспорт'!$B$35:$B$53,0)),\"\"))"},{"s":"4_Қувурлар","c":"K","r0":3,"r1":3002,"f":"IF(F3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$E$35:$E$53,MATCH(F3,'6_Меъёр_ва_паспорт'!$B$35:$B$53,0)),\"\"))"},{"s":"4_Қувурлар","c":"L","r0":3,"r1":3002,"f":"IF(D3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$C$57:$C$59,MATCH(D3,'6_Меъёр_ва_паспорт'!$B$57:$B$59,0)),\"\"))"},{"s":"5_Регуляторлар","c":"G","r0":3,"r1":602,"f":"IF(E3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$D$57:$D$59,MATCH(E3,'6_Меъёр_ва_паспорт'!$B$57:$B$59,0)),\"\"))"},{"s":"5_Регуляторлар","c":"H","r0":3,"r1":602,"f":"IF(E3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$E$57:$E$59,MATCH(E3,'6_Меъёр_ва_паспорт'!$B$57:$B$59,0)),\"\"))"},{"s":"5_Регуляторлар","c":"I","r0":3,"r1":602,"f":"IF(E3=\"\",\"\",IF(E3=\"Юқори\",\"ГТС\",IFERROR(INDEX('10_МФЙ_таъминоти'!$C$3:$C$122,MATCH(B3,'10_МФЙ_таъминоти'!$B$3:$B$122,0))&\"\",\"\")))"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":3,"r1":21,"f":"SUMIFS('5_Регуляторлар'!$F$3:$F$1000,'5_Регуляторлар'!$D$3:$D$1000,B3)"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":22,"r1":24,"f":"IF(B22=\"\",\"\",SUMIFS('5_Регуляторлар'!$F$3:$F$1000,'5_Регуляторлар'!$D$3:$D$1000,B22))"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":28,"r1":28,"f":"SUM('3_Кўчалар'!E3:E302)"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":29,"r1":29,"f":"SUM('3_Кўчалар'!F3:F302)"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":30,"r1":30,"f":"SUM('3_Кўчалар'!G3:G302)"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":31,"r1":31,"f":"SUM('3_Кўчалар'!H3:H302)"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":59,"r1":59,"f":"IF(MAX('1_Умумий'!C8:C9,'2_Ойлик'!D3:D14)>6,12,6)"},{"s":"6_Меъёр_ва_паспорт","c":"C","r0":65,"r1":65,"f":"IF('1_Умумий'!C16=\"\",\"\",'1_Умумий'!C16)"},{"s":"6_Меъёр_ва_паспорт","c":"E","r0":28,"r1":31,"f":"IF(N('6_Меъёр_ва_паспорт'!$C$65)=0,\"\",D28*3.6/'6_Меъёр_ва_паспорт'!$C$65)"},{"s":"6_Меъёр_ва_паспорт","c":"D","r0":35,"r1":53,"f":"B35-2*C35"},{"s":"7_Босим_ўлчовлари","c":"B","r0":52,"r1":91,"f":"IF(B9=\"\",\"\",B9)"},{"s":"7_Босим_ўлчовлари","c":"B","r0":95,"r1":134,"f":"IF(B9=\"\",\"\",B9)"},{"s":"7_Босим_ўлчовлари","c":"C","r0":141,"r1":141,"f":"COUNT(E9:E48)+COUNT(E52:E91)+COUNT(E95:E134)"},{"s":"7_Босим_ўлчовлари","c":"C","r0":142,"r1":142,"f":"3*COUNTA('10_МФЙ_таъминоти'!B3:B42)"},{"s":"7_Босим_ўлчовлари","c":"C","r0":143,"r1":143,"f":"MAX(0,C142-C141)"},{"s":"13_ГТС_МФЙ_қувурлари","c":"B","r0":3,"r1":122,"f":"IF('10_МФЙ_таъминоти'!B3=\"\",\"\",'10_МФЙ_таъминоти'!B3)"},{"s":"13_ГТС_МФЙ_қувурлари","c":"C","r0":3,"r1":122,"f":"IF(B3=\"\",\"\",IFERROR(INDEX('3_Кўчалар'!$K$3:$K$1002,MATCH(B3,'3_Кўчалар'!$B$3:$B$1002,0)),\"\"))"},{"s":"13_ГТС_МФЙ_қувурлари","c":"D","r0":3,"r1":122,"f":"IF(C3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$C$35:$C$53,MATCH(C3,'6_Меъёр_ва_паспорт'!$B$35:$B$53,0)),\"\"))"},{"s":"13_ГТС_МФЙ_қувурлари","c":"E","r0":3,"r1":122,"f":"IF(C3=\"\",\"\",IF(IF('1_Умумий'!$C$12=\"Ҳа\",'1_Умумий'!$C$13,'1_Умумий'!$C$9)>6,12,IFERROR(INDEX('6_Меъёр_ва_паспорт'!$C$57:$C$59,MATCH(IF(IF('1_Умумий'!$C$12=\"Ҳа\",'1_Умумий'!$C$13,'1_Умумий'!$C$9)>3,\"Юқори\",IF(IF('1_Умумий'!$C$12=\"Ҳа\",'1_Умумий'!$C$13,'1_Умумий'!$C$9)>0.05,\"Ўрта\",\"Паст\")),'6_Меъёр_ва_паспорт'!$B$57:$B$59,0)),\"\")))"},{"s":"13_ГТС_МФЙ_қувурлари","c":"F","r0":3,"r1":122,"f":"IF(C3=\"\",\"\",IFERROR(INDEX('6_Меъёр_ва_паспорт'!$E$35:$E$53,MATCH(C3,'6_Меъёр_ва_паспорт'!$B$35:$B$53,0)),\"\"))"}],"consts":{"6_Меъёр_ва_паспорт":{"B3":"РДУК-200","B4":"РДУК-100","B5":"РДБК-(1,25)","B6":"РДУК-80","B7":"РДУК-50","B8":"РДГ-100","B9":"Н-600","B10":"РДБК-100","B11":"РДВК-80","B12":"РДГ-50","B13":"РД-50","B14":"ШП-50","B15":"РД-40Ф","B16":"РД-32","B17":"РДНК-400","B18":"РДНК-1000","B19":"РДБК-1,50","B20":"Регулятор давления газа Dival","B21":"Регулятор давления Reval","D28":10,"D29":3.4,"D30":11.6,"D31":18,"B35":20,"C35":3,"E35":"Пўлат","B36":25,"C36":3,"E36":"Пўлат","B37":32,"C37":3,"E37":"Пўлат","B38":40,"C38":3.5,"E38":"Пўлат","B39":57,"C39":3.5,"E39":"Пўлат","B40":76,"C40":3.5,"E40":"Пўлат","B41":80,"C41":3.5,"E41":"Пўлат","B42":89,"C42":3.5,"E42":"Пўлат","B43":100,"C43":4,"E43":"Пўлат","B44":102,"C44":4,"E44":"Пўлат","B45":114,"C45":4,"E45":"Пўлат","B46":133,"C46":4,"E46":"Пўлат","B47":159,"C47":4.5,"E47":"Пўлат","B48":219,"C48":6,"E48":"Пўлат","B49":273,"C49":7,"E49":"Пўлат","B50":325,"C50":8,"E50":"Пўлат","B51":377,"C51":9,"E51":"Пўлат","B52":426,"C52":9,"E52":"Пўлат","B53":530,"C53":8,"E53":"Пўлат","B57":"Паст","C57":0.05,"B58":"Ўрта","C58":3,"D58":3,"E58":"кПа","B59":"Юқори","D59":3,"E59":"кгс/см²","C63":0,"C64":0}}}</script>
+
+
+<div id="gzBoot" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:8000;display:grid;place-items:center;background:radial-gradient(1200px 700px at 50% 30%,#16263d,#070c15);color:#dbe7ff;font:15px 'Segoe UI',system-ui,sans-serif">
+  <div style="text-align:center;max-width:420px;padding:24px">
+    <svg viewBox="0 0 48 48" width="72" height="72" style="filter:drop-shadow(0 0 14px rgba(25,227,255,.45))"><path d="M24 2.6 42.5 13.3v21.4L24 45.4 5.5 34.7V13.3Z" fill="#0b1f45" stroke="#19e3ff" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 9c1.3 4.4 7.2 7.8 7.2 14.2A7.2 7.2 0 0 1 24 30.4a7.2 7.2 0 0 1-7.2-7.2c0-3.6 2.1-5.9 3.8-7.8.4 2.3 1.5 3.6 3 4.4-.8-3.5-1.2-7.1.4-10.8Z" fill="#f39222"/><path d="M11.5 35h25" stroke="#19e3ff" stroke-width="2.2" stroke-linecap="round"/></svg>
+    <div style="margin-top:14px;font-size:19px;font-weight:800;color:#fff">Gaz tarmogʻi — gidravlik model</div>
+    <div id="gzBootT" style="margin-top:8px;color:#9fb6e3">Dastur yuklanmoqda…</div>
+    <div style="margin:16px auto 0;width:260px;height:6px;border-radius:3px;background:#12223f;overflow:hidden"><i id="gzBootB" style="display:block;height:100%;width:4%;background:linear-gradient(90deg,#19e3ff,#7a5cff);transition:width .3s"></i></div>
+    <button id="gzBootR" type="button" hidden style="margin-top:16px;padding:9px 18px;border-radius:10px;border:1px solid #2b4f92;background:#10265a;color:#fff;font:inherit;cursor:pointer">Qayta urinish</button>
+  </div>
+</div>
+<script>
+(function () {
+  var files = ["kod_00_lugat.js","kod_01.js","kod_02.js","kod_03.js","kod_04.js","kod_05.js","kod_06.js","kod_07.js","kod_08.js"], done = 0, failed = false;
+  var T = document.getElementById('gzBootT'), Bar = document.getElementById('gzBootB'), Btn = document.getElementById('gzBootR');
+  function prog() { Bar.style.width = Math.max(4, Math.round(100 * done / files.length)) + '%'; T.textContent = 'Dastur yuklanmoqda… ' + done + ' / ' + files.length; }
+  function fail(f) { if (failed) return; failed = true; T.textContent = 'Fayl yuklanmadi: ' + f + '. Internet aloqasini tekshirib, qayta urinib koʻring.'; Btn.hidden = false; }
+  function start() {
+    prog();
+    files.forEach(function (f) {
+      var s = document.createElement('script'); s.src = f; s.async = false;
+      s.onload = function () { done++; prog(); if (done === files.length) setTimeout(function () { var b = document.getElementById('gzBoot'); if (b) b.remove(); }, 400); };
+      s.onerror = function () { fail(f); };
+      document.body.appendChild(s);
+    });
+  }
+  Btn.onclick = function () { location.reload(); };
+  if (document.readyState === 'complete') setTimeout(start, 0); else window.addEventListener('load', function () { setTimeout(start, 0); });
+})();
+</script>
+</body>
+</html>

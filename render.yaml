@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: gaz-tarmogi-modeli
+    runtime: static
+    buildCommand: echo "tayyor"
+    staticPublishPath: .
+    headers:
+      - path: /*
+        name: Cache-Control
+        value: no-cache
