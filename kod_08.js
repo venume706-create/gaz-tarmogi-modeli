@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.22 13:03';
+const BUILD = '2026.12.22 14:15';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -70081,6 +70081,7 @@ const __m_app_reports_js = (() => {
 
 
 
+
 // ---------- файллар ----------
 function missingMap(M) {
   const m = { nodes: {}, pipes: {}, regs: {}, meta: [] };
@@ -70101,6 +70102,8 @@ tplEditBind({ S, gate: () => gateNow(), toast, busy });
 const tplV10Bytes = tplBytes;          // битта манба — tplview.js (шаблон ойнаси ва «тузатиш учун Excel»)
 async function annotXlsx() {
   if (!S.tplWb) { toast('Аввал буюртмачи Excel файлини юкланг', 6000); return; }
+  // сайт/артефакт: шаблон алоҳида файлда (blok_tpl-v10.js) — аввал юкланади (22.12.2026: Render да тугма жимгина ишламасди)
+  await loadBlock('gaz-tpl-v10');
   const tpl = tplV10Bytes();
   if (!tpl) { toast('Шаблон дастурда йўқ (йиғиш хатоси)', 6000); return; }
   // дастур рад этган бандлар — файлнинг биринчи варағида («Дастур_хатолари»), шаблон ранглари яшил бўлса ҳам
