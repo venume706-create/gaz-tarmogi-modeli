@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.22 14:15';
+const BUILD = '2026.12.23 03:05';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -17315,6 +17315,9 @@ function mfyValidity(R) {
   const mixed = P.segs.filter(s => s.place === 'mixed').map(s => s.k + 1);
   if (mixed.length) add(notes, 'mixed', `${mixed.join(', ')}-бўлак аралаш (ер ости ва ер усти): тезлик чегараси (47-банд) бутун бўлакка қўлланди — захира томонга. Аниқ ҳисоб учун бўлакни ер усти ва ер ости қисмларига (узунликлари билан) бўлинг.`);
   if (noPlace.length) add(reasons, 'place', `Бўлаклар ётқизилиши (ер усти / ер ости) кўрсатилмаган (${noPlace.join(', ')}-бўлак): ШНҚ 47-банддаги тезлик чегараси ер усти ва ички қувурлар учун — бу бўлаклар ер усти деб текширилди.`);
+  const autoPl = (R.input.segs || []).map((r, i) => (r?.placeAuto ? i + 1 : 0)).filter(Boolean);
+  if (autoPl.length) add(reasons, 'place', `Ётқизилиш киритилмаган — стандарт «ер усти» олинди (${autoPl.join(', ')}-бўлак): ШНҚ 47-банддаги тезлик чегараси шунга боғлиқ.`);
+  if (R.input.atmAuto === 'std') add(reasons, 'atm', `Объект жойи танланмаган — стандарт «${R.input.atmPoint}» олинди (атмосфера босими шунга боғлиқ).`);
   if (P.mode === 'shrp' && (!P.shrpQmax || !P.LM.shrp?.src)) add(reasons, 'shrp', `ШРП паспорти тўлиқ киритилмаган (${[!P.shrpQmax ? 'ўтказувчанлик' : '', !P.LM.shrp?.src ? 'кириш ва чиқиш босими оралиқлари' : ''].filter(Boolean).join(', ')}): чиқиш босими доимийлиги ва ШРП иш оралиғи тасдиқланмаган.`);
   // охирги босим меъёрлари — ҳисобчи тасдиқлаган ҳужжат (normDoc) киритилса, шу манба билан тасдиқланган; ШРП оралиқлари — ШРП паспортидан
   const doc = String(R.input.normDoc ?? '').trim();
@@ -18017,7 +18020,7 @@ function mfyReportHTML(R, { meta = {}, build = '', formal = null } = {}) {
     ...MFY_MODE_FIELDS[P.mode].map(k => [mfyFieldTitle(k), Number.isFinite(Number(String(I[k]).replace(',', '.'))) ? fmt(Number(String(I[k]).replace(',', '.')), /кгс/.test(mfyFieldTitle(k)) ? 3 : 1) : `${I[k]}`]),
     ...(P.mode === 'shrp' ? [[mfyFieldTitle('shrpQmax'), P.shrpQmax ? fmt(P.shrpQmax, 0) : 'киритилмаган'],
       ['ШРП паспорти: кириш ва чиқиш оралиқлари', P.LM.shrp?.src ? `кириш ${fmt(mfyKpaToKgf(P.LM.shrp.inMin), 3)} … ${fmt(mfyKpaToKgf(P.LM.shrp.inMax), 3)} кгс/см²; чиқиш ${fmt(mfyKpaToMmW(P.LM.shrp.outMin), 0)} … ${fmt(mfyKpaToMmW(P.LM.shrp.outMax), 0)} мм сув уст. — ${P.LM.shrp.src}` : 'киритилмаган — ўрта / паст босим тоифаси чегаралари олинди']] : []),
-    [mfyFieldTitle('atmPoint'), I.atmPoint ? `${I.atmPoint} — ${fmt(P.atm * 1000, 1)} кПа` : 'киритилмаган'],
+    [mfyFieldTitle('atmPoint'), I.atmPoint ? `${I.atmPoint}${I.atmAuto === 'std' ? ' (стандарт, танланмаган)' : ''} — ${fmt(P.atm * 1000, 1)} кПа` : 'киритилмаган'],
     ['Газ паспорти (ρ₀, ν₀)', P.consts?.gasPass ? `ρ₀ = ${fmt(P.rho, 4)} кг/м³, ν₀ = ${fmt(P.nu, 2)}·10⁻⁶ м²/с — ${P.consts.gasPass}` : 'киритилмаган — дастурнинг одатий қийматлари'],
     [mfyFieldTitle('normDoc'), P.normDoc || 'киритилмаган'],
     ...P.segs.map(s => [`${s.k + 1}-бўлак (Т${s.k}–Т${s.k + 1})`, `${s.pipe.label}; L = ${fmt(s.L, 1)} м; хонадонлар ${fmt(s.Nd - s.Ne, 0)}${P.posMode === 'seg' ? '' : ' (тенг тақсимлаш)'}${s.fresh ? `; янги қувур (n = ${fmt(s.n, 4)} см)` : `; мавжуд қувур (n = ${fmt(s.n, 4)} см)`}; ётқизилиш — ${(MFY_PLACES.find(([v]) => v === s.place) || ['', 'кўрсатилмаган'])[1]}`]), ['Умумий узунлик', `${fmt(P.Lt, 1)} м`],
@@ -44491,6 +44494,44 @@ return { LITE_KEY, liteOn, setLite, weakDevice, liteToggle, perfInit };
 })();
 const { LITE_KEY, liteOn, setLite, weakDevice, liteToggle, perfInit } = __m_perf_js;
 
+// ===== lph_door.js =====
+const __m_lph_door_js = (() => {
+// «Лойиҳа ва участка ҳисоби» га кириш: юқори панелдаги тугма ва бошланғич экрандаги карточка. Бу — дастурнинг алоҳида
+// йўналиши, шунинг учун у ёнидаги кўк тугмалардан ажралиб туради: ранги логотипдаги аланга ранги, белгиси — газ оқаётган
+// қувур ва аланга. «Янги» белгиси бўлим биринчи марта очилгунча кўринади. Услуб — shell.html (.gzdoor).
+const DOOR_LS = 'gaz_lph_seen_v1';
+const DOOR_PIPE = 'M2 36H24a7 7 0 0 0 7-7V27';
+const DOOR_FLAME = 'M31.4 1c.7 5-1.7 7.8-3.9 10.2-2 2.2-3.5 4-3.5 6.8a7 7 0 0 0 14 0c0-3.3-1.5-5.6-3.1-7.6-.3 1.3-1 2.3-2 2.9.4-4.6-.1-9-1.5-12.3Z';
+const DOOR_ICON = `<span class="gd-ic" aria-hidden="true"><svg viewBox="0 0 48 44" fill="none"><path class="gd-pipe" d="${DOOR_PIPE}"/><path class="gd-flow" d="${DOOR_PIPE}"/><path class="gd-joint" d="M12 30v12M25.5 27h11"/><path class="gd-flame" d="${DOOR_FLAME}"/></svg></span>`;
+const DOOR_GO = '<span class="gd-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>';
+
+/** Юқори панелдаги тугма. */
+const doorButton = () => { doorSeen(); return `<button type="button" class="gzdoor" data-act="lphOpen" title="Алоҳида бўлим: қувур, кўча ва лойиҳа ҳисоби — Excel файлсиз">${DOOR_ICON}<span class="gd-tx"><b>Лойиҳа ва участка ҳисоби</b><small>Қувур · кўча · экспертиза</small></span><em class="gd-new">Янги</em>${DOOR_GO}</button>`; };
+
+/** Бошланғич экрандаги карточка: Excel файли йўқ фойдаланувчи учун иккинчи йўл. */
+const doorCard = () => `<button type="button" class="gzdoor gzdoor-card" data-act="lphOpen">${DOOR_ICON}<span class="gd-tx"><b>Excel файлингиз йўқми? Битта қувурдан бошланг</b><small>Узунлик ва босимни киритинг — дастур диаметрни танлайди ва PDF баённома тайёрлайди. Кўча участкаси, реконструкция ва ҳалқали тармоқ ҳам шу ерда.</small></span>${DOOR_GO}</button>`;
+
+/** «Янги» белгиси: бўлим очилган бўлса, бошқа кўринмайди. */
+function doorSeen(mark = false) {
+  if (typeof document === 'undefined') return;                               // йиғиш (build.mjs) — браузерсиз
+  try { if (mark) localStorage.setItem(DOOR_LS, '1'); else if (localStorage.getItem(DOOR_LS) !== '1') return; } catch { if (!mark) return; }
+  document.documentElement.classList.add('lph-seen');
+}
+
+/** Ойна босилган тугмадан очилади: доира маркази — тугма ўртаси (тугма бўлмаса — экран юқориси). */
+function doorReveal(root, opener) {
+  const r = opener?.closest?.('.gzdoor')?.getBoundingClientRect();
+  const has = r && r.width > 0;
+  root.style.setProperty('--ox', `${Math.round(has ? r.left + r.width / 2 : window.innerWidth / 2)}px`);
+  root.style.setProperty('--oy', `${Math.round(has ? r.top + r.height / 2 : 0)}px`);
+  root.classList.add('lph-in');
+  root.addEventListener('animationend', function end(e) { if (e.target === root) { root.classList.remove('lph-in'); root.removeEventListener('animationend', end); } });
+}
+
+return { doorButton, doorCard, doorSeen, doorReveal };
+})();
+const { doorButton, doorCard, doorSeen, doorReveal } = __m_lph_door_js;
+
 // ===== netviz_cut.js =====
 const __m_netviz_cut_js = (() => {
 // netviz_cut.js — «Участкалар 2D» схемасида узиш белгилари. Узиш фаол бўлганда: узилган қатор — қизил штрих ва «газсиз
@@ -44677,6 +44718,7 @@ const __m_netviz_js = (() => {
 // топилмайди.
 // МФЙ — ГТС дан масофа бўйича (Excel «3_Кўчалар» J, K: яқиндан узоққа), ГРП — русуми ва амалдаги сарфи, ШРП — русуми ва
 // чиқиш босими, ўрта/паст босим шохлари — қувур кесими каттасидан кичигига.
+
 
 
 
@@ -46076,7 +46118,7 @@ function vizHTML(D, opts = {}) {
   const top = `<div class="top"><div class="brand"><img class="blogo" src="${HGT_LOGO}" alt="${esc(HGT_NAME)}" title="${esc(HGT_NAME)}" draggable="false"></div><div class="mid">${gzEmblem(48)}<div class="ttl"><b><span class="nm">Газ тармоғи</span><span class="obj" title="${esc(D?.obj || opts.obj || 'ГТС')}">${esc(D?.obj || opts.obj || 'ГТС')}</span></b><small>гидравлик модель — ҳудуд кўриниши</small></div></div>
     <div class="rt"><div class="clock">${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}<small>${p2(now.getDate())}.${p2(now.getMonth() + 1)}.${now.getFullYear()}</small></div>
     ${opts.nav ? '' : acts /* чап меню йўқ бўлса (меню берилмаган чақирув) — ҳисобот тугмаси шу ерда қолади, функция йўқолмайди */}
-    <span class="grp"><button class="btn lite-btn${liteOn() ? ' on' : ''}" data-act="lite" aria-pressed="${liteOn()}" title="Енгил режим (секин компьютер учун): анимациялар ўчади, оғир таҳлил фақат керак бўлганда">⚡ Енгил</button><button class="btn fs-btn" data-act="fullscreen" aria-pressed="false" title="Бутун экран">⛶</button><button class="btn" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button><button class="btn" data-act="lphOpen" title="Лойиҳа ва участка ҳисоби — «Иш маркази»: МФЙ / кўча локал ҳисоби, янги газ қувури, реконструкция, ҳалқали тармоқ ва газлаштириш лойиҳалари; умумий натижа, график, PDF ва Excel">Лойиҳа ва участка ҳисоби</button></span></div></div>`;
+    <span class="grp"><button class="btn lite-btn${liteOn() ? ' on' : ''}" data-act="lite" aria-pressed="${liteOn()}" title="Енгил режим (секин компьютер учун): анимациялар ўчади, оғир таҳлил фақат керак бўлганда">⚡ Енгил</button><button class="btn fs-btn" data-act="fullscreen" aria-pressed="false" title="Бутун экран">⛶</button><button class="btn" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button>${doorButton()}</span></div></div>`;
   const ractsHTML = `<div class="racts" role="group" aria-label="Амаллар">${acts}
     <button class="btn" data-act="vizFile" title="Янги Excel файлни юклаш">⬆ Excel юклаш</button>
     <button class="btn" data-act="open" title="Сақланган лойиҳани (.json) очиш">Очиш</button><button class="btn" data-act="save" title="Лойиҳани .json файлга сақлаш">Сақлаш</button></div>`;
@@ -46172,7 +46214,7 @@ function vizHTML(D, opts = {}) {
       <circle cx="300" cy="300" r="34" fill="#0b2a5c" stroke="#19e3ff" stroke-width="4"/><text x="300" y="307" text-anchor="middle" fill="#9ff3ff" font-size="20" font-weight="700">ГТС</text></svg></div>
       <div class="stx"><div class="sk">Гидравлик модель · газ тақсимлаш тармоғи</div><h1>Тармоқ Excel файлини юкланг&nbsp;—<br><span>тармоқ схемаси жонланади</span></h1>
       <p>Дастур ҳар бир кўчадаги босим ва сарфни ҳисоблайди: яшил — газ яхши етади, сариқ — меъёр чегарасида, қизил — газ етмайди. Ҳисобот — PDF ва Excel.</p>
-      <div class="sacts"><button class="btn pri big" data-act="vizFile">⬆ Excel юклаш</button><button class="btn big" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button><button class="btn big" data-act="open">Сақланган лойиҳани очиш</button><button class="btn big" data-act="sampleTour">▶ Намуна тармоқ билан танишиш</button>${opts.draft ? `<button class="btn big" data-act="restoreDraft">Аввалги лойиҳани тиклаш: ${esc(opts.draft)}</button>` : ''}</div>${warn}</div></div>`);
+      <div class="sacts"><button class="btn pri big" data-act="vizFile">⬆ Excel юклаш</button><button class="btn big" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button><button class="btn big" data-act="open">Сақланган лойиҳани очиш</button><button class="btn big" data-act="sampleTour">▶ Намуна тармоқ билан танишиш</button>${opts.draft ? `<button class="btn big" data-act="restoreDraft">Аввалги лойиҳани тиклаш: ${esc(opts.draft)}</button>` : ''}</div>${doorCard()}${warn}</div></div>`);
   }
   if (!D) return '';
   // мониторинг панели — марказда тармоқ схемаси, ўнгда асосий кўрсаткичлар, хонадонлар ҳолати ва босим профили, пастда
@@ -63308,7 +63350,7 @@ const lsStore = () => (globalThis.__GAZ_CLOSED === true ? sessionStorage : local
 const lsGet = () => { try { if (globalThis.__GAZ_CLOSED === true) localStorage.removeItem(LS); const v = lsStore().getItem(LS); return v ? JSON.parse(v) : null; } catch { return null; } };
 const lsSet = v => { try { lsStore().setItem(LS, JSON.stringify(v)); } catch { /* сақлаш ёпиқ */ } };
 const esc = escHtml;
-const U = { root: null, P: null, errs: [], busy: false, out: null, url: null, msg: '', embed: false, onClose: null, onResult: null, onMfy: null, onView: null, keep: null };
+const U = { root: null, P: null, errs: [], busy: false, out: null, url: null, msg: '', embed: false, onClose: null, onResult: null, onMfy: null, onView: null, mapHost: null, keep: null };
 const SORT = GL_CONFIG.sortament.map(([D, s]) => `${D}×${s}`);
 
 const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
@@ -63387,46 +63429,25 @@ function resultBox() {
   return `<div class="gl-res">${s}${R.warn?.length ? `<br><span class="gl-warn">${R.warn.map(w => esc(w.text)).join(' ')}</span>` : ''}
     <div class="gl-row">${O.saved ? `<span class="gl-ok">Сақланди: ${esc(O.name)}</span> <button type="button" data-act="open">Файлни очиш</button>` : ''}${O.verify && !O.verify.ok ? `<span class="gl-bad">E12: ҳисобот текширувдан ўтмади — ${esc(O.verify.missing.concat(O.verify.bad).slice(0, 5).join(', '))} ҳисоб натижасига мос эмас. Файл сақланмади.</span>` : ''}</div></div>`;
 }
-// (дизайн): бош экран — иш маркази. Икки бўлим: «01 Гидравлик ҳисоб» (уч тоифа) ва «02 Газлаштириш лойиҳалари» (ГЛЭ-модул,
-// ТТ 5-бўлим; модул ўчирилса — фақат «ёқиш» сатри, 4.3). Белгилар — чизиқли SVG (шрифт ва эмодзига боғлиқ эмас).
-const SVG = (d, vb = 24) => `<svg viewBox="0 0 ${vb} ${vb}" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const ICON = {
-  new: SVG('<path d="M3 12h11"/><path d="M14 8v8"/><path d="M14 10h4a3 3 0 0 1 3 3v0"/><path d="M14 14h4"/><circle cx="6" cy="12" r="1.2"/><path d="M18 3v4M16 5h4"/>'),
-  recon: SVG('<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8"/><path d="M20 3v5h-5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16"/><path d="M4 21v-5h5"/><path d="M9.5 12h5"/>'),
-  ring: SVG('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="5" r="1.8"/><circle cx="18.1" cy="15.5" r="1.8"/><circle cx="5.9" cy="15.5" r="1.8"/><path d="M12 12V7"/>'),
-  project: SVG('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6M9 14h6"/>'),
-  expert: SVG('<path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M13 3v5h5v2"/><circle cx="16" cy="16" r="3.2"/><path d="M18.4 18.4 21 21"/>'),
-  registry: SVG('<rect x="4" y="4" width="16" height="5" rx="1.2"/><rect x="4" y="11" width="16" height="5" rx="1.2"/><path d="M8 6.5h4M8 13.5h4M6 20h12"/>'),
-  norms: SVG('<path d="M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M17 20a2 2 0 0 0 2-2V6"/><path d="M9 9h5M9 12.5h5M9 16h3"/>'),
-  refs: SVG('<ellipse cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 6v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6"/><path d="M5 12v6c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6v-6"/>'),
-  mfy: SVG('<path d="M3 20h18"/><path d="M5 20V10l4-3 4 3v10"/><path d="M13 20v-7l3-2 3 2v7"/><path d="M8 14h2M8 17h2M15.5 15h1"/><path d="M2 7h6" stroke-dasharray="2 2"/>'),
-  check: SVG('<path d="m5 12.5 4.2 4L19 7"/>'),
-  arrow: SVG('<path d="M5 12h14M13 6l6 6-6 6"/>'),
-};
+// Бош экран: «01 Гидравлик ҳисоб» (тоифалар), «02 Газ тармоғи харитаси» (app_xarita.js) ва ГЛЭ-модулга ҳаволалар.
+const ARROW = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const CAT_HUB = {
-  mfy: { tag: 'Кўча, маҳалла', d: 'Кўча ёки маҳалладаги кичик участка: хонадонлар сони бўйича сарф, босим йўқотиши ва газ йўқотишлари.', f: ['ШНҚ 2.04.08-22, Ksim бўйича сарф', 'Бўлаклар, тавсия ва кириш босими', 'Хонадонлар бўйича газ етиши, PDF / Excel'] },
-  new: { tag: 'Янги қурилиш', d: 'Янги қувур участкаси: узунлик, босим ва газ олиш бўйича диаметр танлови.', f: ['Сортамент бўйича диаметр танлови', 'Оралиқ уланишлар (тармоқланиш)', 'PDF баённома ва текширув изи'] },
-  recon: { tag: 'Мавжуд тармоқ', d: 'Мавжуд қувурни қисмлари ва ҳолати билан текшириш, реконструкция усулини танлаш.', f: ['Қувур қисмлари ва ғадир-будурлик', 'Қисман / тўлиқ алмаштириш, параллел қувур', 'Иқтисодий солиштириш (пўлат массаси)'] },
-  ring: { tag: 'Ҳалқали тармоқ', d: 'Тугун ва участкалар бўйича ҳалқали тармоқ: текширув, реконструкция ёки янги уланиш.', f: ['Ньютон — Рафсон, оқим йўналиши автоматик', 'Авария режими (N−1)', 'Янги уланишнинг энг катта сарфи'] },
+  mfy: ['Кўча ёки маҳалла: хонадонлар бўйича сарф, босим йўқотиши, газ етиши', 'ШНҚ 2.04.08-22'],
+  new: ['Янги участка учун диаметр танлаш, оралиқ уланишлар билан', 'Сортамент бўйича'],
+  recon: ['Мавжуд қувурни текшириш ва алмаштириш усулини танлаш', 'Қисман ёки тўлиқ'],
+  ring: ['Ҳалқали тармоқда оқим тақсимоти ва авария режими', 'Ньютон — Рафсон, N−1'],
 };
-const GDEM_MAIN = [['project', 'Лойиҳа яратиш', 'Ячейкалар → ҳисоб → PDF лойиҳа китоби. 19 вкладка, 10 тоифа шаблони, текширув панели ва ҳаёт цикли.', ['131 ячейка (ТТ 6-бўлим)', 'V-қоидалар ва PDF блоки', '20 бўлимли китоб, штамп, QR']],
-  ['expert', 'Экспертиза', 'Тайёр лойиҳа PDF ини текшириш: саҳифалар, фактлар, қоидалар, камчиликлар реестри ва эксперт хулосаси.', ['43 та Э-қоида (ТТ 10.2)', 'Скан саҳифа: расм ва матн', 'Хулоса PDF (10.4)']]];
-const GDEM_SUB = [['registry', 'Реестр', 'Лойиҳалар ва хулосалар, қидирув, версиялар'], ['norms', 'Норматив база', 'Ҳужжатлар, бандлар, татбиқ матрицаси'], ['refs', 'Маълумотномалар', 'Сортамент, регулятор, ҳисоблагич, арматура']];
-function gdemBlock() {
-  if (!gdemEnabled()) return `<section class="gl-sec gl-gdoffbox"><div class="gl-sech"><span class="gl-num">02</span><div><h3>Газлаштириш лойиҳалари</h3><p>ГЛЭ-модул ўчирилган (Созламалар). Асосий ҳисобларга таъсир қилмайди.</p></div><button type="button" class="gl-btn" data-act="gdemOn">Модулни ёқиш</button></div></section>`;
-  return `<section class="gl-sec gl-gdem" aria-label="Газлаштириш лойиҳалари">
-    <div class="gl-sech"><span class="gl-num gl-num2">02</span><div><h3>Газлаштириш лойиҳалари <em>ГЛЭ-модул</em></h3><p>Лойиҳа ишлаб чиқиш ва тайёр лойиҳани экспертизадан ўтказиш — ТТ 1.0 бўйича.</p></div></div>
-    <div class="gl-gdmain">${GDEM_MAIN.map(([k, t, d, f]) => `<button type="button" class="gl-gd gl-gdbig" data-act="gdem:${k}"><span class="gl-ic gl-ic2">${ICON[k]}</span><span class="gl-ctx"><b>${esc(t)}</b><small>${esc(d)}</small><ul>${f.map(x => `<li>${ICON.check}${esc(x)}</li>`).join('')}</ul></span><span class="gl-go">Очиш ${ICON.arrow}</span></button>`).join('')}</div>
-    <div class="gl-gdsub">${GDEM_SUB.map(([k, t, d]) => `<button type="button" class="gl-gd gl-gdsm" data-act="gdem:${k}"><span class="gl-ic gl-ic2">${ICON[k]}</span><span class="gl-ctx"><b>${esc(t)}</b><small>${esc(d)}</small></span><span class="gl-chev">${ICON.arrow}</span></button>`).join('')}</div>
-  </section>`;
-}
+const GDEM_LINKS = [['project', 'Лойиҳа яратиш'], ['expert', 'Экспертиза'], ['registry', 'Реестр'], ['norms', 'Норматив база'], ['refs', 'Маълумотномалар']];
+const gdemBlock = () => (gdemEnabled()
+  ? `<nav class="gl-links gl-gdem" aria-label="Газлаштириш лойиҳалари"><span>Газлаштириш лойиҳалари (ГЛЭ)</span>${GDEM_LINKS.map(([k, t]) => `<button type="button" data-act="gdem:${k}">${esc(t)}</button>`).join('')}</nav>`
+  : '<div class="gl-links"><span>Газлаштириш лойиҳалари (ГЛЭ) ўчирилган</span><button type="button" data-act="gdemOn">Модулни ёқиш</button></div>');
 function hubHTML() {
   return `<div class="gl-hub">
-    <header class="gl-hero"><div><p class="gl-eyebrow">Иш маркази</p><h1>Газ қувури ҳисоби ва газлаштириш лойиҳалари</h1>
-      <p class="gl-sub">Гидравлик ҳисоблар, лойиҳа ишлаб чиқиш ва экспертиза — битта ойнада. Ҳисоб дастурнинг ҳисоблаш ядроси билан бажарилади, нормалар реестрдан олинади, интернет талаб этилмайди.</p></div>
-      <div class="gl-kpis">${[['projects', 'Лойиҳалар'], ['sessions', 'Хулосалар'], ['norms', 'Норматив реестр']].map(([k, t]) => `<div class="gl-kpi"><b data-gls="${k}">—</b><span>${t}</span></div>`).join('')}</div></header>
-    <section class="gl-sec"><div class="gl-sech"><span class="gl-num">01</span><div><h3>Гидравлик ҳисоб</h3><p>${U.onMfy ? 'Ҳисоб турини танланг: кўча участкаси, битта қувур ёки тармоқ. Натижа — пастдаги умумий панелда ва PDF баённомада.' : 'Ҳисоб тоифасини танланг: битта қувур ёки тармоқ, натижа — текширувдан ўтган PDF баённома.'}</p></div></div>
-      <div class="gl-cgrid${U.onMfy ? ' gl-cgrid4' : ''}">${(U.onMfy ? [['mfy', 'МФЙ / кўча локал ҳисоби'], ...GL_CATS] : GL_CATS).map(([k, t]) => { const c = CAT_HUB[k] || { tag: '', d: '', f: [] }; return `<button type="button" class="gl-big gl-card${k === 'mfy' ? ' gl-card-mfy' : ''}" data-act="${k === 'mfy' ? 'mfy' : `cat:${k}`}"><span class="gl-crow"><span class="gl-ic">${ICON[k] || ''}</span><span class="gl-tag">${esc(c.tag)}</span></span><b>${esc(t)}</b><small>${esc(c.d)}</small><ul>${c.f.map(x => `<li>${ICON.check}${esc(x)}</li>`).join('')}</ul><span class="gl-go">Ҳисобни бошлаш ${ICON.arrow}</span></button>`; }).join('')}</div></section>
+    <header class="gl-hero"><h1>Газ қувури ҳисоби ва тармоқ харитаси</h1>
+      <dl class="gl-kpis">${[['projects', 'Лойиҳалар'], ['sessions', 'Хулосалар'], ['norms', 'Норматив реестр']].map(([k, t]) => `<div><dt>${t}</dt><dd data-gls="${k}">—</dd></div>`).join('')}</dl></header>
+    <section class="gl-sec"><div class="gl-sech"><span class="gl-num">01</span><h3>Гидравлик ҳисоб</h3></div>
+      <div class="gl-cgrid${U.onMfy ? ' gl-cgrid4' : ''}">${(U.onMfy ? [['mfy', 'МФЙ / кўча локал ҳисоби'], ...GL_CATS] : GL_CATS).map(([k, t]) => { const [d, f] = CAT_HUB[k] || ['', '']; return `<button type="button" class="gl-big gl-card${k === 'mfy' ? ' gl-card-mfy' : ''}" data-act="${k === 'mfy' ? 'mfy' : `cat:${k}`}"><b>${esc(t)}</b><small>${esc(d)}</small><span class="gl-go"><em>${esc(f)}</em>${ARROW}</span></button>`; }).join('')}</div></section>
+    ${U.mapHost ? '<section class="gl-sec gl-mapsec" aria-label="Газ тармоғи харитаси"><div class="gl-sech"><span class="gl-num">02</span><h3>Газ тармоғи харитаси</h3></div><div id="glMap"></div></section>' : ''}
     ${gdemBlock()}
     <footer class="gl-foot"><span>Нормалар: ШНҚ 2.04.08-22 · ҚР 05.02-23 · ШНҚ 2.04.12-22</span><span>Ҳисоб усули: ${U.onMfy ? 'кўча участкаси — ШНҚ 2.04.08-22 (3)/(4); қувур ва тармоқ — изотермик оқим, Дарси — Вейсбах, Альтшуль' : 'изотермик оқим, Дарси — Вейсбах, Альтшуль'}</span><span><kbd>Esc</kbd> — ёпиш</span></footer>
   </div>`;
@@ -63449,7 +63470,7 @@ function render() {
       <button type="button" class="primary gl-big" data-act="calc"${U.busy ? ' disabled' : ''}>${U.busy ? 'Ҳисобланмоқда…' : 'Ҳисоблаш'}</button></div>`;
   U.root.innerHTML = `<style>${CSS}${GZ_EMBLEM_CSS}</style><div class="gl-top"><img class="gl-blogo" src="${HGT_LOGO}" alt="${esc(HGT_NAME)}" draggable="false"><i class="gl-bsep" aria-hidden="true"></i>${gzEmblem(42)}<h2>Газ қувури гидравлик ҳисоби<small>реконструкция ва янги қувур — алоҳида ҳисоб</small></h2><span class="gl-status"><i class="gl-dot"></i>Офлайн · ядро ишга тайёр</span><button type="button" data-act="close">✕ Ёпиш</button></div><div class="gl-main${cat ? '' : ' gl-main-hub'}">${body}</div>`;
   markErrors(); markNums();
-  if (!cat) hubStats();
+  if (!cat) { hubStats(); const gm = U.root.querySelector('#glMap'); if (gm) gm.appendChild(U.mapHost()); }
   try { U.onView?.(cat ? cat[0] : ''); } catch (e) { console.warn(e); }
 }
 function markErrors() {
@@ -63525,11 +63546,11 @@ function act(a) {
 }
 
 /** Ойнани очиш (асосий менюдаги «Rekonstruksiya hisobi» тугмаси). Қоралама браузер хотирасидан тикланади. */
-function glOpen({ host = null, onClose = null, onResult = null, onMfy = null, onView = null } = {}) {
+function glOpen({ host = null, onClose = null, onResult = null, onMfy = null, onView = null, mapHost = null } = {}) {
   if (U.root) { if (host && U.root.parentNode !== host) host.appendChild(U.root); return; }
   const d = lsGet();
   U.P = d?.schema === 'gasline/1' ? d : glBlank(); U.errs = []; U.out = null; U.msg = '';
-  U.embed = !!host; U.onClose = onClose; U.onResult = onResult; U.onMfy = onMfy; U.onView = onView;
+  U.embed = !!host; U.onClose = onClose; U.onResult = onResult; U.onMfy = onMfy; U.onView = onView; U.mapHost = mapHost;
   const root = U.root = document.createElement('div'); root.id = 'glWin'; if (U.embed) root.classList.add('gl-embed');
   root.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { e.stopPropagation(); act(b.dataset.act); } });
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('gdemWin')) { e.preventDefault(); e.stopPropagation(); act(GL_CATS.some(([k]) => k === U.P.cat) ? 'back' : 'close'); } });
@@ -63579,14 +63600,6 @@ const CSS = `#glWin{position:fixed;inset:0;z-index:9500;display:flex;flex-direct
 #glWin table{border-collapse:collapse}#glWin th{color:#9fb6e3;font-weight:600}#glWin tbody tr:hover td{background:rgba(25,227,255,.05)}
 #glWin input,#glWin select{background:#081a40;color:#e8f1ff;border:1px solid #23467f;border-radius:7px}
 #glWin input:focus,#glWin select:focus{outline:none;border-color:#19e3ff;box-shadow:0 0 0 3px rgba(25,227,255,.15)}
-#glWin .gl-lead{font-size:13px;letter-spacing:1.4px;text-transform:uppercase;color:#7f9bd1;margin:0 0 14px}
-#glWin .gl-cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-#glWin .gl-card{display:grid;gap:6px;text-align:left;align-content:start;min-height:150px;padding:20px 20px 18px;border-radius:16px;border:1px solid #23467f;cursor:pointer;
-  background:linear-gradient(160deg,rgba(25,60,130,.55),rgba(8,20,50,.85));color:#e8f1ff;box-shadow:inset 0 0 30px rgba(25,227,255,.06),0 6px 20px rgba(0,0,0,.35);transition:transform .15s,border-color .15s}
-#glWin .gl-card:hover,#glWin .gl-card:focus-visible{border-color:#19e3ff;transform:translateY(-2px);outline:none}
-#glWin .gl-card i{font-style:normal;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:20px;color:#19e3ff;background:rgba(25,227,255,.1);border:1px solid rgba(25,227,255,.35)}
-#glWin .gl-card b{font-size:16px;color:#fff}#glWin .gl-card small{font-size:12.5px;color:#9fb6e3;font-weight:400;line-height:1.45}
-@media (prefers-reduced-motion:reduce){html:not(.anim) #glWin .gl-card{transition:none}}
 #glWin h3{margin:2px 0 10px;font-size:18px}#glWin h4{margin:18px 0 6px;font-size:14.5px}
 #glWin .gl-cats{max-width:900px;margin:40px auto}#glWin .gl-big{font-size:16px;padding:14px 22px}
 #glWin .gl-x td:first-child{min-width:280px}#glWin .gl-hint{font-size:12px;color:var(--muted)}#glWin .gl-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
@@ -63596,70 +63609,28 @@ const CSS = `#glWin{position:fixed;inset:0;z-index:9500;display:flex;flex-direct
 #glWin .gl-link{background:none;border:0;padding:2px 0;text-align:left;color:var(--ink);font-weight:400;white-space:normal;cursor:pointer;text-decoration:underline dotted}
 #glWin .gl-res{border:2px solid var(--line2);border-radius:var(--r);padding:10px 12px;margin:14px 0;background:var(--panel)}#glWin .gl-ok{color:var(--ok);font-weight:700}#glWin .gl-bad,#glWin .gl-warn{color:var(--bad)}
 #glWin .gl-del{padding:1px 7px;color:var(--bad)}#glWin .gl-chk{display:flex;gap:6px;align-items:center}#glWin .gl-chk input{width:auto}#glWin .gl-msg{color:var(--bad);font-weight:700}
-#glWin .gl-card{white-space:normal;min-width:0;overflow-wrap:anywhere}
-#glWin .gl-gdem{margin-top:26px;padding:16px;border:1px solid #23467f;border-radius:16px;background:rgba(8,20,50,.55)}#glWin .gl-gdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
-#glWin .gl-gd{display:grid;gap:4px;text-align:left;align-content:start;min-height:96px;padding:12px;border-radius:12px;border:1px solid #2b4f92;background:linear-gradient(160deg,rgba(25,60,130,.45),rgba(8,20,50,.85));color:#e8f1ff;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
-#glWin .gl-gdoff{margin-top:20px}
 #glWin.gl-embed{position:absolute;inset:0;z-index:auto}#glWin.gl-embed .gl-top{display:none}
 #glWin .gl-note{border:1px solid #2b4f92;border-left:4px solid #e98a45;border-radius:10px;padding:8px 12px;margin:0 0 12px;background:rgba(233,138,69,.07);font-size:13px}` + hubCss();
 
-// (дизайн): бош экран — иш маркази. Ранглар: ҳисоб — фирма зангори (#19e3ff), ГЛЭ-модул — фирма заргалдоқ (#e98a45).
+// Бош экран: босиқ, расмий кўриниш — текис юза, ингичка чизиқ, битта урғу ранги; ёруғлик (glow) ва градиент йўқ.
 function hubCss() { return `
-#glWin .gl-status{display:flex;align-items:center;gap:7px;font-size:12px;color:#9fb6e3;padding:6px 12px;border:1px solid #1c3566;border-radius:999px;background:rgba(8,22,56,.7)}
-#glWin .gl-status .gl-dot{width:8px;height:8px;border-radius:50%;background:#2ee59d;box-shadow:0 0 0 3px rgba(46,229,157,.18)}
-#glWin .gl-main-hub{max-width:1200px;padding:28px 28px 40px}#glWin.gl-embed .gl-main-hub{max-width:1340px}
-#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:repeat(4,minmax(0,1fr))}
-#glWin .gl-card-mfy{border-color:rgba(46,229,157,.45);background:linear-gradient(165deg,rgba(20,78,86,.5),rgba(8,20,50,.92))}#glWin .gl-card-mfy .gl-ic{color:#2ee59d;background:rgba(46,229,157,.09);border-color:rgba(46,229,157,.38)}#glWin .gl-card-mfy .gl-go{color:#2ee59d}#glWin .gl-card-mfy:hover,#glWin .gl-card-mfy:focus-visible{border-color:#2ee59d;box-shadow:0 12px 28px rgba(0,0,0,.35),0 0 0 1px rgba(46,229,157,.3)}
-#glWin .gl-hub{display:grid;gap:26px}
-#glWin .gl-hero{display:flex;gap:28px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;padding:4px 2px 2px}
-#glWin .gl-hero>div:first-child{max-width:680px}
-#glWin .gl-eyebrow{margin:0 0 8px;font-size:11.5px;letter-spacing:1.8px;text-transform:uppercase;color:#19e3ff;font-weight:700}
-#glWin .gl-hero h1{margin:0 0 10px;font-size:26px;line-height:1.2;color:#fff;font-weight:700;letter-spacing:-.2px}
-#glWin .gl-sub{margin:0;font-size:14px;line-height:1.6;color:#a9bde6}
-#glWin .gl-kpis{display:flex;gap:10px}
-#glWin .gl-kpi{min-width:118px;padding:12px 16px;border:1px solid #1f3d73;border-radius:12px;background:linear-gradient(180deg,rgba(16,38,90,.75),rgba(8,20,50,.75))}
-#glWin .gl-kpi b{display:block;font-size:22px;color:#fff;font-weight:700;font-variant-numeric:tabular-nums}#glWin .gl-kpi span{font-size:11.5px;color:#8aa3d4}
-#glWin .gl-sec{border:1px solid #1c3566;border-radius:18px;padding:20px;background:linear-gradient(180deg,rgba(10,26,64,.62),rgba(6,16,42,.62));box-shadow:0 10px 30px rgba(0,0,0,.25)}
-#glWin .gl-sech{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}
-#glWin .gl-sech h3{margin:0 0 4px;font-size:17px;color:#fff;display:flex;gap:10px;align-items:center}#glWin .gl-sech h3::before{display:none}
-#glWin .gl-sech h3 em{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.6px;color:#e98a45;border:1px solid rgba(233,138,69,.45);background:rgba(233,138,69,.1);padding:2px 8px;border-radius:999px}
-#glWin .gl-sech p{margin:0;font-size:13px;color:#8fa6d6}
-#glWin .gl-num{flex:0 0 auto;font-size:12px;font-weight:800;letter-spacing:1px;color:#19e3ff;border:1px solid rgba(25,227,255,.4);background:rgba(25,227,255,.08);border-radius:8px;padding:5px 8px;font-variant-numeric:tabular-nums}
-#glWin .gl-num2{color:#e98a45;border-color:rgba(233,138,69,.45);background:rgba(233,138,69,.08)}
-#glWin .gl-cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-#glWin .gl-card{display:flex;flex-direction:column;gap:8px;min-height:0;padding:18px;border-radius:14px;border:1px solid #23467f;font-size:14px;
-  background:linear-gradient(165deg,rgba(22,52,118,.55),rgba(8,20,50,.9));box-shadow:none;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
-#glWin .gl-card:hover,#glWin .gl-card:focus-visible{border-color:#19e3ff;transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.35),0 0 0 1px rgba(25,227,255,.25);outline:none}
-#glWin .gl-crow{display:flex;align-items:center;justify-content:space-between}
-#glWin .gl-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;color:#19e3ff;background:rgba(25,227,255,.09);border:1px solid rgba(25,227,255,.32)}
-#glWin .gl-ic2{color:#ffb27a;background:rgba(233,138,69,.1);border-color:rgba(233,138,69,.38)}
-#glWin .gl-tag{font-size:11px;color:#9fb6e3;border:1px solid #23467f;border-radius:999px;padding:3px 9px;background:rgba(8,22,56,.6)}
-#glWin .gl-card b,#glWin .gl-gd b{font-size:15.5px;color:#fff;font-weight:700}
-#glWin .gl-card small,#glWin .gl-gd small{font-size:12.5px;line-height:1.5;color:#9fb6e3;font-weight:400}
-#glWin .gl-card ul,#glWin .gl-gd ul{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:5px}
-#glWin .gl-card li,#glWin .gl-gd li{display:flex;gap:7px;align-items:flex-start;font-size:12.5px;color:#cfe0ff;font-weight:400}
-#glWin .gl-card li svg,#glWin .gl-gd li svg{width:15px;height:15px;flex:0 0 15px;margin-top:1px;color:#2ee59d}
-#glWin .gl-go{margin-top:auto;padding-top:10px;display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#19e3ff}
-#glWin .gl-go svg{width:16px;height:16px;transition:transform .16s ease}#glWin .gl-card:hover .gl-go svg,#glWin .gl-gd:hover .gl-go svg{transform:translateX(3px)}
-#glWin .gl-gdem .gl-go{color:#ffb27a}
-#glWin .gl-gdmain{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-#glWin .gl-gdsub{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px}
-#glWin .gl-gd{display:flex;gap:14px;align-items:flex-start;text-align:left;padding:16px;border-radius:14px;border:1px solid #2a4272;cursor:pointer;color:#e8f1ff;white-space:normal;overflow-wrap:anywhere;
-  background:linear-gradient(165deg,rgba(46,40,70,.45),rgba(10,20,48,.9));transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
-#glWin .gl-gd:hover,#glWin .gl-gd:focus-visible{border-color:#e98a45;transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.35),0 0 0 1px rgba(233,138,69,.25);outline:none}
-#glWin .gl-gdbig{flex-direction:row;flex-wrap:wrap;min-height:170px}#glWin .gl-gdbig .gl-ctx{flex:1 1 220px;display:grid;gap:6px}#glWin .gl-gdbig .gl-go{flex:1 0 100%;padding-top:4px}
-#glWin .gl-gdsm{align-items:center;padding:13px 14px}#glWin .gl-gdsm .gl-ic{width:38px;height:38px}#glWin .gl-gdsm .gl-ctx{flex:1;display:grid;gap:2px}#glWin .gl-gdsm b{font-size:14px}#glWin .gl-gdsm small{font-size:12px}
-#glWin .gl-chev{color:#6f88b8}#glWin .gl-chev svg{width:16px;height:16px}#glWin .gl-gdsm:hover .gl-chev{color:#ffb27a}
-#glWin .gl-btn{border:1px solid #e98a45;background:rgba(233,138,69,.12);color:#ffd2b0;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer;margin-left:auto}
-#glWin .gl-gdoffbox .gl-sech{margin:0;align-items:center}
-#glWin .gl-foot{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between;font-size:12px;color:#6f88b8;padding:2px 4px}
-#glWin kbd{font:inherit;font-size:11px;color:#cfe0ff;border:1px solid #2b4f92;border-bottom-width:2px;border-radius:5px;padding:0 5px;background:#0a1a40}
-#glWin .gl-hub .gl-gdem{margin-top:0;padding:20px}#glWin .gl-gdbig .gl-go{padding-left:56px}
-#glWin .gl-card,#glWin .gl-gd{text-align:left!important;justify-content:flex-start!important;font-family:inherit;line-height:1.4}#glWin .gl-card{align-items:stretch!important}#glWin .gl-gdbig{align-items:flex-start!important}#glWin .gl-gdsm{align-items:center!important}
-#glWin .gl-card>*,#glWin .gl-ctx>*{text-align:left}#glWin .gl-crow{width:100%}#glWin .gl-card li,#glWin .gl-gd li{justify-content:flex-start}#glWin .gl-ic svg{width:22px;height:22px}#glWin .gl-go{justify-content:flex-start}
-@media (max-width:1240px){#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:980px){#glWin .gl-cgrid,#glWin .gl-cgrid.gl-cgrid4,#glWin .gl-gdsub{grid-template-columns:1fr}#glWin .gl-gdmain{grid-template-columns:1fr}#glWin .gl-kpis{width:100%}#glWin .gl-kpi{flex:1}#glWin .gl-status{display:none}}
-@media (prefers-reduced-motion:reduce){html:not(.anim) #glWin .gl-card,html:not(.anim) #glWin .gl-gd,html:not(.anim) #glWin .gl-go svg{transition:none}}`; }
+#glWin .gl-status{display:flex;align-items:center;gap:7px;font-size:12px;color:#9fb6e3}#glWin .gl-status .gl-dot{width:7px;height:7px;border-radius:50%;background:#35b779}
+#glWin .gl-main-hub{max-width:1240px;padding:26px 28px 36px}#glWin.gl-embed .gl-main-hub{max-width:1480px}
+#glWin .gl-hub{display:grid;gap:30px;font-family:"Segoe UI",system-ui,sans-serif}
+#glWin .gl-hero{display:flex;gap:16px 40px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;padding-bottom:18px;border-bottom:1px solid #253c63}
+#glWin .gl-hero h1{margin:0;font-size:25px;line-height:1.25;color:#fff;font-weight:600;letter-spacing:-.2px}
+#glWin .gl-kpis{display:flex;gap:28px;margin:0}#glWin .gl-kpis dt{font-size:12px;color:#93a5c7}#glWin .gl-kpis dd{margin:2px 0 0;font-size:16px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums}
+#glWin .gl-sech{display:flex;gap:12px;align-items:baseline;margin-bottom:14px}#glWin .gl-sech h3{margin:0;font-size:18px;font-weight:600;color:#fff}#glWin .gl-num{font-size:14px;color:#93a5c7;font-variant-numeric:tabular-nums}
+#glWin .gl-cgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#253c63;border:1px solid #253c63;border-radius:6px;overflow:hidden}#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:repeat(4,minmax(0,1fr))}
+#glWin .gl-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:8px;min-width:0;min-height:142px;padding:20px 20px 16px;border:0;border-radius:0;background:#0e1c36;box-shadow:none;color:#e8f0ff;text-align:left;white-space:normal;overflow-wrap:anywhere;cursor:pointer;font-family:inherit;transition:background .12s}
+#glWin .gl-card:hover{background:#162848}#glWin .gl-card:focus-visible{outline:2px solid #7fb2ff;outline-offset:-3px}
+#glWin .gl-card b{font-size:16.5px;line-height:1.3;font-weight:600;color:#fff}#glWin .gl-card small{font-size:13.5px;line-height:1.5;font-weight:400;color:#a9bad9}
+#glWin .gl-go{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:auto;padding-top:12px;color:#93a5c7}#glWin .gl-go em{font-style:normal;font-size:12.5px;font-weight:400}#glWin .gl-go svg{flex:0 0 18px}#glWin .gl-card:hover .gl-go svg{color:#fff}
+#glWin .gl-links{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;padding-top:16px;border-top:1px solid #253c63;font-size:13.5px}#glWin .gl-links span{color:#93a5c7}
+#glWin .gl-links button{padding:4px 0;border:0;border-radius:0;background:none;box-shadow:none;color:#dfe8fa;font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-decoration-color:#46659b;text-underline-offset:4px}#glWin .gl-links button:hover{color:#fff;text-decoration-color:#fff}#glWin .gl-links button:focus-visible{outline:2px solid #7fb2ff;outline-offset:3px}
+#glWin .gl-foot{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between;font-size:12px;color:#8296ba}#glWin kbd{font:inherit;color:#cfe0ff;border:1px solid #38527c;border-radius:3px;padding:0 5px}
+@media (max-width:1100px){#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){#glWin .gl-cgrid,#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:1fr}#glWin .gl-card{min-height:0}#glWin .gl-main-hub{padding:18px 14px}#glWin .gl-status{display:none}}`; }
 
 return { glOpen, glState, glRefresh, glCat, glHome, glHasData, glLoad, glResult, glPdf };
 })();
@@ -65001,7 +64972,9 @@ const __m_cutoff_js = (() => {
 // солиштириш учун.
 
 
-const key = v => idKey(String(v ?? '').trim());
+// ID лар битта моделда минглаб марта қайта сўралади — алифбога ўгириш натижаси эсда қолади (катта тармоқда узиш анча тез)
+const KEYS = new Map();
+const key = v => { const s = String(v ?? ''); let k = KEYS.get(s); if (k === undefined) { if (KEYS.size > 60000) KEYS.clear(); k = idKey(s.trim()); KEYS.set(s, k); } return k; };
 /** Кўча узиш ёзуви калити (streetKeyOf) ва истеъмолчининг кўча калити (схемадаги кўча қатори билан бир хил). */
 const STREET = 'кўча:';
 const sidOf = n => (n && normType(n.type) === 'истеъмолчи' ? String(n.streetId || `${n.zone || '—'}|${n.name || n.id}`) : null);
@@ -65682,9 +65655,11 @@ const lazyBlock = (id, ready, html, title) => (lazyReady(id, ready, html) ? html
  * «саҳифа жавоб бермаяпти» ойнаси чиқмайди. MessageChannel — яширин вкладкада ҳам setTimeout каби секинлашмайди.
  */
 const tick = () => new Promise(res => { const ch = new MessageChannel(); ch.port1.onmessage = () => res(); ch.port2.postMessage(0); });
+/** 3D харита очиқ турганда фондаги оғир таҳлил кутади (бўлаклари 80–100 мс — харита ҳаракати узилиб қоларди); ёпилгач давом этади. */
+const bgHold = { on: null };
 async function runSliced(gen, stale = () => false) {
   let r, t = performance.now();
-  while (!(r = gen.next()).done) if (performance.now() - t > 40) { await tick(); if (stale()) return undefined; t = performance.now(); }
+  while (!(r = gen.next()).done) if (performance.now() - t > 40) { await tick(); while (bgHold.on?.()) { if (stale()) return undefined; await new Promise(q => setTimeout(q, 300)); } if (stale()) return undefined; t = performance.now(); }
   return r.value;
 }
 /** Катта тармоқ (Ҳалқобод): autoSize баргларда соатлаб — кўча кўринишида ҳисоблаб, натижани қайта ёзамиз. */
@@ -65774,9 +65749,9 @@ async function busy(label, fn, doneMsg = 'Тайёр — «⬇ Юклаб оли
   if (next) busy(...next);
 }
 
-return { $, escH, S, saveDraft, flushDraft, loadDraft, currentTrace, toast, prepareCalcModel, recompute, TOC_HINT, userHourly, DAY_NOTE, dayShortReal, dayShortNoGasReal, changed, pinp, inp, listState, listView, listBar, lazyNote, lazyBlock, tick, runSliced, isHeavyModel, tzCache, wizKey, modelKey, tzFresh, libsOk, base, offer, renderFiles, busy };
+return { $, escH, S, saveDraft, flushDraft, loadDraft, currentTrace, toast, prepareCalcModel, recompute, TOC_HINT, userHourly, DAY_NOTE, dayShortReal, dayShortNoGasReal, changed, pinp, inp, listState, listView, listBar, lazyNote, lazyBlock, tick, bgHold, runSliced, isHeavyModel, tzCache, wizKey, modelKey, tzFresh, libsOk, base, offer, renderFiles, busy };
 })();
-const { $, escH, S, saveDraft, flushDraft, loadDraft, currentTrace, toast, prepareCalcModel, recompute, TOC_HINT, userHourly, DAY_NOTE, dayShortReal, dayShortNoGasReal, changed, pinp, inp, listState, listView, listBar, lazyNote, lazyBlock, tick, runSliced, isHeavyModel, tzCache, wizKey, modelKey, tzFresh, libsOk, base, offer, renderFiles, busy } = __m_app_core_js;
+const { $, escH, S, saveDraft, flushDraft, loadDraft, currentTrace, toast, prepareCalcModel, recompute, TOC_HINT, userHourly, DAY_NOTE, dayShortReal, dayShortNoGasReal, changed, pinp, inp, listState, listView, listBar, lazyNote, lazyBlock, tick, bgHold, runSliced, isHeavyModel, tzCache, wizKey, modelKey, tzFresh, libsOk, base, offer, renderFiles, busy } = __m_app_core_js;
 
 // ===== app_track.js =====
 const __m_app_track_js = (() => {
@@ -67999,6 +67974,8 @@ function toggleCut(c, onDone) {
 function toggleCutNow(c, onDone) {
   const list = [...(S.M.cut || [])], i = list.findIndex(x => String(x.id) === String(c.id));
   if (i >= 0) list.splice(i, 1); else list.push({ kind: c.kind || 'pipe', id: String(c.id), ...(Array.isArray(c.ids) && c.ids.length ? { ids: c.ids.map(String) } : {}), label: String(c.label || c.id) });
+  const prev = S.M; let ok = false;
+  try {
   S.M = applyCut(S.M, list);
   try { auditAct(S.M, i >= 0 ? 'cut-off' : 'cut-on', `${c.kind || ''} ${c.id}`); } catch { /* журнал — ихтиёрий */ }
   S.cutFx = { at: Date.now(), on: i < 0, id: String(c.id), up: [] };
@@ -68006,7 +67983,8 @@ function toggleCutNow(c, onDone) {
   // схемада ёритиладиган кўчалар: гидравлик (умумий қувур) ва қувват бўйича (бўшаган ГРП/ШРП қуввати) ютган кўчалар
   // газ олиши ошган кўчалар (бир хил моделда олдин/кейин — cutCompare) схемада ёритилади ва «+Δ м³/соат» белгиси олади
   try { const C = S.M.cut?.length ? cutCompare() : null; S.cutFx.up = (C?.red?.gains || []).slice(0, 60).map(x => `${x.name}|${x.mfy}`); } catch { /* */ }
-  onDone?.();
+  ok = true;
+  } finally { if (!ok) S.M = prev; onDone?.(); }   // ҳисоб хато берса — модель аввалги ҳолатда, экран қулфланиб қолмайди
 }
 /** Ҳаммасини қайта улаш. */
 function clearCut(onDone) {
@@ -73632,7 +73610,7 @@ const lsGetK = k => { try { if (globalThis.__GAZ_CLOSED === true) localStorage.r
 const lsSetK = (k, v) => { try { lsStore().setItem(k, JSON.stringify(v)); } catch { /* сақлаш ёпиқ */ } };
 const lsSet = v => lsSetK(LS, v);
 const esc = escHtml;
-const U = { root: null, F: null, R: null, errs: [], busy: '', files: [], opener: null, prices: {} , embed: false, onClose: null, onTransfer: null, onResult: null };
+const U = { root: null, F: null, R: null, errs: [], busy: '', files: [], opener: null, prices: {}, more: false, embed: false, onClose: null, onTransfer: null, onResult: null };
 
 /** Лойиҳадаги босим меъёрлари (сон бўлмаса — дастурнинг одатий қийматлари). */
 function projectNorms() {
@@ -73647,11 +73625,12 @@ function fromDraft(d) {
   const B = mfyBlank();
   if (!d || typeof d !== 'object') return B;
   if (d.strict === true) B.strict = true;
+  if (d.atmAuto === 'loyiha' || d.atmAuto === 'std') B.atmAuto = d.atmAuto;
   for (const k of ['name', 'N', 'set', 'qExtra', 'nP4', 'nP2', 'nCol', 'nBoil', 'qP4', 'qP2', 'qCol', 'qBoil', 'mP4', 'mP2', 'mCol', 'mBoil', 'kOver', 'kOverSrc', 'shrpQmax', 'atmPoint', 'gasRho', 'gasNu', 'gasSrc', 'shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax', 'shrpSrc', 'normDoc']) if (d[k] !== undefined && d[k] !== null) B[k] = String(d[k]);
   if (d.schema === 'mfy-uchastka/3' || d.schema === 'mfy-uchastka/4') {
     if (MFY_MATS.some(([k]) => k === d.mat)) B.mat = d.mat;
     if (MFY_MODES.some(([k]) => k === d.mode)) { B.mode = d.mode; for (const k of [...MFY_MODE_FIELDS[d.mode], ...Object.values(MFY_REG_FIELDS).flat()]) B[k] = String(d[k] ?? ''); }
-    if (Array.isArray(d.segs) && d.segs.length) B.segs = d.segs.map(r => ({ size: String(r?.size ?? ''), L: String(r?.L ?? ''), fresh: r?.fresh === true, homes: String(r?.homes ?? ''), place: MFY_PLACES.some(([v]) => v === r?.place) ? r.place : '' }));
+    if (Array.isArray(d.segs) && d.segs.length) B.segs = d.segs.map(r => ({ size: String(r?.size ?? ''), L: String(r?.L ?? ''), fresh: r?.fresh === true, homes: String(r?.homes ?? ''), place: MFY_PLACES.some(([v]) => v === r?.place) ? r.place : '', ...(r?.placeAuto === true ? { placeAuto: true } : {}) }));
     if (d.dz !== undefined && d.dz !== null) B.dz = String(d.dz);
     if (Array.isArray(d.homePos) && d.homePos.every(x => Number.isFinite(Number(x)))) B.homePos = d.homePos.map(Number);
     if (d.recon && Array.isArray(d.recon.segs)) B.recon = { segs: d.recon.segs.map(r => ({ size: String(r?.size ?? ''), L: String(r?.L ?? ''), fresh: r?.fresh === true, homes: String(r?.homes ?? ''), place: MFY_PLACES.some(([v]) => v === r?.place) ? r.place : '' })) };   // реконструкциягача ҳолат   // «қўлланган» вариантнинг аниқ хонадон жойлари (mfyPositions текширади)
@@ -73678,20 +73657,24 @@ const totalL = () => (U.F.segs || []).reduce((a, r) => { const v = Number(String
 /** Қувур бўлаклари: 1-бўлак, 2-бўлак… (газ йўналиши бўйича); охирги қатор ёнида «+», 2-дан бошлаб «×». */
 function segsHTML() {
   const pipes = mfyPipes(U.F.mat), segs = U.F.segs, n = segs.length;
-  const errs = segs.flatMap((_, i) => ['size', 'L', 'place', 'homes'].map(f => errOf(`seg.${i}.${f}`)).filter(Boolean));
+  const errs = segs.flatMap((_, i) => ['size', 'L'].map(f => errOf(`seg.${i}.${f}`)).filter(Boolean));
   return `<div class="mfy-pipes" data-f="segs"><div class="mfy-ph"><b>Қувур бўлаклари (газ йўналиши бўйича, каттадан кичикка)</b></div>
     ${segs.map((r, i) => `<div class="mfy-pr" data-seg="${i}"><span class="mfy-pn">${i + 1}-бўлак</span>
       <select id="${fid(`seg.${i}.size`)}" data-mf="seg.${i}.size" aria-label="${i + 1}-бўлак: қувур диаметри, мм"${bad(`seg.${i}.size`)}>${opt('', '— қувур диаметри, мм —', r.size)}${pipes.map(p => opt(p.key, p.label, r.size)).join('')}</select>
       <input id="${fid(`seg.${i}.L`)}" data-mf="seg.${i}.L" inputmode="decimal" placeholder="Узунлиги, м" value="${esc(r.L ?? '')}" aria-label="${i + 1}-бўлак: узунлиги, м"${bad(`seg.${i}.L`)} autocomplete="off">
-      <select id="${fid(`seg.${i}.place`)}" class="mfy-pl" data-mf="seg.${i}.place" title="Ётқизилиш: ШНҚ 47-банддаги тезлик чегараси (7 / 15 м/с) — ер усти ва ички газ қувурлари учун" aria-label="${i + 1}-бўлак: ётқизилиши"${bad(`seg.${i}.place`)}>${opt('', '— ётқизилиш —', r.place)}${MFY_PLACES.map(([v, t]) => opt(v, t, r.place)).join('')}</select>
-      <input id="${fid(`seg.${i}.homes`)}" class="mfy-hm" data-mf="seg.${i}.homes" inputmode="numeric" placeholder="Хонадон" value="${esc(r.homes ?? '')}" title="Шу бўлакка уланган хонадонлар сони (ихтиёрий; киритилса — ҳамма бўлакка, йиғиндиси N га тенг)" aria-label="${i + 1}-бўлак: хонадонлар сони"${bad(`seg.${i}.homes`)} autocomplete="off">
-      <label class="mfy-fr" title="Янги қувур: ғадир-будурлик ${U.F.mat && !/^pe/.test(U.F.mat) ? '0,01 см' : '0,0007 см'} (ШНҚ 37-банд). Белгиланмаса — лойиҳадаги n (фойдаланишдаги қувур)."><input type="checkbox" id="${fid(`seg.${i}.fresh`)}" data-mf="seg.${i}.fresh"${r.fresh ? ' checked' : ''}> янги</label>
       ${i > 0 ? `<button type="button" class="mfy-ib" data-act="mfySegDel:${i}" title="${i + 1}-бўлакни ўчириш" aria-label="${i + 1}-бўлакни ўчириш">×</button>` : '<span class="mfy-ib0"></span>'}
       ${i === n - 1 ? '<button type="button" class="mfy-ib mfy-plus" data-act="mfySegAdd" title="Кейинги бўлак қўшиш" aria-label="Кейинги бўлак қўшиш">+</button>' : '<span class="mfy-ib0"></span>'}</div>`).join('')}
     ${errs.map(e => `<em class="mfy-em">${esc(e.msg)}</em>`).join('')}
-    <div class="mfy-tot">Умумий узунлик, м: <b id="mfyTot">${fmt(totalL(), 1)}</b></div>
-    <small>Диаметр бутун участкада бир хил бўлса — фақат 1-бўлакни тўлдиринг. Ҳисобга ички диаметр олинади. «Хонадон» — шу бўлакка уланган хонадонлар сони (бўлак ичида тенг қадамда); бўш қолса — хонадонлар бутун участка бўйлаб тенг оралиқда деб олинади ва натижа «шартли» деб белгиланади.</small>
-    <small class="mfy-src"><b>Манба:</b> ижро чизмаси, бош план ёки ГИС (ҳар бир диаметр узунлиги, бурилишлар билан)</small></div>`;
+    <div class="mfy-tot">Умумий узунлик, м: <b id="mfyTot">${fmt(totalL(), 1)}</b></div></div>`;
+}
+/** Бўлакларнинг қўшимча белгилари (ётқизилиш, хонадонлар, янги қувур) — стандарт қиймат қўйилган, йиғиқ қисмда. */
+function segMoreHTML() {
+  return `<div class="mfy-pipes" data-f="segsMore"><div class="mfy-ph"><b>Бўлаклар: ётқизилиш, хонадонлар, янги қувур</b></div>${U.F.segs.map((r, i) => `<div class="mfy-sm"><span>${i + 1}-бўлак</span>
+      <select id="${fid(`seg.${i}.place`)}" class="mfy-pl" data-mf="seg.${i}.place" aria-label="${i + 1}-бўлак: ётқизилиши"${bad(`seg.${i}.place`)}>${MFY_PLACES.map(([v, t]) => opt(v, t, r.place)).join('')}</select>
+      <input id="${fid(`seg.${i}.homes`)}" class="mfy-hm" data-mf="seg.${i}.homes" inputmode="numeric" placeholder="Хонадон (ихтиёрий)" value="${esc(r.homes ?? '')}" aria-label="${i + 1}-бўлак: хонадонлар сони"${bad(`seg.${i}.homes`)} autocomplete="off">
+      <label class="mfy-fr" title="Янги қувур: ғадир-будурлик ${U.F.mat && !/^pe/.test(U.F.mat) ? '0,01 см' : '0,0007 см'} (ШНҚ 37-банд)"><input type="checkbox" id="${fid(`seg.${i}.fresh`)}" data-mf="seg.${i}.fresh"${r.fresh ? ' checked' : ''}> янги</label></div>`).join('')}
+    ${U.F.segs.flatMap((_, i) => ['place', 'homes'].map(f => errOf(`seg.${i}.${f}`)).filter(Boolean)).map(e => `<em class="mfy-em">${esc(e.msg)}</em>`).join('')}
+    <small>Ётқизилиш тезлик чегарасини белгилайди (ШНҚ 47-банд). «Хонадон» бўш бўлса — хонадонлар бутун участкада тенг тақсимланади.</small></div>`;
 }
 /** Танланган режим майдонлари (бошқа режим майдонлари кўрсатилмайди). Ёнида — конфигдаги рухсат этилган оралиқ. */
 function modeHTML() {
@@ -73707,9 +73690,14 @@ function modeHTML() {
     Pin3: [`0 дан юқори, ${mm(L.pInMax)} гача (паст босим)`, 'ГРП/ШРП чиқиш созламаси ёки манометр'],
     Preq3: [`камида ${mm(L.pEndMin)}, кириш босимидан кичик`, 'газ асбоблари талаби (номинал 130 мм)'],
   };
+  return MFY_MODE_FIELDS[m].map(k => row(k, mfyFieldTitle(k), inp(k), H[k][0])).join('');
+}
+/** Режимнинг ихтиёрий қисми: ШРП паспорти, баландлик фарқи, нормал ва минимал қишки режимлар. */
+function modeMoreHTML() {
+  const m = U.F.mode; if (!m) return '';
   const dz = m === 'mid' ? '' : row('dz', mfyFieldTitle('dz'), inp('dz', { ph: '0' }), 'ихтиёрий: юқорига «+», пастга «−»; бўш — 0 (текис жой). Паст босимда ΔP_h = g·(ρ_ҳаво − ρ₀)·Δz қўшилади (ШНҚ 45-банд)', 'бош план ёки топографик съёмка (участка боши ва охири белгилари)');
   const qmax = m === 'shrp' ? `<div class="mfy-reg" data-f="shrpPass"><div class="mfy-ph"><b>ШРП паспорти</b> — киритилмаса ҳисоб «шартли»</div>${['shrpQmax', 'shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax'].map(k => row(k, mfyFieldTitle(k), inp(k, { ph: 'паспортдан' }), '', 'ШРП (регулятор) паспорти')).join('')}${row('shrpSrc', mfyFieldTitle('shrpSrc'), inp('shrpSrc', { num: false, ph: 'регулятор модели, паспорт' }), 'оралиқлар киритилса — мажбурий', '')}</div>` : '';
-  return MFY_MODE_FIELDS[m].map(k => row(k, mfyFieldTitle(k), inp(k), H[k][0], H[k][1])).join('') + qmax + dz + regHTML(m, L);
+  return qmax + dz + regHTML(m, mfyModeLimits(m, projectNorms()));
 }
 /** Амалдаги қишки режимлар: максимал — шаклдан (k = 1); нормал ва минимал — ихтиёрий (k ва режим босими). */
 function regHTML(m, L) {
@@ -73734,7 +73722,7 @@ function regHTML(m, L) {
 function devHTML() {
   const any = MFY_DEV.some(([, , nk]) => String(U.F[nk] ?? '').trim() !== '');
   return `<div class="mfy-dev" data-f="dev"><div class="mfy-ph"><b>Газ асбоблари — тур бўйича сони</b></div>
-    <div class="mfy-devfill">${sel('set', MFY_SETS)}<button type="button" data-act="mfyFillDev" title="Танланган тўплам бўйича сонларни хонадонлар сонидан тўлдириш (ҳар хонадонга 1 тадан)">Тўлдириш</button></div>
+    <div class="mfy-devfill"><button type="button" data-act="mfyFillDev" title="Танланган тўплам бўйича сонларни хонадонлар сонидан тўлдириш (ҳар хонадонга 1 тадан)">Тўлдириш</button></div>
     ${MFY_DEV.map(([, t, nk]) => row(nk, `${t}, дона`, inp(nk, { ph: '0' }), '', '')).join('')}
     ${any ? '' : '<p class="mfy-note mfy-warnp">Сонлар киритилмаган: ҳисоб тўпламни ҳар хонадонга 1 тадан деб олади — натижа «шартли» (тасдиқланмаган фараз). Сонларни абонентлар базасидан киритинг ёки «Тўлдириш» ни босиб текширинг.</p>'}
     <details class="mfy-adv"${MFY_DEV.some(([, , , qk]) => String(U.F[qk] ?? '').trim() !== '' || errOf(qk)) ? ' open' : ''}><summary>Номинал сарфлар (асбоб паспорти бўйича) — ихтиёрий</summary>
@@ -73775,33 +73763,54 @@ function pricesHTML() {
     <div class="mfy-pgrid">${pipes.map(p => `<label><span>${esc(p.size)}</span><input data-price="${esc(p.key)}" inputmode="decimal" value="${esc(U.prices[p.key] ?? '')}" placeholder="—" aria-label="${esc(p.label)} — 1 м нархи"></label>`).join('')}</div></details>`;
 }
 
+// Асосий шаклда фақат ҳисоб учун ҳал қилувчи майдонлар; қолганлари стандарт қиймат билан йиғиқ қисмда (хато бўлса — ўзи очилади)
+const MFY_MAIN = /^(name|N|set|mat|mode|kOver|kOverSrc|Pin1|Preq1|PshrpIn|PshrpOut|Preq2|Pin3|Preq3|seg\.\d+\.(size|L))$/;
+const MFY_ATM_LAST = 'gaz_mfy_atm_v1', MFY_PREQ = { mid: 'Preq1', shrp: 'Preq2', low: 'Preq3' };
+/** Стандарт қийматлар: ётқизилиш — ер усти (тезлик чегараси қатъийроқ), объект жойи — лойиҳа ёки охирги танлов. Шаклда кўриниб туради. */
+function mfyDefaults() {
+  for (const r of U.F.segs) if (!r.place) { r.place = 'above'; r.placeAuto = true; }
+  if (!U.F.atmPoint || U.F.atmAuto) {                             // фойдаланувчи ўзи танламагунча — очиқ лойиҳа бўйича қайта аниқланади
+    let a = null; try { a = S?.M ? resolveAtmLocal(S.M) : null; } catch { a = null; }
+    if (a && !a.fallback && MFY_ATM_POINTS.includes(a.point)) { U.F.atmPoint = a.point; U.F.atmAuto = 'loyiha'; } else { const l = lsGetK(MFY_ATM_LAST); U.F.atmPoint = MFY_ATM_POINTS.includes(l) ? l : 'Тошкент'; U.F.atmAuto = 'std'; }
+  }
+  const q = MFY_PREQ[U.F.mode]; if (q && !U.F[q] && !errOf(q)) U.F[q] = q === 'Preq1' ? fmt(mfyKpaToKgf(mfyModeLimits('mid', projectNorms()).pEndMin), 3) : fmt(consts().PnomMm, 0);
+}
+function assumedHTML() {
+  const C = consts(), pl = [...new Set(U.F.segs.map(r => MFY_PLACES.find(([v]) => v === r.place)?.[1]).filter(Boolean))].join(', ');
+  return `<p class="mfy-assumed"><span>Стандарт қийматлар: <b>${esc(U.F.atmPoint)}</b>${U.F.atmAuto === 'loyiha' ? ' (очиқ лойиҳадан)' : ''} · ётқизилиш: <b>${esc(pl)}</b> · газ зичлиги <b>${esc(U.F.gasRho || fmt(C.rho, 3))}</b> кг/м³ · қовушоқлик <b>${esc(U.F.gasNu || fmt(C.nu, 1))}</b>·10⁻⁶ м²/с</span></p>`;
+}
 function formHTML() {
-  const C = consts();
+  const C = consts(); mfyDefaults();
+  const over = mfyNum(U.F.N) > MFY_KSIM_MAX_N || errOf('kOver') || errOf('kOverSrc') || String(U.F.kOver ?? '').trim() !== '', open = U.more || U.errs.some(e => !MFY_MAIN.test(e.field));
   return sec(1, 'Истеъмолчилар', `
-    ${row('name', 'МФЙ / кўча номи', inp('name', { ph: 'масалан: Навбаҳор МФЙ, Гулзор кўчаси', num: false }), 'ҳисобот сарлавҳасига тушади', 'МФЙ ва кўчанинг расмий номи')}
-    ${row('N', 'Хонадонлар сони, та', inp('N', { ph: '40' }), 'бутун сон, > 0', 'абонентлар базаси (ҳисоблагичлар рўйхати) ёки МФЙ маълумотномаси')}
-    ${confirmHTML()}
-    ${devHTML()}
-    ${row('qExtra', 'Қўшимча истеъмолчилар газ сарфи, м³/соат', inp('qExtra', { ph: '0' }), '≥ 0; мактаб, боғча, дўкон ва б. — йиғинди (участка охирида)', 'асбоблар паспорти ёки техник шартлар (ТУ)')}
-    ${koverHTML()}`)
+    ${row('name', 'МФЙ / кўча номи', inp('name', { ph: 'масалан: Навбаҳор МФЙ, Гулзор кўчаси', num: false }))}
+    ${row('N', 'Хонадонлар сони, та', inp('N', { ph: '40' }))}
+    ${row('set', 'Ҳар хонадондаги газ асбоблари', sel('set', MFY_SETS))}
+    ${over ? koverHTML() : ''}`)
   + sec(2, 'Қувур', `
-    ${row('mat', 'Қувур материали', sel('mat', MFY_MATS), 'бўлаклар диаметри шу сортаментдан', 'ижро чизмаси ёки қувур паспорти')}
+    ${row('mat', 'Қувур материали', sel('mat', MFY_MATS))}
     ${segsHTML()}`)
   + sec(3, 'Босим', `
-    ${row('mode', 'Босим тури', sel('mode', MFY_MODES, '— танланг —'), 'танланган режим майдонлари пастда', 'газлаштириш схемаси (ШРП бор-йўқлиги)')}
-    ${modeHTML()}
-    <label class="mfy-f mfy-strict" for="mfy_strict" data-f="strict"><span><input type="checkbox" id="mfy_strict" data-mf="strict"${U.F.strict ? ' checked' : ''}> Қатъий режим — норматив асоси тасдиқланмаган коэффициент ёки фаразли маълумот ишлатилса ҳисоб бажарилмайди</span><small>Бўш — ҳисоб бажарилади ва «шартли (тасдиқланмаган)» деб сабаблари билан белгиланади. Коэффициентлар реестри — ҳисоботнинг иловасида.</small>${errOf('strict') ? `<em class="mfy-em">${esc(errOf('strict').msg)}</em>` : ''}</label>`)
-  + sec(4, 'Шартли кўрсаткичлар (ихтиёрий; гидравлик ҳисобга кирмайди)', `
+    ${row('mode', 'Босим тури', sel('mode', MFY_MODES, '— танланг —'))}
+    ${modeHTML()}`)
+  + assumedHTML()
+  + `<details class="mfy-adv" id="mfyMore"${open ? ' open' : ''}><summary>Қўшимча маълумот — стандарт қийматларни ўзгартириш</summary>
+    <div class="mfy-grid">${confirmHTML()}
+    ${devHTML()}
+    ${row('qExtra', 'Қўшимча истеъмолчилар газ сарфи, м³/соат', inp('qExtra', { ph: '0' }), '≥ 0; мактаб, боғча, дўкон ва б. — йиғинди (участка охирида)', 'асбоблар паспорти ёки техник шартлар (ТУ)')}
+    ${segMoreHTML()}
+    ${modeMoreHTML()}
     ${row('PnomMm', mfyFieldTitle('PnomMm'), inp('PnomMm', { ph: fmt(C.PnomMm, 0) }), `бўш — лойиҳа параметри (${fmt(C.PnomMm, 0)} мм); ортиқча сарф δ = 1 − √(P/P_ном)`, 'асбоб паспорти; Паркент таҳлили, 7.1-банд')}
     ${row('hDay', mfyFieldTitle('hDay'), inp('hDay', { ph: fmt(C.hDay, 1) }), `бўш — лойиҳа параметри (${fmt(C.hDay, 1)} соат); 0 дан катта, 24 гача`, 'меъёрий эҳтиёж блоки («Ҳисоб параметрлари»)')}
-    ${row('days', mfyFieldTitle('days'), inp('days', { ph: fmt(C.days, 0) }), `бўш — лойиҳа параметри (${fmt(C.days, 0)} сутка); 366 гача`, 'ҳисоб даври (йил — 365, мавсум — иситиш мавсуми суткалари)')}`)
-  + pricesHTML()
-  + `<div class="mfy-fixed"><b>Доимий қийматлар</b> — лойиҳа параметрларидан, ойнада ўзгартирилмайди:
+    ${row('days', mfyFieldTitle('days'), inp('days', { ph: fmt(C.days, 0) }), `бўш — лойиҳа параметри (${fmt(C.days, 0)} сутка); 366 гача`, 'ҳисоб даври (йил — 365, мавсум — иситиш мавсуми суткалари)')}
+    <label class="mfy-f mfy-strict" for="mfy_strict" data-f="strict"><span><input type="checkbox" id="mfy_strict" data-mf="strict"${U.F.strict ? ' checked' : ''}> Қатъий режим — норматив асоси тасдиқланмаган коэффициент ёки фаразли маълумот ишлатилса ҳисоб бажарилмайди</span><small>Бўш — ҳисоб бажарилади ва «шартли (тасдиқланмаган)» деб сабаблари билан белгиланади. Коэффициентлар реестри — ҳисоботнинг иловасида.</small>${errOf('strict') ? `<em class="mfy-em">${esc(errOf('strict').msg)}</em>` : ''}</label></div>
+  ${pricesHTML()}
+  <div class="mfy-fixed"><b>Доимий қийматлар</b> — лойиҳа параметрларидан, ойнада ўзгартирилмайди:
     газ зичлиги ρ₀ = ${fmt(C.rho, 4)} кг/м³ · қовушоқлик ν₀ = ${fmt(C.nu, 2)}·10⁻⁶ м²/с · маҳаллий қаршиликлар ${fmt(C.loc, 0)} % (ШНҚ 39-банд) ·
     пўлат ғадир-будурлиги: мавжуд қувур n = ${fmt(C.nSteel, C.nSteel < 0.1 ? 2 : 1)} см, «янги» ва алмаштириладиган — 0,01 см; ПЭ n = 0,0007 см (ШНҚ 37-банд) ·
     атмосфера босими ${fmt(C.atmMpa > 0 ? C.atmMpa * 1000 : 101.325, 3)} кПа (${esc(C.atmSrc || 'жой аниқланмади — 101,325 кПа')}) ·
     газ ҳарорати ${C.tGas !== null ? `${fmt(C.tGas, 1)} °C (тезликка T/T₀)` : 'берилмаган — тезлик 0 °C да'} ·
-    1 кгс/см² = 98,0665 кПа · 1 мм сув уст. = 9,80665 Па. Ўзгартириш — «Созлама» → «Ҳисоб параметрлари»; меъёрлар — src/mfy_norms.js.</div>`;
+    1 кгс/см² = 98,0665 кПа · 1 мм сув уст. = 9,80665 Па. Ўзгартириш — «Созлама» → «Ҳисоб параметрлари»; меъёрлар — src/mfy_norms.js.</div></details>`;
 }
 
 function resultHTML() {
@@ -73865,7 +73874,7 @@ function render() {
   const ready = !!U.R && !U.busy, canCalc = !!U.F.mode;
   U.root.innerHTML = `<div class="mfy-box"${U.embed ? ' role="region"' : ' role="dialog" aria-modal="true"'} aria-labelledby="mfyTitle">
     <div class="mfy-head"><h2 id="mfyTitle">Кичик участка (МФЙ / кўча) гидравлик ҳисоби</h2><button type="button" class="mfy-x" data-act="mfyClose" aria-label="Ёпиш" title="Ёпиш (Esc)">✕</button></div>
-    <div class="mfy-body"><p class="mfy-lead">Уч қадам: истеъмолчилар (1), қувур бўлаклари (2), босим тури ва босимлар (3), сўнг «Ҳисоблаш». Ҳар майдон тагида — маълумот қаердан олинади.</p>
+    <div class="mfy-body"><p class="mfy-lead">Уч қадам: истеъмолчилар (1), қувур бўлаклари (2), босим тури ва босимлар (3), сўнг «Ҳисоблаш».</p>
       ${formHTML()}<div id="mfyRes">${resultHTML()}</div></div>
     <div class="mfy-bar"><button type="button" data-act="mfyClear">Тозалаш</button>
       <span class="mfy-sp"></span>${filesHTML()}
@@ -73966,11 +73975,10 @@ async function act(a) {
 
 /** Ойнани очиш (юқори панел: «МФЙ / кўча участкаси»). */
 function mfyOpen({ host = null, onClose = null, onTransfer = null, onResult = null } = {}) {
-  if (U.root) { if (host && U.root.parentNode !== host) host.appendChild(U.root); U.root.querySelector('#mfy_name')?.focus(); return; }
+  if (U.root) { if (host && U.root.parentNode !== host) host.appendChild(U.root); if (U.F.atmAuto && !U.busy) { const was = U.F.atmPoint; mfyDefaults(); if (was !== U.F.atmPoint) { U.R = null; U.files = []; lsSet(U.F); render(); } } U.root.querySelector('#mfy_name')?.focus(); return; }
   injectCss();
   U.embed = !!host; U.onClose = onClose; U.onTransfer = onTransfer; U.onResult = onResult;
   U.F = fromDraft(lsGetK(LS));
-  if (!U.F.atmPoint) { try { const a = S?.M ? resolveAtmLocal(S.M) : null; if (a && !a.fallback && MFY_ATM_POINTS.includes(a.point)) U.F.atmPoint = a.point; } catch { /* лойиҳа йўқ */ } }
   const pr = lsGetK(LS_PRICE); U.prices = pr && typeof pr === 'object' ? pr : {};
   U.R = null; U.errs = []; U.files = []; U.busy = ''; U.opener = document.activeElement;
   const root = U.root = document.createElement('div'); root.id = 'mfyWin'; if (U.embed) root.classList.add('mfy-embed');
@@ -73990,6 +73998,7 @@ function mfyOpen({ host = null, onClose = null, onTransfer = null, onResult = nu
       else if (!e.shiftKey && document.activeElement === L[L.length - 1]) { e.preventDefault(); L[0].focus(); }
     }
   });
+  root.addEventListener('toggle', e => { if (e.target.id === 'mfyMore') U.more = e.target.open; }, true);
   root.addEventListener('input', e => {
     const t = e.target;
     if (t.dataset?.price) {                                          // нархлар — ихтиёрий, бўш = киритилмаган
@@ -74011,6 +74020,8 @@ function mfyOpen({ host = null, onClose = null, onTransfer = null, onResult = nu
     if (k === 'mode') { U.F = mfySetMode(U.F, t.value); U.R = null; U.files = []; U.errs = []; lsSet(U.F); }   // бошқа режим майдонлари тозаланади
     else if (k === 'mat') { setField(k, t.value); U.F.segs.forEach(r => { r.size = ''; }); lsSet(U.F); }     // бошқа сортамент — диаметрлар қайта танланади
     else setField(k, t.value);
+    if (k === 'atmPoint') { lsSetK(MFY_ATM_LAST, t.value); delete U.F.atmAuto; lsSet(U.F); }
+    const sg = /^seg\.(\d+)\.place$/.exec(k); if (sg) { delete U.F.segs[+sg[1]].placeAuto; lsSet(U.F); }
     render(); U.root.querySelector(`#${fid(k)}`)?.focus();
   });
   (host || document.body).appendChild(root); render();
@@ -74046,8 +74057,8 @@ const CSS = `#mfyWin{position:fixed;inset:0;z-index:9600;background:rgba(5,9,18,
 #mfyWin .mfy-hh{display:flex;justify-content:space-between;gap:8px;font-size:13px}#mfyWin .mfy-hh span{color:var(--muted)}
 #mfyWin .mfy-hbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:8px 0}#mfyWin .mfy-hbar i{display:block;height:100%}
 #mfyWin .mfy-pipes{grid-column:1/-1;display:grid;gap:6px}#mfyWin .mfy-reg{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 12px;border-top:1px solid var(--line,#3334);padding-top:8px}#mfyWin .mfy-reg>.mfy-ph,#mfyWin .mfy-reg>.mfy-note{grid-column:1/-1;margin:0}#mfyWin .mfy-regt td{font-size:12.5px}#mfyWin .mfy-ph{display:flex;justify-content:space-between;font-size:13px}#mfyWin .mfy-ph span{color:var(--muted)}
-#mfyWin .mfy-pr{display:grid;grid-template-columns:72px minmax(0,1fr) 110px 118px 84px 62px 34px 34px;gap:8px;align-items:center}#mfyWin .mfy-fr{display:flex;gap:4px;align-items:center;font-size:12.5px;color:var(--ink2);white-space:nowrap}#mfyWin .mfy-pn{font-size:13px;font-weight:600}
-#mfyWin .mfy-pr select,#mfyWin .mfy-pr input,#mfyWin .mfy-pgrid input{background:var(--input);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit;min-width:0}
+#mfyWin .mfy-pr{display:grid;grid-template-columns:72px minmax(0,1fr) 150px 34px 34px;gap:8px;align-items:center}#mfyWin .mfy-sm{display:grid;gap:8px;align-items:center;margin:6px 0;grid-template-columns:72px minmax(0,1fr) minmax(0,1fr) 70px}#mfyWin .mfy-pipes,#mfyWin .mfy-adv .mfy-strict{grid-column:1/-1}#mfyWin .mfy-assumed{margin:0 0 8px;font-size:12.5px;line-height:1.6;color:var(--muted)}#mfyWin .mfy-assumed b{color:var(--ink2);font-weight:600}#mfyWin .mfy-fr{display:flex;gap:4px;align-items:center;font-size:12.5px;color:var(--ink2);white-space:nowrap}#mfyWin .mfy-pn{font-size:13px;font-weight:600}
+#mfyWin .mfy-pr select,#mfyWin .mfy-pr input,#mfyWin .mfy-sm select,#mfyWin .mfy-sm input:not([type=checkbox]),#mfyWin .mfy-pgrid input{background:var(--input);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit;min-width:0}
 #mfyWin .mfy-ib{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:8px;height:34px;font-size:18px;line-height:1;cursor:pointer}
 #mfyWin .mfy-plus{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:800}
 #mfyWin .mfy-tot{font-size:13px;color:var(--ink2)}#mfyWin .mfy-pipes>small{color:var(--muted);font-size:11.5px}
@@ -74095,15 +74106,1361 @@ return { mfyOpen, mfyClose, mfyState, mfyExport };
 })();
 const { mfyOpen, mfyClose, mfyState, mfyExport } = __m_app_mfy_js;
 
+// ===== xar_match.js =====
+const __m_xar_match_js = (() => {
+// Харита: Excel даги кўча номини OpenStreetMap кўчаси билан солиштириш. Ёзув фарқлари (кирилл / лотин, ў—у, ғ—г, қ—к,
+// ҳ—х, «кўчаси», «шоҳ», «улица»), бош ҳарфлар («А. Яссавий» — «Ahmad Yassaviy») ва 1–2 ҳарфли хато ҳисобга олинади.
+// Мос кўча топилмаса — null: жой ўйлаб топилмайди.
+
+const XM_DROP = /\b(kochasi|kocha|kuchasi|kucha|kochasida|kocasi|k ochasi|shoh|shox|tor|berk|ulica|ulisa|ulitsa|prospekt|proezd|proyezd|pereulok|kvartal|road|mfy|mahallasi|mahalla|shahar|shahri)\b/g;
+const xmFold = w => w.replace(/x/g, 'h').replace(/q/g, 'k').replace(/dj/g, 'j').replace(/j/g, 'z').replace(/u/g, 'o').replace(/iy$/g, 'i').replace(/y/g, 'i').replace(/i+/g, 'i').replace(/ei|ie/g, 'e').replace(/io/g, 'o').replace(/ia/g, 'a').replace(/([a-z])\1/g, '$1').replace(/h/g, '');
+/** Сўзлар: [‘ahmad’, ‘isavi’] — қўшимча сўзларсиз, рақамлар сақланади. */
+function xmWords(s) {
+  const t = textKey(String(s ?? '').replace(/[`´]/g, '').replace(/([а-яa-zўқғҳ])\.(?=\S)/gi, '$1. ')).replace(XM_DROP, ' ');
+  return t.split(/\s+/).filter(Boolean).map(xmFold).filter(Boolean);
+}
+function xmLev(a, b, max = 3) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let p = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const q = [i]; let m = i;
+    for (let j = 1; j <= b.length; j++) { q[j] = Math.min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (q[j] < m) m = q[j]; }
+    if (m > max) return max + 1;
+    p = q;
+  }
+  return p[b.length];
+}
+const XM_PRE = new WeakMap();
+const xmPre = w => { let p = XM_PRE.get(w); if (!p) { const t = w.filter(x => !/^\d+$/.test(x)); p = { dg: w.filter(x => /^\d+$/.test(x)).join('-'), j: t.join(''), last: t[t.length - 1] || '', first: t.length > 1 ? t[0] : '' }; XM_PRE.set(w, p); } return p; };
+/** Ўхшашлик: 1 — бир хил, 0 — мос эмас. */
+function xmScore(A, B) {
+  if (!A.length || !B.length) return 0;
+  const a = xmPre(A), b = xmPre(B);
+  if (a.dg !== b.dg) return 0;
+  if (!a.j || !b.j) return a.j === b.j ? 1 : 0;
+  if (a.j === b.j) return 1;
+  const m = Math.min(a.j.length, b.j.length), tol = m >= 8 ? 2 : m >= 5 ? 1 : 0;
+  if (tol && Math.abs(a.j.length - b.j.length) <= tol) { const d = xmLev(a.j, b.j, tol); if (d <= tol) return [1, 0.9, 0.85][d]; }
+  // бош ҳарф билан: «А. Яссавий» — охирги сўз бир хил, биринчи сўзнинг боши мос (ёки берилмаган)
+  const n = Math.min(a.last.length, b.last.length), t2 = n >= 6 ? 1 : 0;
+  if (n >= 4 && Math.abs(a.last.length - b.last.length) <= t2 && (a.last === b.last || (t2 && xmLev(a.last, b.last, t2) <= t2))) {
+    if (!a.first || !b.first) return 0.75;
+    if (a.first[0] === b.first[0] && (a.first.length <= 2 || b.first.length <= 2)) return 0.85;
+  }
+  return 0;
+}
+/** Номга мос кўчалар рўйхати (энг яхши баҳодагилари). streets: [{ w: [[сўзлар], …], … }] */
+function xmFind(name, streets) {
+  const A = xmWords(name); let best = 0, out = [];
+  for (const s of streets) {
+    let v = 0; for (const w of s.w) v = Math.max(v, xmScore(A, w));
+    if (v > best + 1e-9) { best = v; out = [s]; } else if (v && Math.abs(v - best) < 1e-9) out.push(s);
+  }
+  return best ? { score: best, list: out } : null;
+}
+
+return { xmWords, xmLev, xmScore, xmFind };
+})();
+const { xmWords, xmLev, xmScore, xmFind } = __m_xar_match_js;
+
+// ===== xar_net.js =====
+const __m_xar_net_js = (() => {
+// Харита: ҳисоб модели (тугун, қувур) → ҳақиқий кўчалар устидаги жойлашув. Кўча чизиғи — OpenStreetMap (номи бўйича,
+// xar_match.js) ёки фойдаланувчи харитада кўрсатган кўча; қувурлар кўча бўйлаб Excel даги узунлиги билан қўйилади. Кўчалар
+// орасидаги уланиш — йўл тармоғи бўйича энг қисқа йўл: Excel да трассанинг ўзи йўқ, шунинг учун у «тахминий трасса» деб
+// белгиланади. Харитада топилмаган кўча жойсиз қолади (рўйхатда кўринади), ГТС жойи — МФЙ гача масофалардан тахмин.
+
+
+const XN_R = 6371008.8, XN_RAD = Math.PI / 180;
+/** Маҳаллий метрли текислик (шаҳар ўлчамида хато < 0,1 %). */
+function xnProj([lon0, lat0]) {
+  const kx = XN_R * XN_RAD * Math.cos(lat0 * XN_RAD), ky = XN_R * XN_RAD;
+  return { fwd: ([a, b]) => [(a - lon0) * kx, (b - lat0) * ky], inv: ([x, y]) => [lon0 + x / kx, lat0 + y / ky] };
+}
+const xnD = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const xnLen = P => { let s = 0; for (let i = 1; i < P.length; i++) s += xnD(P[i - 1], P[i]); return s; };
+/** Чизиқнинг a…b (метр) қисми. */
+function xnCut(P, a, b) {
+  const out = []; let s = 0;
+  const at = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+  for (let i = 1; i < P.length; i++) {
+    const L = xnD(P[i - 1], P[i]); if (!L) continue;
+    const s1 = s + L;
+    if (s1 >= a && s <= b) {
+      if (!out.length) out.push(at(P[i - 1], P[i], Math.max(0, (a - s) / L)));
+      out.push(at(P[i - 1], P[i], Math.min(1, (b - s) / L)));
+    }
+    s = s1;
+  }
+  return out.length ? out : [P[P.length - 1], P[P.length - 1]];
+}
+/** Нуқтанинг чизиқдаги энг яқин жойи: { s — бошидан масофа, d — узоқлиги }. */
+function xnOn(P, q) {
+  let best = { s: 0, d: Infinity }, s = 0;
+  for (let i = 1; i < P.length; i++) {
+    const [ax, ay] = P[i - 1], dx = P[i][0] - ax, dy = P[i][1] - ay, L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+    const t = L2 ? Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - ay) * dy) / L2)) : 0, d = Math.hypot(ax + dx * t - q[0], ay + dy * t - q[1]);
+    if (d < best.d) best = { s: s + L * t, d };
+    s += L;
+  }
+  return best;
+}
+const xnMed = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+
+/** Харита пакетини очиш: { c:[lon,lat], names:[['Davr ko'chasi','улица Давр'],…], lines:[[синф, ном №, lon, lat, dlon, dlat…]] } (10⁻⁵ °). */
+function xnPack(raw) {
+  const lines = raw.lines.map(r => { let x = r[2], y = r[3]; const p = [[x / 1e5, y / 1e5]]; for (let i = 4; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; p.push([x / 1e5, y / 1e5]); } return { c: r[0], n: r[1], p }; });
+  return { ...raw, lines };
+}
+
+/** Йўл графи ва номли кўчалар (метрда). */
+function xnGraph(pack) {
+  const pr = xnProj(pack.c), id = new Map(), V = [], adj = [];
+  const vx = q => { const k = `${q[0].toFixed(5)},${q[1].toFixed(5)}`; let i = id.get(k); if (i === undefined) { i = V.length; id.set(k, i); V.push(pr.fwd(q)); adj.push([]); } return i; };
+  const by = new Map();
+  for (const l of pack.lines) {
+    if (l.c > 5) continue;                                   // сув, темир йўл — фақат фон
+    const v = l.p.map(vx); l.v = v;
+    for (let i = 1; i < v.length; i++) if (v[i] !== v[i - 1]) { const d = xnD(V[v[i]], V[v[i - 1]]); adj[v[i]].push([v[i - 1], d]); adj[v[i - 1]].push([v[i], d]); }
+    if (l.n >= 0) { if (!by.has(l.n)) by.set(l.n, []); by.get(l.n).push(l); }
+  }
+  // бир хил номли қисмлар: туташ ёки 80 м дан яқин бўлса — битта кўча
+  const names = [];
+  for (const [n, ls] of by) {
+    const w = pack.names[n].map(xmWords), left = ls.map(l => ({ l, P: l.v.map(i => V[i]) })), groups = [];
+    while (left.length) {
+      const g = [left.pop()];
+      for (let k = 0; k < g.length; k++) for (let j = left.length - 1; j >= 0; j--) {
+        const ends = [left[j].P[0], left[j].P[left[j].P.length - 1]], ge = [g[k].P[0], g[k].P[g[k].P.length - 1]];
+        if (ends.some(e => xnOn(g[k].P, e).d < 80) || ge.some(e => xnOn(left[j].P, e).d < 80)) g.push(...left.splice(j, 1));
+      }
+      groups.push(g);
+    }
+    for (const g of groups) names.push({ w, title: pack.names[n][0], n, line: xnLongest(g.map(x => x.P)) });
+  }
+  // тўр индекси: энг яқин учни тез топиш
+  const cell = 150, grid = new Map();
+  V.forEach((q, i) => { if (!adj[i].length) return; const k = `${Math.floor(q[0] / cell)},${Math.floor(q[1] / cell)}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+  const near = q => { const cx = Math.floor(q[0] / cell), cy = Math.floor(q[1] / cell); let b = -1, bd = Infinity;
+    for (let r = 0; r < 40; r++) { for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) { if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) !== r) continue; for (const i of grid.get(`${x},${y}`) || []) { const d = xnD(V[i], q); if (d < bd) { bd = d; b = i; } } } if (b >= 0 && bd <= r * cell) break; }
+    return b; };
+  return { pr, V, adj, names, near };
+}
+/** Қисмлардан энг узун узлуксиз чизиқ (кўчанинг ўқи). */
+function xnLongest(parts) {
+  if (parts.length === 1) return parts[0];
+  const key = q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`, id = new Map(), V = [], A = [];
+  const v = q => { const k = key(q); if (!id.has(k)) { id.set(k, V.length); V.push(q); A.push([]); } return id.get(k); };
+  const e = (a, b) => { if (a !== b) { const d = xnD(V[a], V[b]); A[a].push([b, d]); A[b].push([a, d]); } };
+  const ends = [];
+  parts.forEach((P, k) => { const I = P.map(v); for (let i = 1; i < I.length; i++) e(I[i - 1], I[i]); ends.push([I[0], k], [I[I.length - 1], k]); });
+  for (const [a, k] of ends) { let b = -1, bd = 80; parts.forEach((P, j) => { if (j !== k) for (const q of P) { const d = xnD(V[a], q); if (d < bd) { bd = d; b = v(q); } } }); if (b >= 0) e(a, b); }
+  const far = s => { const D = new Array(V.length).fill(Infinity), pre = new Array(V.length).fill(-1), done = new Set(); D[s] = 0;
+    for (;;) { let u = -1; for (let i = 0; i < V.length; i++) if (!done.has(i) && D[i] < Infinity && (u < 0 || D[i] < D[u])) u = i; if (u < 0) break; done.add(u); for (const [t, d] of A[u]) if (D[u] + d < D[t]) { D[t] = D[u] + d; pre[t] = u; } }
+    let m = s; D.forEach((d, i) => { if (d < Infinity && d > D[m]) m = i; }); return { m, pre }; };
+  const a = far(ends[0][0]).m, r = far(a), out = []; for (let u = r.m; u >= 0; u = r.pre[u]) out.push(V[u]);
+  return out;
+}
+/** Йўл бўйича энг қисқа трасса (A*: нишонгача тўғри чизиқ — қуйи баҳо). Йўл топилмаса — тўғри чизиқ. */
+function xnRoute(G, p, q) {
+  const a = G.near(p), b = G.near(q); if (a < 0 || b < 0) return [p, q];
+  const D = new Map([[a, 0]]), pre = new Map(), done = new Set(), H = [[xnD(G.V[a], G.V[b]), a]];
+  while (H.length) {
+    const u = H[0][1], l = H.pop();
+    if (H.length) { H[0] = l; let i = 0; for (;;) { let m = i; for (const c of [2 * i + 1, 2 * i + 2]) if (c < H.length && H[c][0] < H[m][0]) m = c; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } }
+    if (u === b) break;
+    if (done.has(u)) continue; done.add(u);
+    for (const [t, w] of G.adj[u]) { const d = D.get(u) + w; if (d < (D.get(t) ?? Infinity)) { D.set(t, d); pre.set(t, u); H.push([d + xnD(G.V[t], G.V[b]), t]); let i = H.length - 1; while (i) { const k = (i - 1) >> 1; if (H[k][0] <= H[i][0]) break; [H[i], H[k]] = [H[k], H[i]]; i = k; } } }
+  }
+  if (!D.has(b)) return [p, q];
+  const out = [q]; for (let u = b; u !== undefined; u = pre.get(u)) out.push(G.V[u]); out.push(p);
+  return out.reverse();
+}
+
+/** Қўлда кўрсатилган кўча: икки нуқта йўл устида бўлса — йўл бўйлаб, харитада йўл бўлмаса — тўғри чизиқ (бегона йўлга ёпиштирилмайди). */
+function xnSnap(G, a, b) {
+  const p = G.pr.fwd(a), q = G.pr.fwd(b), R = xnRoute(G, p, q).slice(1, -1), str = xnD(p, q);
+  if (R.length > 1) { const x = xnOn(R, p), y = xnOn(R, q); if (x.d < 45 && y.d < 45 && y.s - x.s > str * 0.5 && y.s - x.s < str * 1.6 + 30) return xnCut(R, x.s, y.s).map(G.pr.inv); }
+  return [a, b];
+}
+/** Кўчанинг кўринадиган номи: «Давр: Ø76» → «Давр». */
+const xnStreetName = s => String(s || '').split(/[:(]/)[0].replace(/\s*(ГРП|ШРП|GRP|SHRP)\s*$/i, '').trim();
+const xnZoneKey = z => xmWords(z).join('');
+
+/**
+ * Моделни харитага жойлаш. saved — базадаги жойлашув: { streets: { kalit: [[lon,lat]…] }, gts: [lon,lat] } — у устун:
+ * қувурнинг жойи кузатувдан кузатувга ўзгармайди. Қайтаради: кўчалар, қувур чизиқлари, тугун жойлари, топилмаганлар.
+ */
+function xnPlace(M, pack, G, saved = null) {
+  const { pr } = G, N = M.nodes, idx = new Map(N.map((n, i) => [String(n.id).trim(), i])), I = id => idx.get(String(id ?? '').trim());
+  const st = new Map(), zn = new Map();
+  const skey = n => `${xnZoneKey(n.zone)}|${xmWords(String(n.streetId || '').split('|')[1] || xnStreetName(n.name)).join('')}`;
+  const sidOf = N.map(n => (n.streetId ? skey(n) : ''));
+  N.forEach((n, i) => {
+    if (n.zone && !zn.has(xnZoneKey(n.zone))) zn.set(xnZoneKey(n.zone), { name: n.zone, pts: [] });
+    if (!sidOf[i]) return;
+    if (!st.has(sidOf[i])) st.set(sidOf[i], { key: sidOf[i], name: xnStreetName(n.name), zone: n.zone || '', zk: xnZoneKey(n.zone), nodes: [], line: null, src: '', osm: '' });
+    st.get(sidOf[i]).nodes.push(i);
+  });
+  // 1) база ва фойдаланувчи кўрсатган кўчалар, 2) ном бўйича
+  const S = [...st.values()];
+  for (const s of S) {
+    const u = xnSaved(saved?.streets, s.key);
+    if (u?.line?.length > 1) { s.line = u.line.map(pr.fwd); s.src = u.src || 'user'; s.oriented = true; s.osm = u.osm || ''; } else { const m = xmFind(s.name, G.names); s.cand = m?.list || []; s.score = m?.score || 0; }
+  }
+  const mid = L => xnCut(L, xnLen(L) / 2, xnLen(L) / 2)[0];
+  const use = new Map(); for (const s of S) for (const c of s.cand || []) use.set(c, (use.get(c) || 0) + 1);
+  const cen = zk => { const z = zn.get(zk); return z?.pts.length ? [xnMed(z.pts.map(p => p[0])), xnMed(z.pts.map(p => p[1]))] : null; };
+  for (const s of S) { if (s.line) zn.get(s.zk)?.pts.push(mid(s.line)); else if (s.cand.length === 1 && s.score >= 0.9 && use.get(s.cand[0]) === 1) zn.get(s.zk)?.pts.push(mid(s.cand[0].line)); }
+  const all = [...zn.values()].flatMap(z => z.pts), C0 = all.length ? [xnMed(all.map(p => p[0])), xnMed(all.map(p => p[1]))] : [0, 0];
+  const shared = new Map();
+  for (const s of S) {
+    if (s.line || !s.cand.length) continue;
+    const c = cen(s.zk) || C0;
+    const pick = s.cand.map(x => ({ x, d: xnOn(x.line, c).d - Math.min(400, xnLen(x.line) / 4) })).sort((a, b) => a.d - b.d)[0].x;
+    // маҳалланинг бошқа кўчаларидан узоқдаги адаш кўча — бу бошқа кўча: ўзи қўйилмайди, «шубҳали» деб кўрсатилади
+    const far = zn.get(s.zk)?.pts.length >= 3 ? xnOn(pick.line, c).d : 0;
+    if (far > (s.score < 0.9 ? 1200 : 2000)) { s.doubt = { osm: pick.title, d: far }; continue; }
+    s.pick = pick; if (!shared.has(pick)) shared.set(pick, []); shared.get(pick).push(s);
+  }
+  for (const [x, list] of shared) {
+    const L = xnLen(x.line), o = list.map(s => ({ s, t: xnOn(x.line, cen(s.zk) || C0).s })).sort((a, b) => a.t - b.t);
+    o.forEach(({ s }, i) => { s.line = list.length > 1 && L > 300 ? xnCut(x.line, (L * i) / o.length, (L * (i + 1)) / o.length) : x.line; s.src = s.score >= 0.94 ? 'osm' : 'osm~'; s.osm = x.title; });
+  }
+  for (const s of S) if (s.line && s.pick) zn.get(s.zk)?.pts.push(mid(s.line));
+  // кўчаси топилмаган МФЙ: харитадаги жой номи (маҳалла, қишлоқ) бўйича — фақат марказ
+  const pls = (pack.places || []).map(p => ({ w: [xmWords(p[0])], q: pr.fwd([p[2], p[3]]) }));
+  for (const z of zn.values()) if (!z.pts.length) { const f = xmFind(z.name, pls); if (f?.score >= 0.9) { z.pts.push(f.list.sort((a, b) => xnD(a.q, C0) - xnD(b.q, C0))[0].q); z.byPlace = true; } }
+
+  // 3) таъминот дарахти: ГТС дан
+  const adj = N.map(() => []);
+  (M.pipes || []).forEach((p, e) => { const a = I(p.from), b = I(p.to); if (a !== undefined && b !== undefined) { const L = Math.max(0, num(p.L) || 0); adj[a].push([b, e, L]); adj[b].push([a, e, L]); } });
+  (M.regs || []).forEach((g, r) => { const a = I(g.in), b = I(g.out); if (a !== undefined && b !== undefined) { adj[a].push([b, -1 - r, 0]); adj[b].push([a, -1 - r, 0]); } });
+  const roots = N.map((n, i) => (normType(n.type) === 'ГТС' ? i : -1)).filter(i => i >= 0), par = new Int32Array(N.length).fill(-2), pe = new Array(N.length).fill(null), Q = [...roots];
+  for (const r of roots) par[r] = -1;
+  for (let h = 0; h < Q.length; h++) for (const [v, e, L] of adj[Q[h]]) if (par[v] === -2) { par[v] = Q[h]; pe[v] = [e, L]; Q.push(v); }
+  // 3а) иккинчи текширув: якуний марказдан узоқ ёки узунлиги ўта мос келмайдиган кўча — «шубҳали», харитага қўйилмайди
+  const depth = new Map(), loc = new Float64Array(N.length);
+  for (const v of Q) { const s = sidOf[v]; if (!s) continue; const p = par[v]; loc[v] = (p >= 0 && sidOf[p] === s ? loc[p] : 0) + (pe[v]?.[0] >= 0 ? pe[v][1] : 0); depth.set(s, Math.max(depth.get(s) || 0, loc[v])); }
+  for (const s of S) {
+    if (!s.pick) continue;
+    const sib = S.filter(x => x !== s && x.zk === s.zk && x.line).map(x => mid(x.line)), L = xnLen(s.line), ratio = (depth.get(s.key) || 0) / (L || 1);
+    const d = sib.length >= 3 ? xnOn(s.line, [xnMed(sib.map(q => q[0])), xnMed(sib.map(q => q[1]))]).d : 0;
+    if (d > (s.score < 0.9 ? 1200 : 2000) || ratio > (sib.length < 3 ? 8 : 15)) s.doubt = { osm: s.osm, d, ratio };
+    else if (ratio > 4 || s.score < 0.8) s.weak = true;
+  }
+  for (const s of S) if (s.doubt && s.line) { s.line = null; s.src = ''; }
+  for (const [k, z] of zn) if (!z.byPlace) z.pts = S.filter(s => s.zk === k && s.line).map(s => mid(s.line));
+  // ГТС жойи: базада; бўлмаса ГТС → МФЙ масофалари бўйича (энг кичик квадратлар, трасса / тўғри чизиқ нисбати билан бирга)
+  let gts = saved?.gts ? pr.fwd(saved.gts) : null, gtsSrc = gts ? 'base' : '', gtsRms = null, kmAsM = 0;
+  const far = [];
+  for (const v of Q) if (N[v].zone && !sidOf[v] && pe[v]?.[0] >= 0 && par[v] >= 0 && !N[par[v]].zone) { const c = cen(xnZoneKey(N[v].zone)); let L = pe[v][1]; if (L > 0 && L < 60) { L *= 1000; kmAsM++; } if (c && L > 0) far.push([c, L]); }
+  if (!gts && far.length >= 4) {
+    let best = null;
+    const err = (x, y) => { let sd = 0, sl = 0; const d = far.map(([c, L]) => { const q = Math.hypot(c[0] - x, c[1] - y); sd += q * q; sl += q * L; return q; }), k = Math.max(1, Math.min(1.8, sd ? sl / sd : 1)); return { e: Math.sqrt(far.reduce((a, [, L], i) => a + (d[i] * k - L) ** 2, 0) / far.length), k }; };
+    for (let step = 800, cx = C0[0], cy = C0[1], R = 16; step >= 25; step /= 4, R = 5) { for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) { const x = cx + i * step, y = cy + j * step, r = err(x, y); if (!best || r.e < best.e) best = { x, y, ...r }; } cx = best.x; cy = best.y; }
+    gts = [best.x, best.y]; gtsSrc = 'est'; gtsRms = best.e;
+  }
+  if (!gts) { gts = C0; gtsSrc = 'none'; }
+
+  // 4) жойлаштириш: кўчага киришда — таъминловчига яқин уч; кўча ичида — Excel узунлиги бўйича
+  const pos = new Array(N.length).fill(null), at = new Float64Array(N.length), lines = [];
+  for (const r of roots) pos[r] = gts;
+  for (const v of Q) {
+    const p = par[v]; if (p < 0) continue;
+    const s = st.get(sidOf[v]), e = pe[v][0], pp = pos[p];
+    if (!s) { const c = N[v].zone ? cen(xnZoneKey(N[v].zone)) : null; pos[v] = c ? G.V[G.near(c)] || c : pp; if (e >= 0 && pp && xnD(pp, pos[v]) > 5) lines.push({ e, v, link: true, main: true, P: xnRoute(G, pp, pos[v]) }); continue; }
+    if (!s.line) { pos[v] = cen(s.zk) || pp; continue; }
+    if (s.len === undefined) { const L = s.line; if (!s.oriented && pp && xnD(L[L.length - 1], pp) < xnD(L[0], pp)) s.line = [...L].reverse(); s.len = xnLen(s.line); s.k = depth.get(s.key) > s.len ? s.len / depth.get(s.key) : 1; }
+    const inside = sidOf[p] === s.key, a = inside ? at[p] : 0, b = e >= 0 ? a + pe[v][1] * s.k : a;
+    at[v] = b; pos[v] = xnCut(s.line, b, b)[0];
+    if (!inside && pp && xnD(pp, s.line[0]) > 5) { const k = `${p}`; (s.feeds ||= new Map()).has(k) || (s.feeds.set(k, 1), lines.push({ e, v, link: true, key: s.key, P: xnRoute(G, pp, s.line[0]) })); }
+    if (e >= 0) lines.push({ e, v, link: false, key: s.key, P: xnCut(s.line, a, b) });
+  }
+  // ҳалқа ёпувчи (дарахтга кирмаган) қувурлар ҳам чизилади; чизилмагани саналади
+  const drawn = new Set(lines.map(l => l.e)); let undrawn = 0;
+  (M.pipes || []).forEach((p, e) => { if (drawn.has(e)) return; const a = pos[I(p.from)], b = pos[I(p.to)], sa = st.get(sidOf[I(p.to)]) || st.get(sidOf[I(p.from)]);
+    if (!a || !b || (sa && !sa.line)) { undrawn++; return; } lines.push({ e, v: I(p.to), link: true, key: sa?.key, P: xnD(a, b) > 60 ? xnRoute(G, a, b) : [a, b] }); });
+  const inv = P => P.map(pr.inv);
+  return {
+    streets: S.map(s => ({ key: s.key, name: s.name, zone: s.zone, nodes: s.nodes, src: s.line ? s.src : '', osm: s.osm, doubt: s.doubt || null, weak: !!s.weak, line: s.line ? inv(s.line) : null, len: s.line ? xnLen(s.line) : 0, depth: depth.get(s.key) || 0 })),
+    lines: lines.map(l => ({ ...l, fwd: l.e < 0 || I(M.pipes[l.e].to) === l.v, P: inv(l.P) })), pos: pos.map(p => (p ? pr.inv(p) : null)), gts: { pos: pr.inv(gts), src: gtsSrc, rms: gtsRms }, kmAsM, undrawn, sidOf,
+    zones: [...zn].map(([k, z]) => ({ key: k, name: z.name, pos: cen(k) ? pr.inv(cen(k)) : null })),
+  };
+}
+/** Базадаги кўча: калит айнан ёки (кейинги файлда имло тузатилган бўлса) шу МФЙ ичида ўхшаш ном. */
+function xnSaved(streets, key) {
+  if (!streets) return null;
+  if (streets[key]) return streets[key];
+  const [z, n] = key.split('|'); let best = null, bv = 0;
+  for (const k of Object.keys(streets)) { const [z2, n2] = k.split('|'); if (z2 !== z) continue; const v = xmScore([n], [n2]); if (v >= 0.9 && v > bv) { bv = v; best = streets[k]; } }
+  return best;
+}
+/** Модель қайси шаҳарники: номи бўйича, бўлмаса — кўча номлари мослиги энг юқори пакет (камида 30 %). */
+function xnCity(M, cities) {
+  const t = xmWords(`${M.meta?.obj || ''} ${M.meta?.dist || ''}`), by = cities.find(c => { const w = xmWords(c.title)[0]; return t.some(x => x.startsWith(w)); });
+  if (by) return by;
+  const names = [...new Set(M.nodes.filter(n => n.streetId).map(n => xnStreetName(n.name)))].slice(0, 60); let best = null, bv = 0;
+  for (const c of cities) { const L = c.names.map(n => ({ w: n.map(xmWords) })), v = names.filter(n => (xmFind(n, L)?.score || 0) >= 0.9).length / (names.length || 1); if (v > bv) { bv = v; best = c; } }
+  return bv >= 0.3 ? best : null;
+}
+/** Базага ёзиладиган қисм: фақат жойлашув (босим ва сарф эмас). */
+function xnGeometry(pl) {
+  const r5 = v => Math.round(v * 1e5) / 1e5, streets = {};
+  for (const s of pl.streets) if (s.line) streets[s.key] = { line: s.line.map(p => p.map(r5)), src: s.src, osm: s.osm };
+  return { streets };
+}
+
+return { xnProj, xnCut, xnPack, xnGraph, xnRoute, xnSnap, xnStreetName, xnPlace, xnSaved, xnCity, xnGeometry };
+})();
+const { xnProj, xnCut, xnPack, xnGraph, xnRoute, xnSnap, xnStreetName, xnPlace, xnSaved, xnCity, xnGeometry } = __m_xar_net_js;
+
+// ===== xar_db.js =====
+const __m_xar_db_js = (() => {
+// Харита базаси (браузер IndexedDB): объект (шаҳар, ГТС) бўйича қувурлар қаердалиги ва ҳар бир обследование натижаси.
+// Жойлашув (streets, gts, lines) бир марта аниқланади ва кейинги Excel да қайта ишлатилади; обследование ёзувида фақат
+// ўзгарадиган қисм — кўча ҳолати ва босим. Қўлда кўрсатилган жой (user) автоматик топилгандан устун. Ёпиқ нусхада ва
+// IndexedDB йўқ бўлса — фақат шу вкладка хотирасида. Базани JSON файлга олиб бошқа компьютерга ўтказса бўлади.
+
+const XD_NAME = 'ghm_xarita', XD_STORE = 'obj', XD_MEM = new Map(), XD_SURV = 24;
+const xdClosed = () => globalThis.__GAZ_CLOSED === true || !globalThis.indexedDB;
+const xdOpen = () => new Promise((res, rej) => {
+  const q = indexedDB.open(XD_NAME, 1);
+  q.onupgradeneeded = () => { try { q.result.createObjectStore(XD_STORE, { keyPath: 'key' }); } catch { /* бор */ } };
+  q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error || new Error('IndexedDB'));
+});
+async function xdTx(mode, fn) {
+  const db = await xdOpen();
+  try { return await new Promise((res, rej) => { const t = db.transaction(XD_STORE, mode), r = fn(t.objectStore(XD_STORE)); t.oncomplete = () => res(r?.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('база ёзилмади')); }); } finally { db.close(); }
+}
+const xdKey = M => textKey(`${M?.meta?.obj || ''}`) || 'nomsiz';
+const xdGet = async k => (xdClosed() ? JSON.parse(JSON.stringify(XD_MEM.get(k) || null)) : (await xdTx('readonly', s => s.get(k))) || null);
+const xdAll = async () => (xdClosed() ? [...XD_MEM.values()] : (await xdTx('readonly', s => s.getAll())) || []);
+const xdPut = async o => { if (xdClosed()) XD_MEM.set(o.key, JSON.parse(JSON.stringify(o))); else await xdTx('readwrite', s => s.put(o)); return o; };
+/** Янги обследование: шу файл изи (id) бўйича битта ёзув; эскиси янгиланади. */
+function xdSurvey(rec, sv) {
+  const list = (rec.surveys || []).filter(x => x.id !== sv.id); list.push(sv); list.sort((a, b) => a.at.localeCompare(b.at));
+  return { ...rec, surveys: list.slice(-XD_SURV) };
+}
+/** Обследование санаси: файл номидан (06_12_2026, 2026-12-06), модель маълумотидан; бўлмаса — юкланган кун (белгиланади). */
+function xdDate(file, meta = {}) {
+  const f = String(file || ''), a = /(20\d\d)[-_.](\d\d)[-_.](\d\d)/.exec(f), b = /(\d\d)[-_.](\d\d)[-_.](20\d\d)/.exec(f), ok = s => (Number.isFinite(Date.parse(s)) ? s : '');
+  const d = (a && ok(`${a[1]}-${a[2]}-${a[3]}`)) || (b && ok(`${b[3]}-${b[2]}-${b[1]}`)) || (/^20\d\d-\d\d-\d\d/.test(meta.date || '') && meta.date.slice(0, 10));
+  return d ? { at: d, load: false } : { at: String(meta.srcAt || new Date().toISOString()).slice(0, 10), load: true };
+}
+/** Шу шаҳардаги бошқа ёзувлардаги қўлда кўрсатилган кўчалар ҳам қўлланади (объект номи файлда бошқача ёзилган бўлса ҳам). */
+const xdUser = (all, city, own) => ({ ...own, streets: Object.assign({}, ...all.filter(o => o.city === city).map(o => o.user?.streets || {}), own?.streets), ...(own?.gts ? {} : (g => (g ? { gts: g } : {}))(all.find(o => o.city === city && o.user?.gts)?.user.gts)) });
+const xdExport = list => JSON.stringify({ schema: 'gaz-xarita/1', objects: list });
+/** JSON дан ўқиш: схема ва координаталар текширилади (бегона файл базани бузмасин). */
+function xdParse(text) {
+  const o = JSON.parse(text);
+  if (o?.schema !== 'gaz-xarita/1' || !Array.isArray(o.objects)) throw new Error('бу харита базаси файли эмас');
+  const okP = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && p[0] > 50 && p[0] < 80 && p[1] > 35 && p[1] < 48;
+  const okL = L => Array.isArray(L) && L.length > 1 && L.every(okP);
+  const part = P => { const s = {}; for (const [k, v] of Object.entries(P?.streets || {})) if (!['__proto__', 'constructor', 'prototype'].includes(k) && okL(v?.line)) s[k] = { line: v.line, src: String(v.src || ''), osm: String(v.osm || '') }; return { streets: s, ...(okP(P?.gts) ? { gts: P.gts } : {}), ...(P?.ver ? { ver: String(P.ver) } : {}) }; };
+  return o.objects.filter(x => typeof x?.key === 'string' && x.key).map(x => ({
+    key: x.key, title: String(x.title || x.key), city: String(x.city || ''), at: String(x.at || ''), c: okP(x.c) ? x.c : null, user: part(x.user), auto: part(x.auto),
+    lines: (Array.isArray(x.lines) ? x.lines : []).filter(l => okL(l?.P)).map(l => ({ P: l.P, d: +l.d || 0, L: +l.L || 0, link: !!l.link, main: !!l.main, key: String(l.key || ''), up: String(l.up || '') })),
+    streets: (Array.isArray(x.streets) ? x.streets : []).map(s => ({ key: String(s.key || ''), name: String(s.name || ''), zone: String(s.zone || '') })),
+    surveys: (Array.isArray(x.surveys) ? x.surveys : []).map(v => ({ id: String(v.id || ''), at: String(v.at || ''), file: String(v.file || ''), load: !!v.load, cnt: { ok: +v.cnt?.ok || 0, warn: +v.cnt?.warn || 0, bad: +v.cnt?.bad || 0 }, short: +v.short || 0, cls: Object.fromEntries(Object.entries(v.cls || {}).filter(([, c]) => ['ok', 'warn', 'bad', 'none'].includes(c))) })),
+  }));
+}
+
+return { xdClosed, xdKey, xdGet, xdAll, xdPut, xdSurvey, xdDate, xdUser, xdExport, xdParse };
+})();
+const { xdClosed, xdKey, xdGet, xdAll, xdPut, xdSurvey, xdDate, xdUser, xdExport, xdParse } = __m_xar_db_js;
+
+// ===== xar_3d.js =====
+const __m_xar_3d_js = (() => {
+// Хаританинг 3D қисми: Ўзбекистон рельефи (WebGL, ташқи кутубхонасиз) ва камера проекцияси. Чизиқлар, қувурлар ва ёзувлар
+// устидаги canvas да шу проекция билан чизилади (xar_map.js). WebGL бўлмаса — камера ишлайди, рельеф чизилмайди.
+
+/** Камера: px — экран нуқтаси. x, y — марказдан экран бирлигида (шимол — мусбат), z — баландлик (px). */
+function x3Cam(C, x, y, z = 0) {
+  const rx = x * C.cb - y * C.sb, ry = x * C.sb + y * C.cb, w = Math.max(C.D * 0.08, C.D + ry * C.sp - z * C.cp), f = C.D / w;
+  C.X = C.W / 2 + rx * f; C.Y = C.H / 2 - (ry * C.cp + z * C.sp) * f; C.F = f; return C;
+}
+/** Экран нуқтаси → ердаги нуқта (z = 0), марказдан экран бирлигида. */
+function x3Un(C, px, py) {
+  const a = (px - C.W / 2) / C.D, b = (C.H / 2 - py) / C.D, ry = (b * C.D) / Math.max(0.05, C.cp - b * C.sp), rx = a * (C.D + ry * C.sp);
+  return [rx * C.cb + ry * C.sb, -rx * C.sb + ry * C.cb];
+}
+/** Рельеф: PNG (h = (v/255)² · max) → баландликлар сеткаси; hAt(x, y) — метр. */
+async function x3Dem(d) {
+  const im = new Image(); im.src = `data:image/png;base64,${d.png}`; await new Promise((r, j) => { im.onload = r; im.onerror = () => j(new Error('рельеф ўқилмади')); });
+  const c = document.createElement('canvas'); c.width = d.w; c.height = d.h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  const p = g.getImageData(0, 0, d.w, d.h).data, h = new Float32Array(d.w * d.h); for (let i = 0; i < h.length; i++) h[i] = (p[4 * i] / 255) ** 2 * d.max;
+  // 8 битли поғоналарни силлиқлаш
+  const s = new Float32Array(h.length); for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) { let a = 0, n = 0; for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const I = i + u, J = j + v; if (I < 0 || J < 0 || I >= d.w || J >= d.h) continue; const q = (u ? 1 : 2) * (v ? 1 : 2); a += h[J * d.w + I] * q; n += q; } s[j * d.w + i] = a / n; }
+  return { ...d, z: s, hAt(x, y) { const u = Math.max(0, Math.min(d.w - 1.001, (x - d.x) / d.d)), v = Math.max(0, Math.min(d.h - 1.001, (d.y - y) / d.d)), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * d.w + i; return (s[k] * (1 - a) + s[k + 1] * a) * (1 - b) + (s[k + d.w] * (1 - a) + s[k + d.w + 1] * a) * b; } };
+}
+const X3_VS = `attribute vec3 p;attribute vec3 n;uniform vec2 c;uniform vec4 r;uniform vec4 q;uniform vec3 u;uniform vec4 b;varying vec3 vn;varying float vh;varying vec2 vt;
+void main(){float z=p.z<-9000.?-u.z:(p.z-u.x)*u.y;vec2 w=(p.xy-c)*r.x;float x=w.x*q.x-w.y*q.y,y=w.x*q.y+w.y*q.x;float d=r.w+y*q.w-z*q.z;
+gl_Position=vec4(x*2./r.y*r.w,(y*q.z+z*q.w)*2./r.z*r.w,(d*1.002-r.w*.1),d);vn=n;vh=p.z;vt=(p.xy-b.xy)/b.zw;}`;
+const X3_FS = `precision highp float;varying vec3 vn;varying float vh;varying vec2 vt;uniform sampler2D m,st;uniform vec4 sk;uniform vec3 c0,c1,c2,c3,cs;uniform float wall;
+void main(){if(wall>.5){gl_FragColor=vec4(cs*(.6+.4*abs(vn.x)),1.);return;}if(texture2D(m,vt).a<.5)discard;
+vec3 k=vh<700.?mix(c0,c1,clamp((vh-60.)/640.,0.,1.)):vh<2200.?mix(c1,c2,(vh-700.)/1500.):mix(c2,c3,clamp((vh-2200.)/2200.,0.,1.));
+if(sk.w>.5){k=texture2D(st,vt).rgb;k=mix(vec3(dot(k,vec3(.33))),k,.6);k=pow(k,vec3(1.45))*sk.rgb;}vec3 n=normalize(vec3(-vn.x,-vn.y,1.));float l=dot(n,normalize(vec3(-.55,.6,.75)));gl_FragColor=vec4(k*clamp(.5+.75*l,.34,1.14),1.);}`;
+/** Битта WebGL контекст: рельеф ва шаҳар (xar_city.js) учун. */
+const x3Gl = cv => { const at = { antialias: true, alpha: true, premultipliedAlpha: false, stencil: true, powerPreference: 'high-performance' }, g2 = cv.getContext('webgl2', at); if (g2) return g2; const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false, stencil: true }); return gl && gl.getExtension('OES_element_index_uint') ? gl : null; };
+/** Рельеф чизувчиси. adm0 — чегара чизиқлари ({a: Float64Array}). Қайтаради: draw(V, C, T, ex, h0) ёки null (WebGL йўқ). */
+function x3Terrain(cv, dem, adm0, sat = '', ready = null) {
+  const gl = x3Gl(cv); if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, X3_VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, X3_FS)); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null; gl.useProgram(pr);
+  const { w, h, d, x: x0, y: y0 } = dem, B = new Float32Array(w * h * 6), I = [], ms = (1 / (d * 111320 * 0.75)) * 7, H = dem.z, ox = 64.6, oy = 45;   // нисбий координата — float32 аниқлиги учун
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = j * w + i, o = k * 6, l = H[k - (i ? 1 : 0)], r = H[k + (i < w - 1 ? 1 : 0)], u = H[k - (j ? w : 0)], n = H[k + (j < h - 1 ? w : 0)]; B[o] = x0 + i * d - ox; B[o + 1] = y0 - j * d - oy; B[o + 2] = H[k]; B[o + 3] = ((r - l) / 2) * ms; B[o + 4] = ((u - n) / 2) * ms; }
+  // чегара ичидаги катаклар ва ниқоб
+  const mw = 2048, mh = Math.round((mw * h) / w), mc = document.createElement('canvas'); mc.width = mw; mc.height = mh; const g = mc.getContext('2d', { willReadFrequently: true }), bx = x0 - ox, by = y0 - oy, sw = (w - 1) * d, shh = (h - 1) * d;
+  g.beginPath(); for (const l of adm0) { for (let i = 0; i < l.a.length; i += 2) { const X = ((l.a[i] - x0) / sw) * mw, Y = ((y0 - l.a[i + 1]) / shh) * mh; if (i) g.lineTo(X, Y); else g.moveTo(X, Y); } g.closePath(); } g.fillStyle = '#fff'; g.fill('evenodd');
+  const al = g.getImageData(0, 0, mw, mh).data, ins = (i, j) => { const X = Math.min(mw - 1, Math.round((i / (w - 1)) * mw)), Y = Math.min(mh - 1, Math.round((j / (h - 1)) * mh)); for (let v = -1; v < 2; v++) for (let u = -1; u < 2; u++) { const a = Math.max(0, Math.min(mw - 1, X + 3 * u)), b = Math.max(0, Math.min(mh - 1, Y + 3 * v)); if (al[4 * (b * mw + a) + 3]) return true; } return false; };
+  const on = new Uint8Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) on[j * w + i] = ins(i, j) ? 1 : 0;
+  for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) { const k = j * w + i; if (on[k] || on[k + 1] || on[k + w] || on[k + w + 1]) I.push(k, k + w, k + 1, k + 1, k + w, k + w + 1); }
+  const W = []; for (const l of adm0) for (let i = 2; i <= l.a.length; i += 2) { const e = i === l.a.length ? 0 : i, a = [l.a[i - 2], l.a[i - 1]], b = [l.a[e], l.a[e + 1]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue; const nx = (b[1] - a[1]) / L, P = (q, z) => W.push(q[0] - ox, q[1] - oy, z, nx, 0, 0), ha = dem.hAt(...a), hb = dem.hAt(...b); P(a, ha); P(a, -9999); P(b, hb); P(b, hb); P(a, -9999); P(b, -9999); }
+  const buf = (t, data) => { const o = gl.createBuffer(); gl.bindBuffer(t, o); gl.bufferData(t, data, gl.STATIC_DRAW); return o; }, vb = buf(gl.ARRAY_BUFFER, B), ib = buf(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I)), wb = buf(gl.ARRAY_BUFFER, new Float32Array(W));
+  const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mc); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  const U = Object.fromEntries(['c', 'r', 'q', 'u', 'b', 'm', 'c0', 'c1', 'c2', 'c3', 'cs', 'wall', 'st', 'sk'].map(k => [k, gl.getUniformLocation(pr, k)])), ap = gl.getAttribLocation(pr, 'p'), an = gl.getAttribLocation(pr, 'n'), rgb = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16) / 255);
+  const use = b => { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(ap); gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(an); gl.vertexAttribPointer(an, 3, gl.FLOAT, false, 24, 12); };
+  let ok = 0; const s2 = gl.createTexture(); if (sat) { const im = new Image(); im.onload = () => { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, s2); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); if (gl.texStorage2D) gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.texStorage2D ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.activeTexture(gl.TEXTURE0); ok = 1; ready?.(); }; im.src = `data:image/webp;base64,${sat}`; }
+  gl.enable(gl.DEPTH_TEST);
+  return (V, C, T, ex, h0) => {
+    if (gl.isContextLost()) return false; const q = Math.min(2, window.devicePixelRatio || 1), pw = Math.round(C.W * q), ph = Math.round(C.H * q); if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+    gl.useProgram(pr); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, s2); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(U.st, 5); gl.uniform4f(U.sk, ...(T.satUz || [1, 1, 1]), ok); gl.bindTexture(gl.TEXTURE_2D, tex); gl.disable(gl.BLEND); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.enable(gl.DEPTH_TEST); gl.viewport(0, 0, pw, ph); gl.clearColor(...rgb(T.bg), 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniform2f(U.c, V.x - ox, V.y - oy); gl.uniform4f(U.r, V.k, C.W, C.H, C.D); gl.uniform4f(U.q, C.cb, C.sb, C.cp, C.sp); gl.uniform3f(U.u, h0, ex, C.base); gl.uniform4f(U.b, bx, by, sw, -shh); gl.uniform1i(U.m, 0);
+    T.relief.forEach((c, i) => gl.uniform3fv(U[`c${i}`], rgb(c))); gl.uniform3fv(U.cs, rgb(T.side));
+    use(vb); gl.uniform1f(U.wall, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.drawElements(gl.TRIANGLES, I.length, gl.UNSIGNED_INT, 0);
+    use(wb); gl.uniform1f(U.wall, 1); gl.drawArrays(gl.TRIANGLES, 0, W.length / 6); return true;
+  };
+}
+
+return { x3Cam, x3Un, x3Dem, x3Gl, x3Terrain };
+})();
+const { x3Cam, x3Un, x3Dem, x3Gl, x3Terrain } = __m_xar_3d_js;
+
+// ===== xar_city.js =====
+const __m_xar_city_js = (() => {
+// 3D шаҳар: сунъий йўлдош расми устида бинолар, йўл, дарахт, ГТС/ГРП/ШРП моделлари (Blender) ва газ қувурлари — битта WebGL2
+// саҳнада, ташқи кутубхонасиз. Камера турганда кадр кўп ўтишда тўпланади (қуёш ва осмон ёруғлиги, юмшоқ соя, силлиқ чет);
+// ҳаракатда — бир ўтишли енгил кадр. Уй ранги — энг яқин кўча қувурининг ҳолати (60 м ичида). Ўлчов — метр (шаҳар бурчагидан).
+const X4_ST = { none: 0, ok: 1, warn: 2, bad: 3, cut: 4 };
+const X4_H = `#version 300 es
+precision highp float;precision highp int;precision highp sampler2DShadow;
+uniform vec2 c,jt;uniform vec4 r,q;
+vec4 prj(vec2 p,float z){vec2 w=(p-c)*r.x;float x=w.x*q.x-w.y*q.y,y=w.x*q.y+w.y*q.x;z*=r.x;float d=r.w+y*q.w-z*q.z;return vec4(x*2./r.y*r.w+jt.x*d,(y*q.z+z*q.w)*2./r.z*r.w+jt.y*d,d*1.002-r.w*.1,d);}
+`;
+// соя хаританинг проекцияси (ортографик): c, R — қамров маркази ва радиуси; jt.x > 5 — соя ўтиши
+const X4_SH = `uniform mat3 lb;uniform vec4 lc;vec4 shp(vec3 P){vec3 k=lb*(P-vec3(lc.xy,0.));return vec4(k.xy/lc.z,-k.z/lc.w,1.);}
+`;
+const X4_L = `uniform sampler2DShadow s0,s1;uniform mat3 b0,b1;uniform vec4 lc;uniform vec3 sunC,skyC,fogC;uniform float acc,tm,expo;
+float shd(sampler2DShadow s,mat3 b,vec3 P,vec3 N,float df){vec3 L=b[0]*0.;vec3 k=b*(P+N*(1.4*lc.z/1024.)-vec3(lc.xy,0.));vec2 a=k.xy/lc.z;float m=max(abs(a.x),abs(a.y));if(m>.98)return df;float v=texture(s,vec3(a*.5+.5,.5-.5*k.z/lc.w-.0012));return mix(v,df,smoothstep(.8,.98,m));}
+vec3 lum(vec3 P,vec3 N,float ao){vec3 L0=vec3(b0[0][2],b0[1][2],b0[2][2]),L1=vec3(b1[0][2],b1[1][2],b1[2][2]);float nl=max(dot(N,L0),0.),v=0.;
+if(nl>0.){v=shd(s0,b0,P,N,1.);if(acc>-.5&&acc<.5){float e=lc.z/900.;v=(v+shd(s0,b0,P+vec3(e,0.,0.),N,1.)+shd(s0,b0,P+vec3(0.,e,0.),N,1.)+shd(s0,b0,P-vec3(e,e,0.),N,1.))*.25;}}
+vec3 bn=skyC*vec3(.30,.27,.22)*(1.-N.z*.75);if(acc>.5){float nk=max(dot(N,L1),0.);return sunC*nl*v+skyC*1.9*nk*(nk>0.?shd(s1,b1,P,N,.8):0.)*mix(1.,ao,.6)+bn;}
+return sunC*nl*v+skyC*(.55+.4*N.z)*ao+bn;}
+vec3 ton(vec3 k){k*=expo;k=k*(2.35*k+.05)/(k*(2.3*k+.62)+.12);return pow(clamp(k,0.,1.),vec3(1./2.2));}
+vec4 fin(vec3 k,float d,float a){k=mix(k,fogC,smoothstep(1.45,3.,d)*.82);return vec4(tm>.5?ton(k):k,a);}
+float h2(vec2 a){vec3 p=fract(vec3(a.xyx)*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
+vec3 lin(vec3 k){return pow(k,vec3(2.2));}
+`;
+const X4_BV = `${X4_H}${X4_SH}layout(location=0)in vec3 p;layout(location=1)in vec4 n;layout(location=2)in float u;layout(location=3)in vec4 s;
+uniform float zx,uT,shw;uniform vec3 col[5];out vec3 vP,vN,vc;out vec4 vk;out vec2 vu;out float vd;
+void main(){float nw=n.w<0.?n.w+256.:n.w,k=mod(nw,2.);vP=vec3(p.xy,p.z*zx);if(shw>.5){gl_Position=shp(vP);return;}gl_Position=prj(vP.xy,vP.z);vd=gl_Position.w/r.w;vN=n.xyz;
+float t=clamp(uT*2.-s.z/255.,0.,1.),a=mix(s.y,s.x,t);vc=mix(col[int(s.y+.5)],col[int(s.x+.5)],t);vk=vec4(k,floor(nw*.5)/127.,a>3.5?2.:step(.5,a),s.w);vu=vec2(u,p.z);}`;
+const X4_BF = `${X4_H}${X4_L}in vec3 vP,vN,vc;in vec4 vk;in vec2 vu;in float vd;uniform float win,lit;uniform vec3 wl[6],rf[6];out vec4 o;
+float bx(float x,float w,float a,float b){vec2 e=vec2(x-w*.5,x+w*.5);vec2 I=floor(e)*(b-a)+clamp(fract(e)-a,0.,b-a);return (I.y-I.x)/w;}
+void main(){vec3 N=normalize(vN),k;float e=0.;bool off=vk.z>1.5;float tn=min(vk.z,1.);int i=int(vk.y*6.*.999),j=int(fract(vk.y*7.31)*6.*.999);float gl=0.;
+if(vk.x>.5){k=mix(rf[j],vc,off?.94:.66*tn);if(N.z<.95){float st=fract(dot(vP.xy,vec2(-N.y,N.x)/max(length(N.xy),.01))/.55);float f=fwidth(dot(vP.xy,vec2(-N.y,N.x)/max(length(N.xy),.01))/.55);k*=1.-.13*(1.-smoothstep(.3,.9,f))*smoothstep(.75,.95,st);}else k*=.92+.14*ns(vP.xy*.7);}
+else{k=mix(wl[i],vc,off?.8:.1*tn)*(1.-.18*(1.-smoothstep(0.,.7,vu.y)));vec2 g=vec2(vu.x/3.,vu.y/3.05),w=max(fwidth(g),vec2(.0005));e=bx(g.x,w.x,.27,.73)*bx(g.y,w.y,.3,.76)*win;float fr=bx(g.x,w.x,.23,.77)*bx(g.y,w.y,.25,.8)*win-e;k=mix(k,vec3(.82),clamp(fr,0.,1.)*.5);float on=step(.45,h2(floor(g)+vk.y*91.));
+k=mix(k,mix(vec3(.05,.075,.1),vec3(.16,.2,.24),h2(floor(g)*1.7+vk.y*13.)),e);gl=e*on*lit*tn*(off?0.:1.);}
+if(vk.w>.5&&vk.w<1.5)k=mix(k,vc*1.4+.05,.5);if(vk.w>1.5)k=mix(k,vec3(dot(k,vec3(.33)))*.8,.75);
+o=fin(k*lum(vP,N,vk.x>.5?1.:mix(.62,1.,clamp(vu.y/6.,0.,1.)))+vec3(1.,.62,.25)*1.5*gl,vd,1.);}`;
+const X4_GV = `${X4_H}layout(location=0)in vec2 p;out vec3 vP;out float vd;void main(){vP=vec3(p,0.);gl_Position=prj(p,0.);vd=gl_Position.w/r.w;}`;
+const X4_GF = `${X4_H}${X4_L}in vec3 vP;in float vd;uniform sampler2D tn,tf;uniform float kind,det,mid;uniform vec3 gc,sm;uniform vec2 sz;out vec4 o;
+void main(){vec3 k;float a=1.;if(kind<.5){vec2 a2=vP.xy/sz.x,f=(vP.xy+1.5*sz.x)/(4.*sz.x);vec3 A=texture(tn,vec2(a2.x,1.-a2.y)).rgb,B=texture(tf,vec2(f.x,1.-f.y)).rgb;vec2 e=min(a2,1.-a2);k=lin(mix(B,A,smoothstep(0.,.04,min(e.x,e.y))));
+float g=dot(k,vec3(.33));k=mix(vec3(g),k,.8);vec3 kc=pow(k*1.9,vec3(1.35))*.62,kn=vec3(.27,.25,.16)*.75+k*.35;k=mix(kc,kn,.6*mid*smoothstep(.0,1.,mid));float me=ns(vP.xy*.045)*.5+ns(vP.xy*.13)*.5;k*=1.+.34*mid*(me-.5);if(det>0.){float n=ns(vP.xy*.9)*.5+ns(vP.xy*.23)*.5,m=ns(vP.xy*3.1);k*=1.+det*(n*.5+m*.22-.36);k=mix(k,k*vec3(.86,1.06,.78),det*smoothstep(.45,.75,ns(vP.xy*.06)));}
+vec2 e2=min(f,1.-f);k=mix(fogC/max(sunC.r,.2)*.6,k,smoothstep(0.,.12,min(e2.x,e2.y)));}
+else if(kind<1.5){k=gc*(.8+.4*ns(vP.xy*.35))*(.9+.2*ns(vP.xy*1.9));a=.62;}else{k=gc*(.9+.2*ns(vP.xy*.12));}
+o=fin(k*sm*lum(vP,vec3(0.,0.,1.),.9),vd,a);}`;
+// лента: йўл (kind 0), қувур сояси (3), қувур танаси (1), ёғду (2)
+const X4_RV = `${X4_H}layout(location=0)in vec2 p;layout(location=1)in vec2 a;layout(location=2)in vec2 b;layout(location=3)in vec3 m;layout(location=4)in vec4 s;
+uniform vec3 col[9];uniform float pz,wk,mn,uT;uniform vec2 of;out vec3 vc,vP;out vec4 v;out float vd,vl;
+vec2 sc(vec2 w){vec4 g=prj(w,pz);return g.xy/max(g.w,r.w*.1)*r.yz*.5;}
+void main(){vec2 p0=p+of;vec4 g=prj(p0,pz);vec2 P=sc(p0),A=sc(a+of),B=sc(b+of),d1=P-A,d2=B-P;float l1=length(d1),l2=length(d2);d1=l1>.001?d1/l1:d2/max(l2,.001);d2=l2>.001?d2/l2:d1;
+vec2 t=d1+d2;t=length(t)<.3?d1:normalize(t);vec2 o=vec2(-t.y,t.x);float mi=min(1.7,1./max(.5,dot(o,vec2(-d1.y,d1.x)))),z=clamp(r.w/g.w,.4,1.6);
+float hi=s.w>2.5?1.5:s.w>.5&&s.w<1.5?1.4:1.,w=max(m.y*.5*r.x*wk*z,mn*clamp(z,.7,1.2))*hi;
+if(wk>.9&&pz==0.){vec2 dr=normalize(b-a+vec2(1e-5));vec2 nn=vec2(-dr.y,dr.x);float ww=max(m.y*.5,mn/r.x/z);g=prj(p0+nn*m.x*ww*mi,0.);vP=vec3(p0+nn*m.x*ww*mi,0.);w=ww*r.x*z;}else{P+=o*m.x*w*mi;g.xy=P/(r.yz*.5)*g.w;vP=vec3(p0,pz);}
+gl_Position=g;float k=clamp(uT*2.-s.z/255.,0.,1.);vc=mix(col[int(s.y+.5)],col[int(s.x+.5)],k);v=vec4(m.x,mix(s.y,s.x,k),s.w,w);vd=g.w/r.w;vl=m.z;}`;
+const X4_RF = `${X4_H}${X4_L}in vec3 vc,vP;in vec4 v;in float vd,vl;uniform float kind,time,per,al,dk;uniform vec3 edge;out vec4 o;
+void main(){float f=smoothstep(1.25,2.6,vd),dim=v.z>1.5&&v.z<2.5?.25:1.,ax=abs(v.x),aa=max(fwidth(v.x),.001),ed=1.-smoothstep(1.-aa*1.2,1.,ax);
+if(kind<.5){vec3 k=vc;int c=int(v.y+.5);float px=v.w;if(c<4||c==4&&px>7.){k*=.93+.14*ns(vP.xy*1.3);float dt=smoothstep(5.,14.,px);if(c!=7&&c!=8){float kb=smoothstep(.86-aa,.86+aa,ax);k=mix(k,vec3(.42,.41,.39),kb*dt);if(c<4){float da=fract(vl/9.),ln=(1.-smoothstep(.018,.018+aa,ax))*step(da,.5);k=mix(k,vec3(.8),ln*dt*.8);if(c<2)k=mix(k,vec3(.8),(1.-smoothstep(.012,.012+aa,abs(ax-.45)))*step(fract(vl/6.),.55)*dt*.7);}}}
+if(c==8){float rl=1.-smoothstep(.05,.05+aa,abs(ax-.42));float sl=smoothstep(.55,.15,fwidth(vl)/.7);k=mix(k*(1.-.35*sl*step(.5,fract(vl/.7))),vec3(.34),rl*smoothstep(5.,10.,px));}
+if(c==7)k*=.85+.3*ns(vP.xy*.25);o=fin(k*lum(vP,vec3(0.,0.,1.),.9),vd,ed*al*(c==4||c==5?.8:1.));return;}
+if(kind>2.5){o=vec4(tm>.5?vec3(0.):vec3(0.),al*(1.-ax*ax)*(1.-f)*dim);return;}
+bool ct=v.y>3.5;if(kind>1.5){if(ct)discard;o=vec4(vc,al*exp(-4.*ax*ax)*(1.-ax)*(1.-f)*dim);return;}
+if(ct&&fract(vl/per*3.)>.55)discard;
+float y=sqrt(max(0.,1.-v.x*v.x)),t=fract(vl/per-time),u=ct?0.:smoothstep(0.,.42,t)*(1.-smoothstep(.5,.55,t));vec3 b=v.z>2.5?mix(vc,vec3(.1,.66,1.),.88):vc;
+vec3 k=b*(.5+.62*y)+.35*pow(max(0.,1.-abs(v.x+.38)*1.9),2.);k=mix(k,vec3(1.),u*.6*y*al);float ol=smoothstep(.72,.8,ax)*step(2.6,v.w);k=mix(k,edge,ol*.85);
+o=vec4(mix(k,ton(fogC),f*.7),dim*(dk>.5?.3:1.)*ed);}`;
+// моделлар: дарахт, устун, ГТС/ГРП/ШРП
+const X4_MV = `${X4_H}${X4_SH}layout(location=0)in vec3 p;layout(location=1)in vec3 n;layout(location=2)in vec3 k;layout(location=3)in vec4 t;
+uniform float shw,sc;uniform vec3 pal[13];out vec3 vP,vN,vc;out float vd,va;
+void main(){float a=t.w,z=t.z*sc,C=cos(a),S=sin(a);vec3 P=p*.01*z;P.xy=mat2(C,S,-S,C)*P.xy;P.xy+=t.xy;vP=P;if(shw>.5){gl_Position=shp(P);return;}gl_Position=prj(P.xy,P.z);vd=gl_Position.w/r.w;vN=n;vN.xy=mat2(C,S,-S,C)*n.xy;
+vc=pal[int(k.x+.5)];if(k.x>7.5&&k.x<8.5||k.x>11.5)vc*=.72+.56*fract(sin(dot(t.xy,vec2(12.9,78.2)))*437.5);va=k.y/255.;}`;
+const X4_MF = `${X4_H}${X4_L}in vec3 vP,vN,vc;in float vd,va;uniform vec3 sm;out vec4 o;void main(){vec3 N=normalize(vN);o=fin(vc*sm*lum(vP,N,va)*mix(.55,1.,va),vd,1.);}`;
+const X4_DF = `#version 300 es
+precision mediump float;void main(){}`;
+const X4_CV = `#version 300 es
+void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`;
+const X4_CF = `#version 300 es
+precision highp float;precision highp sampler2D;uniform sampler2D a,d;uniform float expo,cp;out vec4 o;
+void main(){ivec2 q=ivec2(gl_FragCoord.xy);vec3 k=texelFetch(a,q,0).rgb;if(cp>.5){o=vec4(k,1.);return;}k*=expo;k=k*(2.35*k+.05)/(k*(2.3*k+.62)+.12);o=vec4(pow(clamp(k,0.,1.),vec3(1./2.2)),1.);gl_FragDepth=texelFetch(d,q,0).r;}`;
+
+/** Кўпбурчакни учбурчакларга ажратиш (қулоқ кесиш). P — [x, y, ...]; қайтаради — индекслар. */
+function x4Ear(P) {
+  const n = P.length / 2, V = [], out = []; let S = 0; for (let i = 0, j = n - 1; i < n; j = i++) S += (P[2 * j] - P[2 * i]) * (P[2 * j + 1] + P[2 * i + 1]);
+  for (let i = 0; i < n; i++) V.push(S > 0 ? i : n - 1 - i);
+  const cr = (a, b, c) => (P[2 * b] - P[2 * a]) * (P[2 * c + 1] - P[2 * a + 1]) - (P[2 * b + 1] - P[2 * a + 1]) * (P[2 * c] - P[2 * a]);
+  let g = 0; while (V.length > 3 && g < V.length) {
+    const L = V.length, i = g % L, a = V[(i + L - 1) % L], b = V[i], c = V[(i + 1) % L];
+    if (cr(a, b, c) > 1e-9 && !V.some(p => p !== a && p !== b && p !== c && cr(a, b, p) >= 0 && cr(b, c, p) >= 0 && cr(c, a, p) >= 0)) { out.push(a, b, c); V.splice(i, 1); g = 0; } else if (Math.abs(cr(a, b, c)) <= 1e-9) { V.splice(i, 1); g = 0; } else g++;
+  }
+  if (V.length === 3) out.push(...V); return out;
+}
+/** Маълумот пакети → бинолар: { P: [x, y, ...] (соат милига қарши), lv, rect, w, h, a } метрда. */
+function x4Houses(d) {
+  const s = atob(d.r), B = Uint8Array.from(s, c => c.charCodeAt(0)), D = new DataView(B.buffer), out = [];
+  for (let i = 0; i < B.length; i += 8) {
+    const x = D.getUint16(i, true) / 4, y = D.getUint16(i + 2, true) / 4, w = B[i + 4] / 2, h = B[i + 5] / 2, a = (B[i + 6] * Math.PI) / 256, c = Math.cos(a), q = Math.sin(a), P = [];
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.push(x + (u * w * c - v * h * q) / 2, y + (u * w * q + v * h * c) / 2);
+    out.push({ P, x, y, lv: B[i + 7], rect: true, w, h, a });
+  }
+  for (const r of d.p) { const P = []; let x = 0, y = 0, S = 0; for (let i = 1; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; P.push(x / 10, y / 10); } const n = P.length / 2; let X = 0, Y = 0; for (let i = 0, j = n - 1; i < n; j = i++) { S += (P[2 * j] - P[2 * i]) * (P[2 * j + 1] + P[2 * i + 1]); X += P[2 * i]; Y += P[2 * i + 1]; } if (S < 0) { const Q = []; for (let i = n - 1; i >= 0; i--) Q.push(P[2 * i], P[2 * i + 1]); P.splice(0, P.length, ...Q); } out.push({ P, x: X / n, y: Y / n, lv: r[0], rect: false, w: Math.sqrt(Math.abs(S) / 2), h: Math.sqrt(Math.abs(S) / 2), a: 0 }); }
+  return out;
+}
+/** Ҳар бир нуқтага энг яқин кўча қувури (R метр ичида): lines — [{ a: [x, y, ...] }] метрда; қайтаради f(x, y) → индекс ёки −1. */
+function x4Near(lines, R = 60) {
+  const G = new Map(), C = R; lines.forEach((l, i) => { if (!l) return; for (let j = 2; j < l.a.length; j += 2) { const [x0, y0, x1, y1] = [l.a[j - 2], l.a[j - 1], l.a[j], l.a[j + 1]]; for (let u = Math.floor(Math.min(x0, x1) / C); u <= Math.floor(Math.max(x0, x1) / C); u++) for (let v = Math.floor(Math.min(y0, y1) / C); v <= Math.floor(Math.max(y0, y1) / C); v++) { const k = u * 4096 + v; if (!G.has(k)) G.set(k, []); G.get(k).push(i, x0, y0, x1, y1); } } });
+  return (x, y) => { let b = -1, bd = R * R; const U = Math.floor(x / C), W = Math.floor(y / C); for (let u = U - 1; u <= U + 1; u++) for (let v = W - 1; v <= W + 1; v++) { const L = G.get(u * 4096 + v); if (!L) continue; for (let j = 0; j < L.length; j += 5) { const dx = L[j + 3] - L[j + 1], dy = L[j + 4] - L[j + 2], q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, ((x - L[j + 1]) * dx + (y - L[j + 2]) * dy) / q)) : 0, e = (L[j + 1] + dx * t - x) ** 2 + (L[j + 2] + dy * t - y) ** 2; if (e < bd) { bd = e; b = L[j]; } } } return b; };
+}
+const X4_Z = 4.4;                                            // қувур ердан баландлиги, м (ер усти газ қувурлари)
+const X4_N = 56;                                             // тўпланадиган ўтишлар сони
+const x4Rgb = s => [1, 3, 5].map(i => parseInt(s.slice(i, i + 2), 16) / 255), x4Lin = s => x4Rgb(s).map(v => v ** 2.2), x4Hal = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
+/** Ёруғлик базиси: L — ёруғликка йўналиш; қаторлари U, V, L (mat3, устун тартибида). */
+function x4Basis(L) { const n = Math.hypot(...L), l = L.map(v => v / n), k = Math.abs(l[2]) > 0.98 ? [0, 1, 0] : [0, 0, 1], u = [k[1] * l[2] - k[2] * l[1], k[2] * l[0] - k[0] * l[2], k[0] * l[1] - k[1] * l[0]], m = Math.hypot(...u), U = u.map(v => v / m), W = [l[1] * U[2] - l[2] * U[1], l[2] * U[0] - l[0] * U[2], l[0] * U[1] - l[1] * U[0]]; return new Float32Array([U[0], W[0], l[0], U[1], W[1], l[1], U[2], W[2], l[2]]); }
+/** Дарахтлар (шартли): боғ, кўча бўйи, ҳовли — [x, y, ўлчам, бурчак, тур]; бино устига тушмайди. */
+function x4Trees(H, roads, areas, RW) {
+  let sd = 7; const rnd = () => { sd = (Math.imul(sd, 1664525) + 1013904223) >>> 0; return sd / 4294967296; }, G = new Map(), C = 24, key = (x, y) => Math.floor(x / C) * 4096 + Math.floor(y / C), out = [];
+  for (const h of H) { const k = key(h.x, h.y); if (!G.has(k)) G.set(k, []); G.get(k).push(h); }
+  const free = (x, y, near) => { let any = !near; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (const h of G.get(key(x + u * C, y + v * C)) || []) { any = true; const dx = x - h.x, dy = y - h.y, c = Math.cos(h.a), s = Math.sin(h.a); if (Math.abs(dx * c + dy * s) < h.w / 2 + 1.6 && Math.abs(-dx * s + dy * c) < h.h / 2 + 1.6) return false; } return any; };
+  const add = (x, y, t) => out.push([x, y, 0.7 + rnd() * 0.6, rnd() * 6.28, t ?? (rnd() < 0.5 ? 0 : 1)]);
+  for (const P of areas) { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, S = 0; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); S += P[j] * P[i + 1] - P[i] * P[j + 1]; } const n = Math.min(900, Math.abs(S) / 2 / 110) * (((x1 - x0) * (y1 - y0)) / (Math.abs(S) / 2 || 1)); if (!(n < 5000)) continue; for (let q = 0; q < n; q++) { const x = x0 + rnd() * (x1 - x0), y = y0 + rnd() * (y1 - y0); let on = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if (P[i + 1] > y !== P[j + 1] > y && x < ((P[j] - P[i]) * (y - P[i + 1])) / (P[j + 1] - P[i + 1]) + P[i]) on = !on; if (on && free(x, y)) add(x, y); } }
+  for (const r of roads) { if (r.c > 4 || r.c < 1) continue; const o = RW[r.c] / 2 + 2.4, pop = rnd() < 0.3; for (let i = 2; i < r.a.length; i += 2) { const x = r.a[i - 2], y = r.a[i - 1], dx = r.a[i] - x, dy = r.a[i + 1] - y, L = Math.hypot(dx, dy); for (let t = rnd() * 12; t < L; t += 9 + rnd() * 9) for (const s of [-1, 1]) { if (rnd() > 0.5) continue; const X = x + (dx * t) / L + ((-dy * s) / L) * (o + rnd()), Y = y + (dy * t) / L + ((dx * s) / L) * (o + rnd()); if (free(X, Y, true)) add(X, Y, pop && rnd() < 0.7 ? 2 : undefined); } } }
+  for (const h of H) { if (!h.rect || h.w * h.h > 420) continue; for (let q = 0; q < 2; q++) { if (rnd() > 0.55) continue; const a = rnd() * 6.28, d = Math.max(h.w, h.h) / 2 + 2.5 + rnd() * 5, X = h.x + Math.cos(a) * d, Y = h.y + Math.sin(a) * d; if (free(X, Y)) add(X, Y, rnd() < 0.12 ? 2 : 1); } }
+  return out;
+}
+/** gl — WebGL2; d — бинолар; roads — [{ c, a }] (градус, Mercator), oy — d.o кенглиги Mercator да; x — { sat: { n, f }, mod }. */
+function x4City(gl, d, roads, oy, x = {}) {
+  const ox = d.o[0], M = d.m, toM = a => { const r = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { r[i] = (a[i] - ox) * M; r[i + 1] = (a[i + 1] - oy) * M; } return r; };
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  const prog = (v, f) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); const U = {}; for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; U[n.replace('[0]', '')] = gl.getUniformLocation(p, n); } return { p, U }; };
+  const S = prog(X4_BV, X4_BF), Gd = prog(X4_GV, X4_GF), Q = prog(X4_RV, X4_RF), Md = prog(X4_MV, X4_MF), Sd = prog(X4_BV, X4_DF), Mdd = prog(X4_MV, X4_DF), Cp = prog(X4_CV, X4_CF), half = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
+  const buf = (t, data, u = gl.STATIC_DRAW) => { const o = gl.createBuffer(); gl.bindBuffer(t, o); gl.bufferData(t, data, u); return o; };
+  const CELL = 1000, cid = q => Math.floor(q.x / CELL) * 64 + Math.floor(q.y / CELL), H = x4Houses(d).sort((a, b) => cid(a) - cid(b)), pos = [], nor = [], I = [], cells = [], rng = new Uint32Array(H.length + 1);
+  let nv = 0; const v = (X, Y, z, n, w, u) => { pos.push(X, Y, z, u); nor.push(n[0] * 127, n[1] * 127, n[2] * 127, w > 127 ? w - 256 : w); return nv++; }, quad = (a, b, c, e) => I.push(a, b, c, a, c, e);
+  const boxx = (cx, cy, z0, z1, w, h, a, sd, top) => { const c = Math.cos(a), s = Math.sin(a), P = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [cx + (p * w * c - q * h * s) / 2, cy + (p * w * s + q * h * c) / 2]); for (let j = 0; j < 4; j++) { const A = P[j], B = P[(j + 1) % 4], L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, N = [(B[1] - A[1]) / L, -(B[0] - A[0]) / L, 0], k = v(A[0], A[1], z0, N, top, 0); v(B[0], B[1], z0, N, top, 0); v(B[0], B[1], z1, N, top, 0); v(A[0], A[1], z1, N, top, 0); quad(k, k + 1, k + 2, k + 3); } const k = v(P[0][0], P[0][1], z1, [0, 0, 1], sd + 1, 0); for (let j = 1; j < 4; j++) v(P[j][0], P[j][1], z1, [0, 0, 1], sd + 1, 0); quad(k, k + 1, k + 2, k + 3); };
+  H.forEach((b, i) => {
+    rng[i] = nv; const ck = cid(b); let cl = cells[cells.length - 1]; if (!cl || cl.k !== ck) { cl = { k: ck, x: Math.floor(b.x / CELL) * CELL, y: Math.floor(b.y / CELL) * CELL, i: I.length, n: 0 }; cells.push(cl); }
+    const P = b.P, n = P.length / 2, lo = Math.min(b.w, b.h), hi = Math.max(b.w, b.h), h = b.lv > 0 ? b.lv * 3.05 + 0.4 : lo > 24 ? 7 : 3.4, sd = 2 * ((Math.imul(i + 7, 2654435761) >>> 0) % 127), gable = b.rect && b.lv <= 2 && lo > 3 && lo < 17 && hi < 40; let u = 0;
+    for (let j = 0; j < n; j++) { const k = (j + 1) % n, x0 = P[2 * j], y0 = P[2 * j + 1], x1 = P[2 * k], y1 = P[2 * k + 1], L = Math.hypot(x1 - x0, y1 - y0) || 1, N = [(y1 - y0) / L, -(x1 - x0) / L, 0], of = (Math.ceil(L / 3) * 3 - L) / 2, a = v(x0, y0, 0, N, sd, u + of); v(x1, y1, 0, N, sd, u + of + L); v(x1, y1, h, N, sd, u + of + L); v(x0, y0, h, N, sd, u + of); u += Math.ceil(L / 3) * 3; quad(a, a + 1, a + 2, a + 3); }
+    if (gable) {                                             // қия том, четлари девордан чиқиб туради
+      const e = 0.45, j = b.w >= b.h ? 0 : 1, g = q => { const k = (q + j) % 4, X = P[2 * k], Y = P[2 * k + 1], D = Math.hypot(X - b.x, Y - b.y) || 1; return [X + ((X - b.x) / D) * e * 1.4, Y + ((Y - b.y) / D) * e * 1.4]; }, A = g(0), B2 = g(1), C2 = g(2), D2 = g(3), hz = h - 0.12, rh = h + lo * 0.3, dv = (sd / 2) % 3 === 0, t = dv ? 0.001 : (lo / 2 / hi) * 0.95, m1 = [(A[0] + D2[0]) / 2, (A[1] + D2[1]) / 2], m2 = [(B2[0] + C2[0]) / 2, (B2[1] + C2[1]) / 2], r1 = [m1[0] + (m2[0] - m1[0]) * t, m1[1] + (m2[1] - m1[1]) * t], r2 = [m2[0] + (m1[0] - m2[0]) * t, m2[1] + (m1[1] - m2[1]) * t];
+      const face = F => { const U = [F[1][0] - F[0][0], F[1][1] - F[0][1], F[1][2] - F[0][2]], W = [F[2][0] - F[0][0], F[2][1] - F[0][1], F[2][2] - F[0][2]], N = [U[1] * W[2] - U[2] * W[1], U[2] * W[0] - U[0] * W[2], U[0] * W[1] - U[1] * W[0]], L = Math.hypot(...N) || 1, a = nv; for (const q of F) v(q[0], q[1], q[2], N.map(z => z / L), sd + 1, 0); I.push(a, a + 1, a + 2); if (F.length > 3) I.push(a, a + 2, a + 3); };
+      face([[...A, hz], [...B2, hz], [...r2, rh], [...r1, rh]]); face([[...C2, hz], [...D2, hz], [...r1, rh], [...r2, rh]]); face([[...B2, hz], [...C2, hz], [...r2, rh]]); face([[...D2, hz], [...A, hz], [...r1, rh]]); face([[...D2, hz], [...C2, hz], [...B2, hz], [...A, hz]]);
+    } else {
+      const a = nv; for (let j = 0; j < n; j++) v(P[2 * j], P[2 * j + 1], h, [0, 0, 1], sd + 1, 0); for (const k of x4Ear(P)) I.push(a + k);
+      if (b.rect && lo > 7) { const c = Math.cos(b.a), s = Math.sin(b.a), pw = 0.35, W = b.w, D = b.h; for (const [p, q, w1, h1] of [[0, -D / 2 + pw / 2, W, pw], [0, D / 2 - pw / 2, W, pw], [-W / 2 + pw / 2, 0, pw, D], [W / 2 - pw / 2, 0, pw, D]]) boxx(b.x + p * c - q * s, b.y + p * s + q * c, h - 0.05, h + 0.7, w1, h1, b.a, sd, sd + 1); if (b.lv > 2) for (let q = 0, m = Math.max(1, Math.round(hi / 24)); q < m; q++) { const t = ((q + 0.5) / m - 0.5) * hi, [p, r2] = W >= D ? [t, 0] : [0, t]; boxx(b.x + p * c - r2 * s, b.y + p * s + r2 * c, h, h + 2.3, 3.2, 3.6, b.a, sd, sd); } }
+    }
+    cl.n = I.length - cl.i;
+  });
+  rng[H.length] = nv;
+  const pb = buf(gl.ARRAY_BUFFER, new Float32Array(pos)), nb = buf(gl.ARRAY_BUFFER, new Int8Array(nor)), ib = buf(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(I)), stB = new Uint32Array(nv), sb = buf(gl.ARRAY_BUFFER, stB, gl.DYNAMIC_DRAW), tris = I.length / 3;
+  const SZ = 16000, gp = [-1.5 * SZ, -1.5 * SZ, 2.5 * SZ, -1.5 * SZ, 2.5 * SZ, 2.5 * SZ, -1.5 * SZ, -1.5 * SZ, 2.5 * SZ, 2.5 * SZ, -1.5 * SZ, 2.5 * SZ], gr = [], parks = [];
+  for (const k of [1, 2]) { const i0 = gp.length / 2; for (const r of d.g) { if (r[0] !== k) continue; const P = []; let X = 0, Y = 0; for (let i = 1; i < r.length; i += 2) { X += r[i]; Y += r[i + 1]; P.push(X / 10, Y / 10); } if (k === 1) parks.push(P); for (const j of x4Ear(P)) gp.push(P[2 * j], P[2 * j + 1]); } gr.push({ k, i: i0, n: gp.length / 2 - i0 }); }
+  const gb = buf(gl.ARRAY_BUFFER, new Float32Array(gp));
+  let ver = 0; const tex = (src, W = 1) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([150, 140, 115, 255])); if (src) { const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameteri(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8); ver++; x.ready?.(); }; im.src = `data:image/webp;base64,${src}`; } for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
+  const tn = tex(x.sat?.n?.i), tf = tex(x.sat?.f?.i);
+  /** Лента (йўл ёки қувур): L — [{ a, w, st: [ҳозир, олдин, кечикиш, белги], rev }] */
+  const ribbon = L => {
+    let n = 0; for (const l of L) n += l.a.length; const F = new Float32Array(n * 9), B = new Uint8Array(n * 4), X = []; let k = 0;
+    for (const l of L) { const a = l.a, m = a.length / 2; let s = 0, T = 0; for (let i = 1; i < m; i++) T += Math.hypot(a[2 * i] - a[2 * i - 2], a[2 * i + 1] - a[2 * i - 1]); l.v0 = k; for (let i = 0; i < m; i++) { const p = Math.max(0, i - 1), q = Math.min(m - 1, i + 1); if (i) s += Math.hypot(a[2 * i] - a[2 * p], a[2 * i + 1] - a[2 * p + 1]); for (const e of [-1, 1]) { F.set([a[2 * i], a[2 * i + 1], a[2 * p], a[2 * p + 1], a[2 * q], a[2 * q + 1], e, l.w, l.rev ? T - s : s], k * 9); B.set(l.st, k * 4); k++; } if (i) X.push(k - 4, k - 3, k - 2, k - 2, k - 3, k - 1); } l.v1 = k; }
+    return { f: buf(gl.ARRAY_BUFFER, F), s: buf(gl.ARRAY_BUFFER, B, gl.DYNAMIC_DRAW), i: buf(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(X)), n: X.length, B, L };
+  };
+  const RW = [18, 14, 12, 9, 6.5, 5, 0, 9, 4], rm = roads.map(l => ({ c: l.c, a: toM(l.a) })), road = ribbon(rm.slice().sort((a, b) => (b.c === 7 ? 99 : b.c) - (a.c === 7 ? 99 : a.c)).map(l => ({ a: l.a, w: RW[l.c], st: [l.c, l.c, 0, 0] })));
+  // моделлар ва дарахтлар
+  const mesh = b64 => { const s = atob(b64), B = Uint8Array.from(s, c => c.charCodeAt(0)); return { b: buf(gl.ARRAY_BUFFER, B), n: B.length / 12 }; }, mod = x.mod ? Object.fromEntries(Object.entries(x.mod.m).map(([k, q]) => [k, mesh(q)])) : null, pal = new Float32Array((x.mod?.col || []).flatMap(x4Lin));
+  const post = (() => { const o = new DataView(new ArrayBuffer(12 * 24)), P = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; let k = 0; for (let j = 0; j < 4; j++) { const a = P[j], b = P[(j + 1) % 4], N = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; for (const [p, z] of [[a, 0], [b, 0], [b, 1], [a, 0], [b, 1], [a, 1]]) { o.setInt16(k, p[0] * 11, true); o.setInt16(k + 2, p[1] * 11, true); o.setInt16(k + 4, z * X4_Z * 100, true); o.setInt8(k + 6, N[0] * 127); o.setInt8(k + 7, N[1] * 127); o.setUint8(k + 9, 4); o.setUint8(k + 10, 255); k += 12; } } return { b: buf(gl.ARRAY_BUFFER, new Uint8Array(o.buffer)), n: 24 }; })();
+  const inst = L => { const s = L.slice().sort((a, b) => cid({ x: a[0], y: a[1] }) - cid({ x: b[0], y: b[1] })), F = new Float32Array(s.length * 4), C = []; s.forEach((q, i) => { F.set(q.slice(0, 4), i * 4); const k = cid({ x: q[0], y: q[1] }); let c = C[C.length - 1]; if (!c || c.k !== k) { c = { k, x: Math.floor(q[0] / CELL) * CELL, y: Math.floor(q[1] / CELL) * CELL, i, n: 0 }; C.push(c); } c.n++; }); return { b: buf(gl.ARRAY_BUFFER, F), C, n: s.length }; };
+  const TR = mod ? x4Trees(H, rm, parks, RW) : [], trees = mod ? [0, 1, 2].map(k => ({ m: mod[`t${k}`], q: inst(TR.filter(t => t[4] === k)) })) : []; let posts = null, objs = [];
+  let pipe = null, link = null, geo = [], near = () => -1, own = new Int32Array(H.length).fill(-1), cur = new Uint8Array(H.length), old = new Uint8Array(H.length), dly = new Uint8Array(H.length), t0 = -1e9, lines = [];
+  const fill = fl => { ver++; for (let i = 0; i < H.length; i++) { let f = own[i] < 0 ? (fl.any ? 2 : 0) : fl.of(own[i]); if (f === 3) f = 0; stB.fill(cur[i] | (old[i] << 8) | (dly[i] << 16) | (f << 24), rng[i], rng[i + 1]); } gl.bindBuffer(gl.ARRAY_BUFFER, sb); gl.bufferData(gl.ARRAY_BUFFER, stB, gl.DYNAMIC_DRAW); };
+  let flags = { any: false, of: () => 0 }; const drop = q => { if (q) for (const b of [q.f, q.s, q.i]) gl.deleteBuffer(b); };
+  const attr = (b, L, st, ty = gl.FLOAT, nm = false, dv = 0) => { gl.bindBuffer(gl.ARRAY_BUFFER, b); for (const [i, n, o] of L) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, ty, nm, st, o); gl.vertexAttribDivisor(i, dv); } };
+  const clean = () => { for (let i = 0; i < 5; i++) { gl.disableVertexAttribArray(i); gl.vertexAttribDivisor(i, 0); } }, lins = L => new Float32Array(L.flatMap(x4Lin)), raws = L => new Float32Array(L.flatMap(x4Rgb));
+  // соя харитаси ва тўплаш буферлари
+  const SM = 2048, smap = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SM, SM); for (const [k, q] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, q); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { t, f }; }, sm0 = smap(), sm1 = smap();
+  let F = null; const target = (w, h) => { if (F && F.w === w && F.h === h) return F; if (F) { for (const t of [F.a, F.c, F.d]) gl.deleteTexture(t); for (const f of [F.fa, F.fc]) gl.deleteFramebuffer(f); } const T2 = f => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, f, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; }, a = T2(gl.RGBA16F), c = T2(gl.RGBA16F), dd = T2(gl.DEPTH_COMPONENT24), fb = (t, z) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); if (z) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, z, 0); return f; }; F = { w, h, a, c, d: dd, fa: fb(a), fc: fb(c, dd), ok: true }; F.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return F; };
+  let ak = '', an = 0, sk = '';
+  fill(flags);
+  return {
+    key: '', n: H.length, tris, trees: TR.length, bounds: [ox, oy, ox + SZ / M, oy + SZ / M], m: M,
+    /** Тармоқ: lines — xar_map чизиқлари (g.a градусда). from — узилган жой [x, y] (градус): ўзгариш шу ердан тўлқин бўлиб тарқалади. */
+    net(L, from, regs = [], gts = null) {
+      const moved = L.length !== geo.length || L.some((l, i) => l.P !== geo[i]); lines = L.map(l => ({ a: moved || !lines.length ? toM(l.g.a) : null, l })); geo = L.map(l => l.P);
+      if (moved) { near = x4Near(lines.map(q => (q.l.link || q.l.main ? null : q))); H.forEach((b, i) => { own[i] = near(b.x, b.y); }); this.pa = lines.map(q => q.a); old.fill(0); cur.fill(0); } else lines.forEach((q, i) => { q.a = this.pa[i]; });
+      const o = from && [(from[0] - ox) * M, (from[1] - oy) * M], far = 2500, del = (X, Y) => (o ? Math.min(255, (Math.hypot(X - o[0], Y - o[1]) / far) * 255) : 0), was = this.lst || [];
+      old.set(cur); for (let i = 0; i < H.length; i++) { cur[i] = own[i] < 0 ? 0 : X4_ST[L[own[i]].cls] ?? 0; dly[i] = del(H[i].x, H[i].y); }
+      const now = L.map(l => X4_ST[l.cls] ?? 0), mk = (i, w) => ({ a: lines[i].a, w, rev: L[i].rev, i, st: [now[i], moved ? now[i] : was[i] ?? now[i], del(lines[i].a[0], lines[i].a[1]), 0] }); this.lst = now;
+      drop(pipe); drop(link); pipe = ribbon(L.map((l, i) => (l.link || l.main ? null : mk(i, 1.3 + Math.min(2.6, l.d / 110)))).filter(Boolean)); const seen = new Set(), lk = [];
+      L.forEach((l, i) => { if (!l.link && !l.main) return; const a = lines[i].a; for (let j = 2; j < a.length; j += 2) { const k = [a[j - 2], a[j - 1], a[j], a[j + 1]].map(Math.round), z = k[0] < k[2] || (k[0] === k[2] && k[1] < k[3]) ? k.join() : [k[2], k[3], k[0], k[1]].join(); if (seen.has(z)) continue; seen.add(z); lk.push({ a: a.slice(j - 2, j + 2), w: 1.6, rev: l.rev, st: [0, 0, 0, 0] }); } });
+      link = ribbon(lk);
+      if (moved) { const P = []; for (const l of pipe.L) { let left = 6; for (let i = 2; i < l.a.length; i += 2) { const X = l.a[i - 2], Y = l.a[i - 1], dx = l.a[i] - X, dy = l.a[i + 1] - Y, D = Math.hypot(dx, dy); if (!D) continue; let t = left; for (; t < D; t += 14) P.push([X + (dx * t) / D, Y + (dy * t) / D, 1, Math.atan2(dy, dx)]); left = t - D; } } if (posts) gl.deleteBuffer(posts.b); posts = inst(P); }
+      for (const q of objs) gl.deleteBuffer(q.q.b); const at = (r, off) => { let a = 0, b = 1e9; const X = (r.x - ox) * M, Y = (r.y - oy) * M; for (const l of pipe.L) for (let i = 2; i < l.a.length; i += 2) { const e = (l.a[i] - X) ** 2 + (l.a[i + 1] - Y) ** 2; if (e < b) { b = e; a = Math.atan2(l.a[i + 1] - l.a[i - 1], l.a[i] - l.a[i - 2]); } } return [X - Math.sin(a) * off, Y + Math.cos(a) * off, 1, a]; };
+      objs = mod ? [['grp', regs.filter(r => r.grp).map(r => at(r, 12)), 1.5], ['shrp', regs.filter(r => !r.grp).map(r => at(r, 3)), 2.2], ['gts', gts ? [at(gts, 0)] : [], 1.4]].filter(q => q[1].length).map(([k, P, sc]) => ({ m: mod[k], q: inst(P), sc })) : [];
+      t0 = from || !moved ? performance.now() : -1e9; flags = { any: false, of: () => 0 }; fill(flags);   // эски белгилар эски чизиқларга тегишли эди
+    },
+    /** Белги: of(индекс) → 0 оддий, 1 ажратилган, 2 хира, 3 бўшаган газни олган (фақат қувур). */
+    mark(f) { flags = f; if (!pipe) return; for (const l of pipe.L) for (let k = l.v0, q = f.of(l.i); k < l.v1; k++) pipe.B[4 * k + 3] = q; gl.bindBuffer(gl.ARRAY_BUFFER, pipe.s); gl.bufferData(gl.ARRAY_BUFFER, pipe.B, gl.DYNAMIC_DRAW); },
+    markHouses() { fill(flags); },
+    near: (X, Y) => near((X - ox) * M, (Y - oy) * M), busy: () => performance.now() - t0 < 1500, fine: () => an > 0 && an < X4_N, passes: () => an,
+    zx: s => 1.12 + 0.9 * Math.max(0, Math.min(1, (0.5 - s) / 0.4)), pz(s) { return X4_Z * this.zx(s) * s; },
+    /** Саҳна. V — марказ ва масштаб, C — камера, T — ранглар (T.ct), o: { rise 0..1, time, flow, move, links }. */
+    draw(V, C, T, o) {
+      const c = T.ct, s = V.k / M, zx = this.zx(s) * Math.max(0.02, o.rise), uT = Math.min(1, (performance.now() - t0) / 1400), cx = (V.x - ox) * M, cy = (V.y - oy) * M, X0 = (o.b[0] - ox) * M, Y0 = (o.b[1] - oy) * M, X1 = (o.b[2] - ox) * M, Y1 = (o.b[3] - oy) * M, cw = gl.drawingBufferWidth, ch = gl.drawingBufferHeight; clean();
+      const seen = q => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, dm = 1e9; for (const [u, w] of [[-40, -40], [CELL + 40, -40], [-40, CELL + 40], [CELL + 40, CELL + 40]]) { const a = (q.x + u - cx) * s, b = (q.y + w - cy) * s, rx = a * C.cb - b * C.sb, ry = a * C.sb + b * C.cb, dd = C.D + ry * C.sp; dm = Math.min(dm, dd); const f = C.D / Math.max(dd, C.D * 0.06); x0 = Math.min(x0, rx * f); x1 = Math.max(x1, rx * f); y0 = Math.min(y0, ry * C.cp * f); y1 = Math.max(y1, ry * C.cp * f); } q.far = dm / C.D; return q.far < 2.7 && x1 > -C.W / 2 && x0 < C.W / 2 && y1 > -C.H / 2 - 80 * s && y0 < C.H / 2; };
+      const inB = q => q.x < X1 && q.x + CELL > X0 && q.y < Y1 && q.y + CELL > Y0 && seen(q), vis = cells.filter(inB), R = Math.max(140, Math.min(3600, (0.72 * Math.max(C.W, C.H * 1.3)) / s)), sc = [cx + C.sb * R * 0.22, cy + C.cb * R * 0.22], Rz = R * 1.5 + 160, inS = q => Math.abs(q.x + CELL / 2 - sc[0]) < R + CELL / 2 + 60 && Math.abs(q.y + CELL / 2 - sc[1]) < R + CELL / 2 + 60;
+      const tq = s > 0.16 && !o.low ? trees.map(t => ({ m: t.m, b: t.q.b, C: t.q.C.filter(q => inB(q) && q.far < (s > 0.5 ? 1.7 : 1.35)) })) : [], pq = s > 0.55 && posts && !o.low ? [{ m: post, b: posts.b, C: posts.C.filter(q => inB(q) && q.far < 1.6), sc: zx }] : [], oq = s > 0.12 && o.rise > 0.5 ? objs.map(q => ({ m: q.m, b: q.q.b, C: q.q.C.filter(inB), sc: q.sc * Math.max(1, Math.min(3, 0.8 / s)) })) : [];
+      const buildings = q => { attr(pb, [[0, 3, 0], [2, 1, 12]], 16); attr(nb, [[1, 4, 0]], 4, gl.BYTE); attr(sb, [[3, 4, 0]], 4, gl.UNSIGNED_BYTE); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); for (const k of q) gl.drawElements(gl.TRIANGLES, k.n, gl.UNSIGNED_INT, k.i * 4); clean(); };
+      const models = (L, U) => { for (const g of L) { if (!g.C.length) continue; gl.uniform1f(U.sc, g.sc || o.rise); attr(g.m.b, [[0, 3, 0]], 12, gl.SHORT); attr(g.m.b, [[1, 3, 6]], 12, gl.BYTE); attr(g.m.b, [[2, 3, 9]], 12, gl.UNSIGNED_BYTE); for (const k of g.C) { attr(g.b, [[3, 4, k.i * 16]], 16, gl.FLOAT, false, 1); gl.drawArraysInstanced(gl.TRIANGLES, 0, g.m.n, k.n); } clean(); } };
+      const shadow = (sm, B, jx = 0, jy = 0) => { gl.bindFramebuffer(gl.FRAMEBUFFER, sm.f); gl.viewport(0, 0, SM, SM); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.2, 2); const set = U => { gl.uniform1f(U.shw, 1); gl.uniformMatrix3fv(U.lb, false, B); gl.uniform4f(U.lc, sc[0] + jx, sc[1] + jy, R, Rz); }; gl.useProgram(Sd.p); set(Sd.U); gl.uniform1f(Sd.U.zx, zx); buildings(cells.filter(inS)); if (mod) { gl.useProgram(Mdd.p); set(Mdd.U); models([...tq, ...pq, ...oq], Mdd.U); } gl.disable(gl.POLYGON_OFFSET_FILL); };
+      const SUN = c.sunD, B0 = x4Basis(SUN);
+      const cam = (U, jx, jy) => { gl.uniform2f(U.c, cx, cy); gl.uniform4f(U.r, s, C.W, C.H, C.D); gl.uniform4f(U.q, C.cb, C.sb, C.cp, C.sp); gl.uniform2f(U.jt, jx, jy); };
+      const lightU = (U, a) => { gl.uniform1i(U.s0, 1); gl.uniform1i(U.s1, 2); gl.uniformMatrix3fv(U.b0, false, a.b0); gl.uniformMatrix3fv(U.b1, false, a.b1); gl.uniform4f(U.lc, sc[0], sc[1], R, Rz); gl.uniform3fv(U.sunC, c.sunC); gl.uniform3fv(U.skyC, c.skyC); gl.uniform3fv(U.fogC, c.fogC); gl.uniform1f(U.acc, a.acc); gl.uniform1f(U.tm, a.acc > 0 ? 0 : 1); gl.uniform1f(U.expo, c.expo); };
+      const rib = (q, z, wk, mn, kind, al, of = [0, 0]) => { attr(q.f, [[0, 2, 0], [1, 2, 8], [2, 2, 16], [3, 3, 24]], 36); attr(q.s, [[4, 4, 0]], 4, gl.UNSIGNED_BYTE); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, q.i); const U = Q.U; gl.uniform2f(U.of, ...of); gl.uniform1f(U.pz, z); gl.uniform1f(U.wk, wk); gl.uniform1f(U.mn, mn); gl.uniform1f(U.kind, kind); gl.uniform1f(U.al, al); gl.drawElements(gl.TRIANGLES, q.n, gl.UNSIGNED_INT, 0); };
+      const texs = () => { for (const [i, t] of [[0, null], [1, sm0.t], [2, sm1.t], [3, tn], [4, tf]]) { if (!t) continue; gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); } gl.activeTexture(gl.TEXTURE0); };
+      const zp = X4_Z * zx, mn = Math.max(1.1, Math.min(2.6, 0.8 + s * 1.8)), wk = Math.max(0.35, Math.min(1, 1.3 / s ** 0.65));   // яқиндан қувур ҳақиқийга яқин ингичкалашади
+      /** Қаттиқ саҳна: ер → йўл → бино, дарахт, модел. */
+      const world = (fb, w, h, a, jx, jy) => {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.clearColor(...(a.acc > 0 ? c.fogC : x4Rgb(c.fog)), 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); texs(); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.useProgram(Gd.p); const g = Gd.U; cam(g, jx, jy); lightU(g, a); gl.uniform1i(g.tn, 3); gl.uniform1i(g.tf, 4); gl.uniform2f(g.sz, SZ, SZ); gl.uniform3fv(g.sm, c.satM); gl.uniform1f(g.kind, 0); gl.uniform1f(g.mid, Math.max(0, Math.min(1, (s - 0.1) / 0.25))); gl.uniform1f(g.det, Math.max(0, Math.min(1, (s - 0.35) / 1.2))); attr(gb, [[0, 2, 0]], 8); gl.drawArrays(gl.TRIANGLES, 0, 6);
+        for (const q of gr) if (q.n) { gl.uniform1f(g.kind, q.k); gl.uniform3fv(g.gc, x4Lin(c.area[q.k - 1])); gl.drawArrays(gl.TRIANGLES, q.i, q.n); } clean();
+        gl.useProgram(Q.p); cam(Q.U, jx, jy); lightU(Q.U, a); gl.uniform1f(Q.U.uT, 1); gl.uniform1f(Q.U.dk, 0); gl.uniform1f(Q.U.time, 0); gl.uniform1f(Q.U.per, 60); gl.uniform3fv(Q.U.col, lins(c.road)); rib(road, 0, 1, 0.4, 0, s < 0.12 ? 0.55 : 0.94);
+        if (pipe && s > 0.3) { gl.uniform1f(Q.U.uT, uT); rib(pipe, 0, 0.8 * wk, mn, 3, 0.3 * Math.min(1, (s - 0.3) * 2), [(-SUN[0] / SUN[2]) * zp, (-SUN[1] / SUN[2]) * zp]); } clean();
+        gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+        gl.useProgram(S.p); const U = S.U; cam(U, jx, jy); lightU(U, a); gl.uniform1f(U.shw, 0); gl.uniform1f(U.zx, zx); gl.uniform1f(U.uT, uT); gl.uniform3fv(U.col, lins([c.roof, c.stR[1], c.stR[2], c.stR[3], c.off])); gl.uniform3fv(U.wl, lins(c.walls)); gl.uniform3fv(U.rf, lins(c.roofs)); gl.uniform1f(U.win, Math.max(0, Math.min(1, (s - 0.2) / 0.3))); gl.uniform1f(U.lit, c.lit); if (o.rise > 0.01) buildings(vis);
+        if (mod) { gl.useProgram(Md.p); cam(Md.U, jx, jy); lightU(Md.U, a); gl.uniform1f(Md.U.shw, 0); gl.uniform3fv(Md.U.pal, pal); gl.uniform3fv(Md.U.sm, c.treeM); models(tq, Md.U); gl.uniform3f(Md.U.sm, 1, 1, 1); models([...pq, ...oq], Md.U); }
+      };
+      // қуёш сояси: камера сурилмагунча қайта чизилмайди
+      const key = [V.x, V.y, V.k, C.cb, C.cp, C.W, C.H, cw, ch, o.rise, ver, c.fog].join(), still = !o.move && !o.slow && !this.busy() && half; if (!still || key !== ak) an = 0; ak = key;
+      if (!an) { const k = `${Math.round(sc[0] / R * 24)}|${Math.round(sc[1] / R * 24)}|${R.toFixed(1)}|${zx.toFixed(3)}|${c.fog}`; if (k !== sk) { shadow(sm0, B0); sk = k; this.sc0 = [...sc]; } }
+      if (still && an < X4_N) {
+        const f = target(cw, ch); if (f.ok) for (let g = 0; g < (o.fast ? 2 : 1) && an < X4_N; g++) {
+          const i = an + 1, a = 6.2832 * x4Hal(i, 5), z = 0.2 + 0.78 * x4Hal(i, 3), rr = Math.sqrt(1 - z * z), a2 = 6.2832 * x4Hal(i, 7), r2 = 0.03 * Math.sqrt(x4Hal(i, 2)), b0 = x4Basis([SUN[0] + r2 * Math.cos(a2), SUN[1] + r2 * Math.sin(a2), SUN[2]]), b1 = x4Basis([rr * Math.cos(a), rr * Math.sin(a), z]);
+          shadow(sm0, b0); shadow(sm1, b1); sk = ''; world(f.fc, cw, ch, { b0, b1, acc: 1 }, ((x4Hal(i, 2) - 0.5) * 2.2) / cw, ((x4Hal(i, 3) - 0.5) * 2.2) / ch);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, f.fa); gl.viewport(0, 0, cw, ch); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendColor(0, 0, 0, 1 / (an + 1)); gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA); gl.useProgram(Cp.p); gl.bindTexture(gl.TEXTURE_2D, f.c); gl.uniform1i(Cp.U.a, 0); gl.uniform1i(Cp.U.d, 0); gl.uniform1f(Cp.U.cp, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); an++;
+        }
+      }
+      if (an > 5) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cw, ch); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(Cp.p); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, F.d); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, F.a); gl.uniform1i(Cp.U.a, 0); gl.uniform1i(Cp.U.d, 1); gl.uniform1f(Cp.U.cp, 0); gl.uniform1f(Cp.U.expo, c.expo); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthFunc(gl.LESS); }
+      else { if (!sk) { shadow(sm0, B0); sk = '?'; } world(null, cw, ch, { b0: B0, b1: B0, acc: o.low ? -1 : 0 }, 0, 0); }
+      // қувурлар: ёғду → бино ортидаги қисми (хира) → қувурнинг ўзи
+      if (pipe) {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null); texs(); gl.useProgram(Q.p); const U = Q.U; cam(U, 0, 0); lightU(U, { b0: B0, b1: B0, acc: 0 }); gl.uniform1f(U.uT, uT); gl.uniform1f(U.time, o.time); gl.uniform3fv(U.edge, x4Rgb(c.edge)); const cl = raws([...c.st, c.st[0], c.st[0], c.st[0], c.st[0]]); gl.uniform3fv(U.col, cl); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(U.per, 90 / 2 ** Math.round(Math.log2(s)));
+        if (o.links && link.n) { gl.uniform3fv(U.col, raws(Array(9).fill(c.link))); gl.uniform1f(U.dk, 0); rib(link, zp * 0.5, 0.6 * wk, 0.9, 1, 0.5); gl.uniform3fv(U.col, cl); }
+        rib(pipe, zp * 0.4, 5 * wk, mn * 4.5, 2, c.glow); gl.depthFunc(gl.GREATER); gl.uniform1f(U.dk, 1); rib(pipe, zp, wk, mn, 1, 0); gl.uniform1f(U.dk, 0); gl.depthFunc(gl.LESS); rib(pipe, zp, wk, mn, 1, o.flow ? 1 : 0); gl.depthMask(true); clean();   // чуқурлик ёзилмайди: устма-уст қувурлар милтилламасин
+      }
+      gl.disable(gl.BLEND); gl.depthFunc(gl.LESS); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return true;
+    },
+  };
+}
+
+return { x4Ear, x4Houses, x4Near, x4Basis, x4Trees, x4City };
+})();
+const { x4Ear, x4Houses, x4Near, x4Basis, x4Trees, x4City } = __m_xar_city_js;
+
+// ===== xar_cutlist.js =====
+const __m_xar_cutlist_js = (() => {
+// Харитада узиш номзодлари: 2D схемадаги элементларнинг айнан ўзи (id, ids, ном) ва олдиндан кўриш. Экранга боғлиқ эмас —
+// тестда алоҳида текширилади (test/xarita.test.mjs).
+
+
+
+const xcK = v => idKey(String(v ?? '').trim());
+const xcF = v => (Number.isFinite(v) ? Math.round(v).toLocaleString('ru-RU') : '—');
+/** Узиш таъсирини олдиндан: { keys: газсиз қоладиган тугунлар, homes, streets }. Модель ўзгармайди. */
+let XN = { M: null, now: null };
+function xcPreview(M, c) {
+  if (XN.M !== M) XN = { M, now: cutNodeKeys(M) };
+  const now = XN.now, all = cutNodeKeys(M, [...(M.cut || []), c]), keys = new Set([...all].filter(k => !now.has(k))), st = new Set(); let homes = 0;
+  for (const n of M.nodes) if (keys.has(xcK(n.id)) && num(n.N) > 0) { homes += num(n.N); st.add(n.streetId || `${n.zone}|${n.name}`); }
+  return { keys, homes, streets: st.size };
+}
+/** Қувур узиш номзоди: номи — қаерга олиб бориши. child — қувурнинг оқим бўйича кейинги тугуни (индекс). */
+function xcPipe(M, e, child) {
+  const p = M.pipes[e]; if (!p) return null; const n = M.nodes[child] || {}, d = num(p.d);
+  return { kind: 'pipe', id: String(p.id), label: `${n.zone && n.type !== 'истеъмолчи' ? `${n.zone} йўналиши` : n.name || n.zone || p.name || p.id}${d > 0 ? ` · Ø${xcF(d)}` : ''}` };
+}
+const xcReg = g => ({ kind: 'reg', id: String(g.id), label: `${/ШРП|SHRP/i.test(String(g.type || g.id)) ? 'ШРП' : 'ГРП'} «${g.name || g.id}»` });
+/**
+ * 2D схемадаги узиш элементлари — айнан ўша id, ids ва номлар (netviz.js, поғонали схема): шунинг учун харитада узилган нарса
+ * схемада ҳам узилган кўринади ва аксинча. mfy — МФЙ га кирувчи барча қувурлар (магистрал + ҳар бир кўчанинг кириш қувури),
+ * trunk — фақат магистрал, street — кўча (газ ўчирилади, транзит сақланади). D — vizData.
+ */
+function xcScheme(D) {
+  const mfy = [], byPipe = new Map(), street = new Map(), leaves = t => (t.kind === 'street' ? [t] : (t.kids || []).flatMap(leaves));
+  const find = t => { if (t.kind === 'mfy') { add(t); return; } (t.kids || []).forEach(find); };
+  const add = t => {
+    const L = leaves(t); if (!L.length) return;   // кўчаси йўқ МФЙ схемада қатор эмас — магистрали оддий қувур
+    const tr = (t.trunks || []).map(x => x.id).filter(Boolean), ids = [...new Set([...tr, ...L.map(x => x.cutId).filter(Boolean)])]; if (!ids.length) return;
+    const c = { mfy: { kind: 'mfy', id: `mfy:${t.name}`, ids, label: `МФЙ «${t.name}»` }, trunk: tr.length ? { kind: 'trunk', id: `trunk:${t.name}`, ids: tr, label: `Магистрал ГТС → ${t.name}` } : null };
+    mfy.push(c); for (const i of tr) byPipe.set(xcK(i), c);
+  };
+  if (D?.tree) { find(D.tree); for (const x of leaves(D.tree)) if (x.cutId) street.set(x.s.sid, { kind: 'street', id: x.cutId, ids: [`кўча:${x.s.sid}`], label: x.name }); }
+  return { mfy, byPipe, street };
+}
+/** Тугундан чиқувчи йўналишлар: магистрал бўлса — МФЙ йўналиши (схемадагидек), акс ҳолда — қувур. */
+function xcOut(M, node, lines, X) {
+  const k = xcK(node), out = new Map();
+  for (const l of lines) { const p = M.pipes[l.e]; if (!p || xcK(l.fwd ? p.from : p.to) !== k) continue; const c = X.byPipe.get(xcK(p.id))?.mfy || xcPipe(M, l.e, l.v); if (c && !out.has(c.id)) out.set(c.id, c); }
+  for (const g of M.regs || []) if (xcK(g.in) === k) out.set(`r${g.id}`, xcReg(g));
+  return [...out.values()];
+}
+/** ГТС ни тўлиқ узиш (схемадаги ёзув билан бир хил: id = gts). */
+const xcGts = M => { const G = new Set(M.nodes.filter(n => /^(гтс|gts)$/i.test(String(n.type).trim())).map(n => xcK(n.id))); return { gts: G, c: { kind: 'gts', id: 'gts', label: `ГТС «${M.meta?.obj || ''}» (бутун тизим)`, ids: [...M.pipes.filter(p => G.has(xcK(p.from)) || G.has(xcK(p.to))), ...(M.regs || []).filter(g => G.has(xcK(g.in)))].map(x => String(x.id)) } }; };
+
+return { xcK, xcF, xcPreview, xcPipe, xcReg, xcScheme, xcOut, xcGts };
+})();
+const { xcK, xcF, xcPreview, xcPipe, xcReg, xcScheme, xcOut, xcGts } = __m_xar_cutlist_js;
+
+// ===== xar_cut.js =====
+const __m_xar_cut_js = (() => {
+// Харитада узиш: қувур, йўналиш, ГРП/ШРП ёки ГТС ни узиб кўриш. Ҳисоб — 2D схемадаги узиш билан БИТТА (cutoff.js, app_cut.js):
+// узилган ҳолат бутун дастурда бир хил. Бу ерда — фақат танлаш, олдиндан кўриш (қаер газсиз қолади) ва панель.
+
+
+
+
+
+/** Узиш / қайта улаш: элемент бошқа ёзув ичида узилган бўлса — ўша ёзув қайта уланади. */
+function xcToggle(c, done) {
+  const own = (S.M?.cut || []).find(x => xcK(x.id) === xcK(c.id) || idsOf(x).some(i => xcK(i) === xcK(c.id))); toggleCut(own ? { ...own } : c, done);
+}
+const xcClear = done => clearCut(done);
+/** Номзодлар рўйхати: ҳар бирида — нечта хонадон газсиз қолади ва тугма. */
+function xcRows(M, L, title, note = '') {
+  if (!L.length) return '';
+  return `<div class="xa-cut"><b>${escHtml(title)}</b>${note ? `<p class="xa-hint">${escHtml(note)}</p>` : ''}<ul>${L.map((c, i) => { const on = isCut(M, c.id), p = on ? null : xcPreview(M, c); return `<li data-xc="${i}"${on ? ' class="on"' : ''}><span>${escHtml(c.label)}<small>${on ? 'узилган' : p.homes ? `узилса ${xcF(p.homes)} хонадон газсиз қолади` : p.keys.size ? 'хонадонларга таъсир қилмайди' : M.cut?.length ? 'газсиз қолган қисмда ёки айланма йўл бор' : 'айланма йўл бор — газ бошқа томондан келади'}</small></span><button type="button" class="${on ? '' : 'xa-off'}" data-xa="cut:${i}">${on ? 'Улаш' : 'Узиш'}</button></li>`; }).join('')}</ul></div>`;
+}
+/** Бўшаган газ тақсимоти — 2D схемадаги билан айнан бир хил (cutCompare: энг яқин етишмовчилиги бор кўчаларга навбат билан). */
+function xcGains() { try { return S.M?.cut?.length ? cutCompare() : null; } catch (e) { console.warn(e); return null; } }
+const xc1 = v => (Number.isFinite(v) ? v.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—');
+/** keyOf(gain) — харитадаги кўча калити (йўқ бўлса — ''). */
+function xcGainHTML(C, keyOf, placed = () => true) {
+  const r = C?.red; if (!r) return '';
+  return `<div class="xa-cut xa-gain"><b>Бўшаган газ қаерга ўтди</b><dl><dt>Бўшаган газ</dt><dd><b>${xc1(r.freed)}</b> м³/соат</dd><dt>Яқин кўчаларга ўтди</dt><dd><b>${xc1(r.redistributed)}</b> м³/соат, ${xcF(r.streets)} кўча</dd>${r.left > 0.05 ? `<dt>Ортиб қолди</dt><dd>${xc1(r.left)} м³/соат</dd>` : ''}<dt>Газ етарли бўлди</dt><dd><b>${xcF(C.up)}</b> хонадон</dd></dl>${r.gains?.length ? `<ul>${r.gains.slice(0, 12).map(g => { const k = keyOf(g), on = k && placed(k); return `<li><span>${escHtml(g.name)}<small>${escHtml(g.mfy)} · ${xc1(g.before)} → ${xc1(g.after)} м³/соат${k && !on ? '<br>харитага ҳали қўйилмаган' : ''}</small></span><em>+${xc1(g.d)}</em>${k ? `<button type="button" data-xa="${on ? 'sel' : 'put'}:${escHtml(k)}">${on ? 'Кўриш' : 'Жойлаш'}</button>` : ''}</li>`; }).join('')}</ul>${r.gains.length > 12 ? `<p class="xa-hint">Яна ${r.gains.length - 12} та кўча харитада яшил ҳошия билан.</p>` : ''}` : '<p class="xa-hint">Қолган кўчаларда етишмовчилик йўқ ёки улар тармоқда боғланмаган.</p>'}<p class="xa-hint">Ҳисоб 2D схемадаги билан бир хил: газ узилган жойга энг яқин кўчалардан бошлаб берилади.</p></div>`;
+}
+/** Узилган ҳолат: нима узилган ва таъсири (рақамлар — cutEffect, схемадаги карточка билан бир хил). */
+function xcState(M, nOff = 0) {
+  if (!M?.cut?.length) return ''; let E = null; try { E = cutEffect(M, cutBaseResult(), S.results?.[0]); } catch (e) { console.warn(e); }
+  const r = (t, a, b) => `<dt>${t}</dt><dd>${xcF(a)} → <b>${xcF(b)}</b></dd>`;
+  return `<div class="xa-cut xa-cst"><b>Узилган: ${M.cut.length}</b>${E ? `<dl><dt>Газсиз қолди</dt><dd><b>${xcF(E.homesCut)}</b> хонадон, ${xcF(E.streetsCut)} кўча${nOff > E.streetsCut ? `<br><small>яна ${nOff - E.streetsCut} та кўчада хонадон йўқ</small>` : ''}</dd>${r('Қолганларда босим етарли, хонадон', E.homes.before.ok, E.homes.after.ok)}${r('Қолганларда газ етмайди, хонадон', E.homes.before.bad, E.homes.after.bad)}</dl>` : ''}<ul>${M.cut.map((c, i) => `<li><span>${escHtml(c.label || c.id)}</span><button type="button" data-xa="uncut:${i}">Улаш</button></li>`).join('')}</ul>${M.cut.length > 1 ? '<button type="button" data-xa="cutclear">Ҳаммасини улаш</button>' : ''}<p class="xa-hint">Синов ҳолати: бутун дастурдаги ҳисоб шу узилиш билан. Харита базасига ёзилмайди.</p></div>`;
+}
+
+return { xcToggle, xcClear, xcRows, xcGains, xcGainHTML, xcState };
+})();
+const { xcToggle, xcClear, xcRows, xcGains, xcGainHTML, xcState } = __m_xar_cut_js;
+
+// ===== xar_map.js =====
+const __m_xar_map_js = (() => {
+// Харита чизувчиси (canvas): Ўзбекистон чегараси, вилоят ва туманлар, шаҳарлар, магистрал йўллар, шаҳар кўчалари ва устида
+// газ тармоғи. Ташқи хизматсиз ишлайди (маълумот дастур ичида). Проекция — Web Mercator.
+
+
+
+const XR_COL = Object.freeze({ ok: '#35b779', warn: '#f2c14e', bad: '#e5534b', none: '#8595b4', cut: '#aab4c6' });
+/** Харита ранглари: ёруғ (асосий) ва қоронғи фон. */
+const XR_TH = Object.freeze({
+  kun: { ok: '#1d9a5f', warn: '#e39a00', bad: '#d5372f', none: '#8791a1', cut: '#2b3444', bg: '#dfe5ec', land: '#f5f4f0', adm2: '#e0e1e0', adm1: '#b9c0ca', adm0: '#8792a3', trunk: '#d5cdbb', rail: '#b9bdc4', water: '#a9cbe6', halo: '#ffffff', ink: '#1c2a40', ink2: '#5b687b', street: '#8a919c', link: '#6d7b90', road: ['#e6cf9c', '#ecdcb6', '#dcdcd8', '#e0e0dc', '#e4e4e0', '#e8e8e4'], reg: '#7a3fb0', sel: '#1558d6', arrow: '#ffffff', relief: ['#f1efe4', '#e6e0c8', '#cdb78e', '#f6f5f2'], side: '#a9a08a', gain: '#0b7fb8',
+    ct: { ground: '#eef0ea', fog: '#cfdbe4', area: ['#64803f', '#3f6f7c'], road: ['#5e6266', '#64686b', '#6b6e70', '#74767a', '#8a8983', '#8f8d86', '#888888', '#3f6f7c', '#77706a'], roof: '#9aa0a3', walls: ['#efe6d3', '#e8dcc4', '#f2eee4', '#dccfb8', '#e6ddd0', '#d9d4c8'], roofs: ['#9ba1a4', '#8a8f93', '#b0ada4', '#a59a8a', '#7f8a94', '#b9b6ae'], off: '#2b2f36', stR: ['#9aa0a3', '#23a566', '#eda41c', '#d8392f'], lit: 0, glow: 0.3, edge: '#ffffff', link: '#4d6484', st: ['#6d7a8c', '#0fae66', '#f59e0b', '#e02b22', '#4b5563'], sunD: [-0.62, -0.42, 0.66], sunC: [2.5, 2.28, 1.92], skyC: [0.62, 0.74, 0.94], fogC: [0.56, 0.67, 0.78], satM: [0.74, 0.8, 0.84], satUz: [0.7, 0.74, 0.84], treeM: [0.56, 0.62, 0.5], expo: 0.62 } },
+  tun: { ok: '#35b779', warn: '#f2c14e', bad: '#ee5f56', none: '#8595b4', cut: '#dbe3ee', bg: '#10151d', land: '#1a212c', adm2: '#262f3c', adm1: '#3c4858', adm0: '#6b7a90', trunk: '#3d4654', rail: '#4a525e', water: '#24445f', halo: '#141a23', ink: '#f1f4f8', ink2: '#a5b0c0', street: '#7d8898', link: '#8b98ab', road: ['#465061', '#404959', '#363f4d', '#303845', '#2a323e', '#262d38'], reg: '#c79bf0', sel: '#ffffff', arrow: '#141a23', relief: ['#25344b', '#33465f', '#66799a', '#e3ebf5'], side: '#0a1220', gain: '#7fdcff',
+    ct: { ground: '#0c1420', fog: '#0e1826', area: ['#20402a', '#12384f'], road: ['#4b5058', '#464b53', '#41464e', '#3c4149', '#3a3e44', '#383b40', '#383b40', '#164055', '#38332c'], roof: '#5f6b7a', walls: ['#a9a08f', '#9d937f', '#b0aba0', '#948a78', '#9f988b', '#928e85'], roofs: ['#66707c', '#59626d', '#777672', '#6b655c', '#525e6b', '#7a7974'], off: '#0b0d11', stR: ['#5f6b7a', '#2fd08a', '#ffc23d', '#ff4b43'], lit: 1, glow: 0.55, edge: '#0c1420', link: '#7fb0ee', st: ['#8fa0ba', '#2fe39b', '#ffc23d', '#ff4b43', '#56627a'], sunD: [-0.55, -0.5, 0.6], sunC: [0.42, 0.52, 0.8], skyC: [0.17, 0.23, 0.38], fogC: [0.012, 0.022, 0.045], satUz: [0.3, 0.36, 0.5], satM: [0.4, 0.48, 0.62], treeM: [0.7, 0.8, 0.8], expo: 0.95 } },
+});
+const XR_RW = [3.4, 3, 2.6, 2.1, 1.5, 1];
+const xrY = b => (Math.log(Math.tan(Math.PI / 4 + (b * Math.PI) / 360)) * 180) / Math.PI, xrLat = y => (Math.atan(Math.exp((y * Math.PI) / 180)) * 360) / Math.PI - 90;
+const xrLine = P => { const a = new Float64Array(P.length * 2); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; P.forEach((p, i) => { const x = p[0], y = xrY(p[1]); a[2 * i] = x; a[2 * i + 1] = y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }); return { a, b: [x0, y0, x1, y1] }; };
+const xrDec = r => { let x = 0, y = 0; const o = []; for (let i = 0; i < r.length; i += 2) { x += r[i]; y += r[i + 1]; o.push([x / 1e5, y / 1e5]); } return o; };
+
+/** host — жойлашув элементи (position: relative). on: { pick(lineIndex), click([lon,lat]), hover, view } */
+function xrMap(host, on = {}) {
+  const cv = document.createElement('canvas'); cv.className = 'xa-cv'; const gc = document.createElement('canvas'); gc.className = 'xa-gl'; gc.setAttribute('aria-hidden', 'true'); cv.tabIndex = 0; cv.setAttribute('role', 'img'); host.prepend(gc, cv); let gl = null; try { gl = x3Gl(gc); } catch { gl = null; }
+  const g = cv.getContext('2d'), V = { x: 64.6, y: xrY(41.3), k: 40 }, D = { uz: null, city: [], net: null, objs: [], sel: '', draft: [], mode: '', off: new Set(), hov: -1 };
+  let T = XR_TH.kun, town = null, tick = 0, slowGl = 0; const towns = new Map(), RISE = [4500, 11000];   // town — кўринаётган 3D шаҳар
+  const rise = () => { const t = Math.max(0, Math.min(1, (V.k - RISE[0]) / (RISE[1] - RISE[0]))); return t * t * (3 - 2 * t) * Math.min(1, R.pitch / 0.4); };
+  // дастурий чизиш (видеокартасиз компьютер) ёки жуда суст карта: паст ўлчам, соя бир марта, дарахт ва оқим анимациясисиз
+  let soft = false, held = 0; try { const q = gl?.getExtension('WEBGL_debug_renderer_info'); soft = !!q && /swiftshader|llvmpipe|basic render|software/i.test(String(gl.getParameter(q.UNMASKED_RENDERER_WEBGL))); } catch { soft = false; }
+  let low = soft;
+  let turnT = 0, W = 0, H = 0, raf = 0, dead = false, dem = null, ter = null, ex = 0, h0 = 0, B4 = [0, 0, 0, 0], anim = 0;
+  // камера: pitch — қиялик, bear — бурилиш (радиан); 0/0 — оддий харита
+  const C = { W: 0, H: 0, D: 1, cb: 1, sb: 0, cp: 1, sp: 0, base: 0, X: 0, Y: 0, F: 1 }, R = { pitch: 0, bear: 0 };
+  const flat = () => R.pitch < 0.001 && Math.abs(R.bear) < 0.001;
+  const cam = () => {
+    C.W = W; C.H = H; C.D = Math.max(W * 0.8, H * 1.5); C.cb = Math.cos(R.bear); C.sb = Math.sin(R.bear); C.cp = Math.cos(R.pitch); C.sp = Math.sin(R.pitch); C.flat = flat();
+    const m = V.k / (111320 * Math.cos((xrLat(V.y) * Math.PI) / 180)); ex = C.flat || !dem || V.k > 4500 ? 0 : m * Math.max(1, Math.min(14, 14 * (60 / Math.max(60, V.k)) ** 0.55)) * Math.max(0, Math.min(1, (4500 - V.k) / 2500)); h0 = dem ? dem.hAt(V.x, V.y) : 0; C.base = C.flat ? 0 : Math.min(26, V.k * 0.2) + h0 * ex;
+    if (C.flat) B4 = [ux(0), uy(H), ux(W), uy(0)]; else { const Q = [[0, 0], [W, 0], [0, H], [W, H]].map(q => gnd(...q)), X = Q.map(q => q[0]), Y = Q.map(q => q[1]); B4 = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; }
+  };
+  const gnd = (px, py) => { if (C.flat) return [ux(px), uy(py)]; const g2 = x3Un(C, px, py); return [V.x + g2[0] / V.k, V.y + g2[1] / V.k]; };
+  /** Харита нуқтаси → экран: C.X, C.Y (z — ердан баландлик, px). */
+  const pj = (x, y, z = 0) => { if (C.flat) { C.X = sx(x); C.Y = sy(y); C.F = 1; return C; } return x3Cam(C, (x - V.x) * V.k, (y - V.y) * V.k, (ex ? (dem.hAt(x, y) - h0) * ex : 0) + z); };
+  const sx = x => (x - V.x) * V.k + W / 2, sy = y => H / 2 - (y - V.y) * V.k, ux = p => (p - W / 2) / V.k + V.x, uy = p => (H / 2 - p) / V.k + V.y;
+  const vis = b => { const m = 20 / V.k; return b[2] >= B4[0] - m && b[0] <= B4[2] + m && b[3] >= B4[1] - m && b[1] <= B4[3] + m; };
+  const path = l => { const a = l.a; pj(a[0], a[1]); g.moveTo(C.X, C.Y); for (let i = 2; i < a.length; i += 2) { pj(a[i], a[i + 1]); g.lineTo(C.X, C.Y); } };
+  // суст компьютерда ҳаракат пайтида майда кўча ва кўча ёзувлари чизилмайди; тўхтагач — тўлиқ
+  let lite = false, slowN = 0, lastP = 0, calm = 0; const moving = () => anim || P.size > 0;
+  const pace = () => { const t = performance.now(), d = t - lastP; lastP = t; if (!moving()) { lite = false; return; } if (d > 45 && d < 1000) slowN = Math.min(6, slowN + 1); else if (d < 24) slowN = Math.max(0, slowN - 0.2); lite = slowN >= 2; if (lite) { clearTimeout(calm); calm = setTimeout(() => { if (!moving()) ask(); }, 160); } };
+  const draw = () => { raf = 0; if (!dead) paint(); };
+  const ask = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  function size() { const r = host.getBoundingClientRect(), q = Math.min(2, window.devicePixelRatio || 1); if (!r.width || !r.height) return; const first = !W; W = r.width; H = r.height; cv.width = Math.round(W * q); cv.height = Math.round(H * q); g.setTransform(q, 0, 0, q, 0, 0); if (first) api.home(0); paint(); }
+  // ёзувлар бир-бирини ёпмасин
+  let boxes = [];
+  const put = (t, x, y, { font = '12px "Segoe UI",system-ui,sans-serif', c = T.ink2, rot = 0, halo = T.halo, al = 'center' } = {}) => {
+    g.font = font; const w = g.measureText(t).width, h = 14, cs = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot)), bw = w * cs + h * sn, bh = w * sn + h * cs, cx = al === 'left' ? x + w / 2 : x;
+    const b = [cx - bw / 2 - 3, y - bh / 2 - 2, cx + bw / 2 + 3, y + bh / 2 + 2];
+    if (b[2] < 0 || b[0] > W || b[3] < 0 || b[1] > H || boxes.some(q => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1])) return false;
+    boxes.push(b); g.save(); g.translate(x, y); g.rotate(rot); g.textAlign = al; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = halo; g.strokeText(t, 0, 0); g.fillStyle = c; g.fillText(t, 0, 0); g.restore(); return true;
+  };
+  const along = (l, t, o) => {                              // ёзув чизиқнинг энг узун кесмаси бўйлаб
+    let m = 0, bi = -1; for (let i = 2; i < l.a.length; i += 2) { const d = Math.hypot(l.a[i] - l.a[i - 2], l.a[i + 1] - l.a[i - 1]); if (d > m) { m = d; bi = i; } }
+    if (bi < 0) return false; const x0 = pj(l.a[bi - 2], l.a[bi - 1], o.z || 0).X, y0 = C.Y, x1 = pj(l.a[bi], l.a[bi + 1], o.z || 0).X, y1 = C.Y; let r = Math.atan2(y1 - y0, x1 - x0); if (r > Math.PI / 2) r -= Math.PI; if (r < -Math.PI / 2) r += Math.PI;
+    return put(t, (x0 + x1) / 2, (y0 + y1) / 2, { ...o, rot: r });
+  };
+  const zoomed = () => V.k > 1500, still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+  /** 3D шаҳар саҳнаси (WebGL): бинолар, ер, қувурлар. Чизилса — true, устига фақат ёзув ва белгилар қўйилади. */
+  function scene() {
+    town = null; if (C.flat || !gl || gl.isContextLost() || V.k < RISE[0]) return false; for (const t of towns.values()) if (vis(t.bounds)) town = t; if (!town) return false;
+    const mv = !!(moving() || turnT > performance.now()), q = low ? (mv ? 0.5 : 0.9) : Math.min(mv && slowGl > 8 ? 1 : 2, window.devicePixelRatio || 1), w = Math.round(W * q), h = Math.round(H * q); if (gc.width !== w || gc.height !== h) { gc.width = w; gc.height = h; } gl.viewport(0, 0, w, h);
+    const flow = !low && slowGl < 12 && !still(); town.draw(V, C, T, { rise: rise(), time: flow ? (performance.now() / 2600) % 1000 : 0.2, flow, move: mv, fast: slowGl < 1, slow: low || slowGl > 6, low, b: B4, links: !D.off.has('link') && !D.sel });
+    if ((flow && D.net) || town.busy() || town.fine() || mv) wake(); return true;
+  }
+  /** Газ ҳаракати: ёзувлар қайта чизилмайди, фақат саҳна (≈30 к/с); саҳифа кўринмаса — тўхтайди. */
+  const wake = () => { if (tick || dead) return; const a = performance.now(); tick = requestAnimationFrame(function f(now) { if (dead) return; if (now - a < 30 && !town?.fine()) { tick = requestAnimationFrame(f); return; } tick = 0; const idle = document.hidden || on.hold?.(); if (idle) held = now; slowGl = idle || now - held < 1500 ? slowGl : now - a > 75 && now - a < 1500 ? Math.min(20, slowGl + 1) : Math.max(0, slowGl - 0.25); low = soft || slowGl > 15 || (low && slowGl > 4); if (document.hidden || (on.hold?.() && !town?.busy()) || !host.getClientRects().length || raf || anim) { if (!raf && !anim) setTimeout(wake, 600); return; } cam(); scene(); }); };
+  let mk = ''; const marks = () => { if (!D.net) return; const sel = D.sel, hk = D.hov >= 0 && !D.net.lines[D.hov]?.link ? D.net.lines[D.hov]?.key : '', id = `${sel}|${hk}|${D.pre ? D.pre.size : ''}|${D.off.has('gain')}`; if (id === mk) return; const big = !!(sel || D.pre || mk.split('|')[0] || mk.split('|')[2]); mk = id; const L = D.net.lines, f = { any: !!(sel || D.pre), of: i => { const l = L[i]; if (D.pre) return D.pre.has(l.e) ? 1 : 2; return (sel && l.key === sel) || (hk && l.key === hk) ? 1 : sel ? 2 : D.net.gain?.has(l.key) && !D.off.has('gain') ? 3 : 0; } }; for (const t of towns.values()) { t.mark(f); if (big) t.markHouses(); } };
+  function paint() {
+    if (!W) return; boxes = []; pace(); cam(); g.lineCap = 'round'; g.lineJoin = 'round'; g.setLineDash([]);
+    marks(); const u = D.uz, sc = scene(), rel = sc || (!C.flat && ter && ter(V, C, T, ex, h0)); gc.hidden = !rel;
+    if (rel) g.clearRect(0, 0, W, H); else { g.fillStyle = T.bg; g.fillRect(0, 0, W, H); }
+    if (u && !sc) {
+      g.beginPath(); for (const l of u.adm0) { path(l); g.closePath(); } if (!rel) { g.fillStyle = T.land; g.fill('evenodd'); }
+      if (V.k > 160) { g.beginPath(); for (const f of u.adm2) for (const l of f.l) if (vis(l.b)) path(l); g.strokeStyle = T.adm2; g.lineWidth = 0.8; g.stroke(); }
+      g.beginPath(); for (const f of u.adm1) for (const l of f.l) if (vis(l.b)) path(l); g.strokeStyle = T.adm1; g.lineWidth = zoomed() ? 0.8 : 1; g.stroke();
+      if (!D.city.some(c => zoomed() && vis(c.b))) { g.beginPath(); for (const l of u.roads) if (vis(l.b)) path(l); g.strokeStyle = T.trunk; g.lineWidth = V.k > 400 ? 1.6 : 0.8; g.stroke(); }
+      g.beginPath(); for (const l of u.adm0) path(l); g.strokeStyle = T.adm0; g.lineWidth = 1.4; g.stroke();
+    }
+    if (zoomed()) paintCity(sc);
+    if (D.net && zoomed()) paintNet(sc);
+    paintObjs(); paintDraft();
+    if (u) paintPlaces(u);
+    on.view?.({ k: V.k, mpp: (111320 * Math.cos((xrLat(V.y) * Math.PI) / 180)) / V.k, pitch: R.pitch, bear: R.bear });
+  }
+  function paintCity(sc) {
+    for (const c of D.city) {
+      if (!vis(c.b)) continue;
+      if (sc) { c.labels = []; continue; }
+      const near = V.k > 12000, by = new Map();
+      for (const l of c.lines) { if (!vis(l.b) || ((!near || lite) && l.c === 5) || (lite && l.c === 4 && V.k < 40000) || (V.k < 5000 && l.c === 4)) continue; if (!by.has(l.c)) by.set(l.c, []); by.get(l.c).push(l); }
+      const st = (k, col, w, dash = []) => { const L = by.get(k); if (!L) return; g.beginPath(); L.forEach(path); g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = w; g.stroke(); g.setLineDash([]); };
+      st(7, T.water, near ? 2.4 : 1.4); st(8, T.rail, 1.2, [6, 4]);
+      const f = Math.max(0.5, Math.min(3, V.k / 26000)); for (let k = 5; k >= 0; k--) st(k, T.road[k], XR_RW[k] * f);
+      c.labels = V.k > 26000 && !lite ? c.lines.filter(l => l.n >= 0 && vis(l.b)) : [];
+    }
+  }
+  /** Устма-уст тушган трассалар бир марта чизилади (акс ҳолда узук чизиқ яхлит кўринади). */
+  function trace(L) {
+    const seen = new Set(), out = [];
+    for (const { P } of L) { let c = []; const end = () => { if (c.length > 1) out.push(xrLine(c)); c = []; }; for (let i = 1; i < P.length; i++) { const a = P[i - 1].map(v => v.toFixed(5)).join(), b = P[i].map(v => v.toFixed(5)).join(), k = a < b ? `${a}|${b}` : `${b}|${a}`; if (a === b) continue; if (seen.has(k)) { end(); continue; } seen.add(k); if (!c.length) c.push(P[i - 1]); c.push(P[i]); } end(); }
+    return out;
+  }
+  /** Қават тартиби: шартли трассалар (бетараф) → кўчалар ҳошияси → кўчалар ранги → танланган кўча → белгилар → ёзувлар. */
+  function paintNet(sc) {
+    const N = D.net, f = V.k > 60000 ? 1.7 : V.k > 20000 ? 1.3 : V.k > 9000 ? 1 : 0.75, dim = D.sel, hk = D.hov >= 0 && !N.lines[D.hov]?.link ? N.lines[D.hov]?.key : '';
+    const wd = l => (2.6 + Math.min(2.6, l.d / 120)) * f, on2 = l => !D.off.has(l.cls) && vis(l.g.b);
+    const st = N.lines.filter(l => !l.link && !l.main && on2(l)), run = (L, w, col) => { const by = new Map(); for (const l of L) { const k = Math.round(w(l) * 2) / 2; if (!by.has(k)) by.set(k, []); by.get(k).push(l); } for (const [k, G] of by) { g.beginPath(); G.forEach(l => path(l.g)); g.lineWidth = k; g.strokeStyle = col; g.stroke(); } };
+    if (!sc) {
+    if (!D.off.has('link')) {
+      if (!N.trace) N.trace = trace(N.lines.filter(l => l.link || l.main));
+      g.globalAlpha = dim ? 0.35 : 0.8; g.setLineDash([5, 4]); g.lineCap = 'butt'; g.beginPath(); N.trace.forEach(l => { if (vis(l.b)) path(l); }); g.lineWidth = Math.max(1, 1.2 * f); g.strokeStyle = T.link; g.stroke(); g.setLineDash([]); g.lineCap = 'round'; g.globalAlpha = 1;
+    }
+    if (N.gain?.size) { g.globalAlpha = 0.4; run(st.filter(l => N.gain.has(l.key)), l => wd(l) + 11, T.ok); g.globalAlpha = 1; }   // бўшаган газни олган кўчалар
+    run(st, l => wd(l) + 2.4, T.halo); g.globalAlpha = dim ? 0.3 : 1;
+    for (const c of ['none', 'ok', 'warn', 'bad']) run(st.filter(l => l.cls === c), wd, T[c]);
+    g.globalAlpha = 1; g.setLineDash([2, 5]); run(st.filter(l => l.cls === 'cut'), wd, T.cut); g.setLineDash([]);
+    if (D.pre) { const L = N.lines.filter(l => D.pre.has(l.e) && vis(l.g.b)); run(L, l => wd(l) + 5, T.cut); run(L, wd, T.warn); }
+    for (const k of new Set([hk, dim])) { if (!k) continue; const L = st.filter(l => l.key === k); run(L, l => wd(l) + 6, T.sel); run(L, l => wd(l) + 2.4, T.halo); for (const c of ['none', 'ok', 'warn', 'bad', 'cut']) run(L.filter(l => l.cls === c), l => wd(l) + 0.6, T[c]); }
+    }
+    const Z = sc ? town.pz(V.k / town.m) * rise() : 0, up = m => (sc ? Math.max(Z, m * (V.k / town.m) * rise()) : 0);   // up — белги модель устида туради
+    const stalk = (o, x, y, r) => { pj(o.x, o.y, 0); if (y + r + 6 > C.Y) return; g.beginPath(); g.moveTo(x, y + r); g.lineTo(C.X, C.Y); g.lineWidth = 1.5; g.strokeStyle = T.reg; g.stroke(); };
+    if (V.k > 45000 && C.flat) {                            // газ йўналиши
+      g.fillStyle = T.arrow; for (const l of st) { const a = l.g.a, n = a.length; let left = 0; for (let i = 2; i < n; i += 2) left += Math.hypot(a[i] - a[i - 2], a[i + 1] - a[i - 1]) * V.k; if (left < 40) continue; left /= 2; for (let i = 2; i < n; i += 2) { const dx = (a[i] - a[i - 2]) * V.k, dy = -(a[i + 1] - a[i - 1]) * V.k, d = Math.hypot(dx, dy); if (left > d) { left -= d; continue; } const x = sx(a[i - 2]) + (dx * left) / (d || 1), y = sy(a[i - 1]) + (dy * left) / (d || 1), r = Math.atan2(dy, dx) + (l.rev ? Math.PI : 0), q = 3.6; g.beginPath(); g.moveTo(x + q * Math.cos(r), y + q * Math.sin(r)); g.lineTo(x + q * Math.cos(r + 2.5), y + q * Math.sin(r + 2.5)); g.lineTo(x + q * Math.cos(r - 2.5), y + q * Math.sin(r - 2.5)); g.closePath(); g.fill(); break; } }
+    }
+    if (V.k > (sc ? 30000 : 14000) && !D.off.has('regs')) for (const r of N.regs) { const x = pj(r.x, r.y, up(r.grp ? 9 : 6)).X, y = C.Y; if (x < -9 || y < -9 || x > W + 9 || y > H + 9) continue; const q = (r.grp ? 6 : 4.2) * (V.k > 40000 ? 1.2 : 1); g.beginPath(); g.moveTo(x, y - q); g.lineTo(x + q, y); g.lineTo(x, y + q); g.lineTo(x - q, y); g.closePath(); g.lineWidth = 3; g.strokeStyle = sc ? T.ct.ground : T.halo; g.stroke(); g.fillStyle = T.reg; g.fill(); }
+    if (N.gts) { const x = pj(N.gts.x, N.gts.y, up(26)).X, y = C.Y; if (sc) stalk(N.gts, x, y, 11); g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(x + 11 * Math.cos((i * Math.PI) / 3 + 0.52), y + 11 * Math.sin((i * Math.PI) / 3 + 0.52)); g.closePath(); g.lineWidth = 5; g.strokeStyle = T.halo; g.stroke(); g.fillStyle = N.gts.sure ? T.reg : T.halo; g.fill(); g.setLineDash(N.gts.sure ? [] : [3, 2]); g.lineWidth = 2; g.strokeStyle = T.reg; g.stroke(); g.setLineDash([]); g.font = '600 12.5px "Segoe UI",system-ui,sans-serif'; const hw = g.measureText(N.gts.t).width / 2 + 6; put(N.gts.t, x > 0 && x < W ? Math.max(hw, Math.min(W - hw, x)) : x, y - 21, { font: '600 12.5px "Segoe UI",system-ui,sans-serif', c: T.reg }); }
+    for (const c of N.cuts || []) { const x = pj(c.x, c.y, Z).X, y = C.Y; if (x < -12 || y < -12 || x > W + 12 || y > H + 12) continue; g.beginPath(); g.arc(x, y, 10, 0, 7); g.fillStyle = '#d5372f'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.stroke(); g.beginPath(); g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4); g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4); g.lineWidth = 2.4; g.stroke(); boxes.push([x - 11, y - 11, x + 11, y + 11]); }
+    if (V.k > 14000) for (const q of N.plus || []) if (vis(q.g.b)) { const a = q.g.a, i = 2 * (a.length >> 2); pj(a[i], a[i + 1], Z + (sc ? 10 : 0)); put(q.t, C.X, C.Y, { halo: sc ? T.ct.ground : T.halo, font: '700 12.5px "Segoe UI",system-ui,sans-serif', c: T.gain }); }
+    if (V.k > 3500 && V.k < 60000) for (const z of N.zones) zoneTag(z);
+    const hk2 = D.hov >= 0 ? N.lines[D.hov]?.key : ''; if (V.k > 26000 && !lite) { for (const s of N.names) if (vis(s.g.b) && (!sc || V.k > 110000 || s.key === D.sel || s.key === hk2)) along(s.g, s.t, { z: Z, halo: sc ? T.ct.ground : T.halo, font: '600 12px "Segoe UI",system-ui,sans-serif', c: T.ink }); }
+    for (const c of D.city) for (const l of c.labels || []) along(l, c.names[l.n], { font: '11px "Segoe UI",system-ui,sans-serif', c: T.street });
+  }
+  /** МФЙ ёрлиғи: номи ва остида кўчалар ҳолати улуши. */
+  function zoneTag(z) {
+    g.font = '600 12.5px "Segoe UI",system-ui,sans-serif'; const w = Math.ceil(g.measureText(z.t).width) + 16, h = 25, x = Math.round(pj(z.x, z.y, C.flat ? 0 : 30).X - w / 2), y = Math.round(C.Y - h / 2), b = [x - 2, y - 2, x + w + 2, y + h + 2];
+    if (b[2] < 0 || b[0] > W || b[3] < 0 || b[1] > H || boxes.some(q => q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1])) return;
+    boxes.push(b); g.globalAlpha = 0.95; g.fillStyle = T.halo; g.beginPath(); g.rect(x, y, w, h); g.fill(); g.globalAlpha = 1; g.lineWidth = 1; g.strokeStyle = T.adm1; g.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    g.fillStyle = T.ink; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(z.t, x + w / 2, y + 10.5);
+    const c = z.cnt, n = c ? c.ok + c.warn + c.bad : 0; let u = x + 1; if (n) for (const k of ['bad', 'warn', 'ok']) { const d = (c[k] / n) * (w - 2); g.fillStyle = T[k]; g.fillRect(u, y + h - 4, d, 3); u += d; }
+  }
+  /** Объект устуни (3D, узоқдан): баландлиги бир хил, қатламлари — кўчалар ҳолати улуши. */
+  function column(x, y, o, n) {
+    if (!n) {                                               // харитаси тайёр, обследование ҳали юкланмаган шаҳар — паст байроқча
+      g.beginPath(); g.ellipse(x, y, 8, 3.4, 0, 0, 7); g.fillStyle = 'rgba(0,0,0,.25)'; g.fill(); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 26); g.lineWidth = 2; g.strokeStyle = T.reg; g.stroke(); g.beginPath(); g.arc(x, y - 30, 6.5, 0, 7); g.fillStyle = '#ffffff'; g.fill(); g.lineWidth = 3; g.stroke();
+      boxes.push([x - 9, y - 38, x + 9, y + 4]); put(o.t, x + 13, y - 30, { al: 'left', font: '700 13px "Segoe UI",system-ui,sans-serif', c: T.ink }); return;
+    }
+    const w = 9, e = 3.6, hh = 74; let b = y; const cap = (Y, col) => { g.beginPath(); g.ellipse(x, Y, w, e, 0, 0, 7); g.fillStyle = col; g.fill(); };
+    g.beginPath(); g.ellipse(x, y, w + 6, e + 3, 0, 0, 7); g.fillStyle = 'rgba(0,0,0,.22)'; g.fill();
+    for (const k of ['bad', 'warn', 'ok']) { const d = n ? (o.cnt[k] / n) * hh : 0; if (!d) continue; const G = g.createLinearGradient(x - w, 0, x + w, 0); G.addColorStop(0, shade(T[k], 0.78)); G.addColorStop(0.4, T[k]); G.addColorStop(1, shade(T[k], 0.62)); g.beginPath(); g.ellipse(x, b, w, e, 0, 0, Math.PI); g.lineTo(x - w, b - d); g.ellipse(x, b - d, w, e, 0, Math.PI, 0, true); g.closePath(); g.fillStyle = G; g.fill(); b -= d; cap(b, shade(T[k], 1.12)); }
+    boxes.push([x - w, y - hh - 4, x + w, y + 4]); put(o.t, x + 17, y - hh + 6, { al: 'left', font: '700 13px "Segoe UI",system-ui,sans-serif', c: T.ink });
+  }
+  const shade = (c, f) => `rgb(${[1, 3, 5].map(i => Math.min(255, Math.round(parseInt(c.slice(i, i + 2), 16) * f))).join(',')})`;
+  function paintObjs() {
+    if (zoomed()) return;
+    for (const o of D.objs) {                               // узоқдан: объект ҳолати — ҳалқа диаграмма
+      const x = pj(o.x, o.y).X, y = C.Y, n = o.cnt.ok + o.cnt.warn + o.cnt.bad; if (!C.flat) { column(x, y, o, n); continue; } let a = -Math.PI / 2; g.lineCap = 'butt'; g.beginPath(); g.arc(x, y, 14, 0, 7); g.fillStyle = T.halo; g.fill();
+      for (const k of ['ok', 'warn', 'bad']) { const d = n ? (o.cnt[k] / n) * 2 * Math.PI : 0; if (!d) continue; g.beginPath(); g.arc(x, y, 10, a, a + d); g.strokeStyle = T[k]; g.lineWidth = 5; g.stroke(); a += d; }
+      g.lineCap = 'round'; boxes.push([x - 15, y - 15, x + 15, y + 15]); put(o.t, x + 19, y, { al: 'left', font: '700 13px "Segoe UI",system-ui,sans-serif', c: T.ink });
+    }
+  }
+  function paintDraft() {
+    if (!D.draft.length) return; g.beginPath(); D.draft.forEach((p, i) => { pj(p[0], xrY(p[1])); if (i) g.lineTo(C.X, C.Y); else g.moveTo(C.X, C.Y); }); g.strokeStyle = T.sel; g.lineWidth = 4; g.stroke();
+    for (const p of [D.draft[0], D.draft[D.draft.length - 1]]) { g.beginPath(); pj(p[0], xrY(p[1])); g.arc(C.X, C.Y, 6, 0, 7); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#1558d6'; g.lineWidth = 2.5; g.stroke(); }
+  }
+  function paintPlaces(u) {
+    const cityIn = zoomed() && D.city.some(c => vis(c.b)); if (cityIn) return;
+    for (const p of u.places) { if (!p.c && V.k < 260) continue; const x = pj(p.x, p.y).X, y = C.Y; if (x < 0 || y < 0 || x > W || y > H) continue; if (put(p.n, x + 7, y, { al: 'left', font: `${p.c ? 12 : 11}px "Segoe UI",system-ui,sans-serif`, c: p.c ? T.ink : T.ink2 })) { g.beginPath(); g.arc(x, y, p.c ? 2.6 : 1.8, 0, 7); g.fillStyle = T.ink2; g.fill(); } }
+    if (V.k < 700) for (const f of u.adm1) put(f.t, pj(f.x, f.y).X, C.Y, { font: '600 12px "Segoe UI",system-ui,sans-serif', c: T.ink2 });
+  }
+  /** Экран нуқтасига энг яқин қувур. */
+  function hit(px, py, all = null) {
+    if (!D.net || !zoomed()) return -1; let bi = -1, bd = 9; const sc = !C.flat && town, Z = sc ? town.pz(V.k / town.m) * rise() : 0;
+    D.net.lines.forEach((l, i) => { if (D.off.has(l.cls) || (l.link && D.off.has('link')) || !vis(l.g.b)) return; const a = l.g.a, add = l.link ? 3 : 0; for (let j = 2; j < a.length; j += 2) { const x0 = pj(a[j - 2], a[j - 1], Z).X, y0 = C.Y, dx = pj(a[j], a[j + 1], Z).X - x0, dy = C.Y - y0, q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / q)) : 0, d = Math.hypot(x0 + dx * t - px, y0 + dy * t - py) + add; if (all && d < 9) { if (!all.length || all[all.length - 1] !== i) all.push(i); } if (d < bd) { bd = d; bi = i; } } });
+    if (bi < 0 && sc && V.k > 20000) bi = town.near(...gnd(px, py));   // уй босилса — уни таъминловчи кўча
+    return bi;
+  }
+  const stop = () => { if (anim) cancelAnimationFrame(anim); anim = 0; }, slow = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden; } catch { return true; } };
+  const zoomAt = (px, py, f) => { stop(); turnT = performance.now() + 220; cam(); const [x, y] = gnd(px, py), k = V.k; V.k = Math.max(24, Math.min(500000, k * f)); const t = k / V.k; V.x = x + (V.x - x) * t; V.y = y + (V.y - y) * t; ask(); };
+  /** Силлиқ учиш: яқинлаштириш, марказ, қиялик ва бурилиш бирга. */
+  const fly = (to, ms = 900, done = null) => {
+    stop(); const a = { x: V.x, y: V.y, k: V.k, pitch: R.pitch, bear: R.bear }, b = { ...a, ...to }, set = q => { V.x = q.x; V.y = q.y; V.k = q.k; R.pitch = q.pitch; R.bear = q.bear; };
+    if (!W || slow() || ms <= 0) { set(b); ask(); done?.(); return; } const t0 = performance.now(), i0 = 1 / a.k, i1 = 1 / b.k, far = Math.abs(i0 - i1) > 1e-9 && Math.abs(Math.log(b.k / a.k)) > 0.02;
+    const step = now => { const t = Math.max(0, Math.min(1, (now - t0) / ms)), e = t * t * (3 - 2 * t), k = a.k * (b.k / a.k) ** e, u = far ? (i0 - 1 / k) / (i0 - i1) : e; set({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, k, pitch: a.pitch + (b.pitch - a.pitch) * e, bear: a.bear + (b.bear - a.bear) * e }); if (t >= 1) set(b); anim = t < 1 && !dead ? requestAnimationFrame(step) : 0; paint(); if (t >= 1) done?.(); };
+    anim = requestAnimationFrame(step);
+  };
+  /** Секин айланиб кўрсатиш — биринчи тегишда тўхтайди. */
+  const orbit = () => { stop(); let p = performance.now(); const f = now => { if (dead || !host.getClientRects().length) { anim = 0; return; } R.bear += Math.min(60, now - p) * 0.00007; p = now; anim = requestAnimationFrame(f); paint(); }; anim = requestAnimationFrame(f); };
+  const core = pts => { const X = pts.map(p => p[0]).sort((a, b) => a - b), Y = pts.map(p => xrY(p[1])).sort((a, b) => a - b), q = (L, t) => L[Math.floor((L.length - 1) * t)]; return { x: q(X, 0.5), y: q(Y, 0.5), k: Math.max(9000, Math.min(60000, Math.min(W / (q(X, 0.88) - q(X, 0.12) || 1), H / (q(Y, 0.88) - q(Y, 0.12) || 1)) * 1.25)) }; };
+  const turn = (db, dp) => { stop(); turnT = performance.now() + 220; R.bear = Math.atan2(Math.sin(R.bear + db), Math.cos(R.bear + db)); R.pitch = Math.max(0, Math.min(1.13, R.pitch + dp)); ask(); };
+  const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const P = new Map(); let moved = 0, last = null, rot = false;
+  cv.addEventListener('pointerdown', e => { cv.setPointerCapture?.(e.pointerId); P.set(e.pointerId, at(e)); stop(); rot = D.d3 && (e.button === 2 || e.shiftKey || e.ctrlKey); if (P.size === 1) moved = 0; last = null; });
+  cv.addEventListener('contextmenu', e => { if (D.d3) e.preventDefault(); });
+  cv.addEventListener('pointermove', e => {
+    const q = at(e);
+    if (!P.has(e.pointerId)) { if (e.pointerType === 'mouse') { const i = D.mode ? -1 : hit(...q); cv.style.cursor = D.mode ? 'crosshair' : i >= 0 ? 'pointer' : 'grab'; if (i !== D.hov) { D.hov = i; ask(); } on.hover?.(i, q); } return; }
+    const o = P.get(e.pointerId); P.set(e.pointerId, q);
+    if (P.size === 1 && rot) { turn((q[0] - o[0]) * 0.006, -(q[1] - o[1]) * 0.005); moved = 99; } else if (P.size === 1) { const u = gnd(...o), v = gnd(...q); V.x -= v[0] - u[0]; V.y -= v[1] - u[1]; moved += Math.abs(q[0] - o[0]) + Math.abs(q[1] - o[1]); if (moved > 4) { on.hover?.(-1, q); cv.style.cursor = 'grabbing'; } ask(); } else { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), an = Math.atan2(b[1] - a[1], b[0] - a[0]), my = (a[1] + b[1]) / 2; if (last) { zoomAt((a[0] + b[0]) / 2, my, d / last.d); if (D.d3) turn(-Math.atan2(Math.sin(an - last.an), Math.cos(an - last.an)), -(my - last.my) * 0.005); } last = { d, an, my }; moved = 99; }
+  });
+  const up = e => { const had = P.delete(e.pointerId); last = null; if (lite) ask(); if (!had || e.type !== 'pointerup' || moved > 5 || P.size) return; cam(); const q = at(e), gp = gnd(...q), ll = [gp[0], xrLat(gp[1])]; if (D.mode) { on.click?.(ll); return; } if (!zoomed()) { const o = D.objs.find(z => { pj(z.x, z.y); return Math.abs(C.X - q[0]) < 18 && q[1] - C.Y < 16 && C.Y - q[1] < (C.flat ? 18 : 84); }); if (o) { on.obj?.(o.key); return; } } const all = [], i = hit(...q, all), N = D.net, near = (o, r) => { if (!o) return false; pj(o.x, o.y, !C.flat && town ? town.pz(V.k / town.m) * rise() : 0); return Math.hypot(C.X - q[0], C.Y - q[1]) < r; };
+    if (N && zoomed() && near(N.gts, 16)) { on.gts?.(); return; } if (N && V.k > (!C.flat && town ? 30000 : 14000) && !D.off.has('regs')) { const g = N.regs.find(z => near(z, 12)); if (g) { on.reg?.(g.i); return; } } on.pick?.(i, all); };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => on.hover?.(-1, [0, 0]));
+  cv.addEventListener('wheel', e => { if (!e.ctrlKey && !host.classList.contains('xa-live') && document.activeElement !== cv) return; e.preventDefault(); zoomAt(...at(e), Math.exp(-e.deltaY * 0.0016)); }, { passive: false });
+  cv.addEventListener('dblclick', e => { if (!D.mode) zoomAt(...at(e), 2); });
+  cv.addEventListener('keydown', e => { const s = 60, k = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key]; if (k && e.shiftKey && D.d3) { turn(k[0] * 0.003, -k[1] * 0.002); e.preventDefault(); } else if (k) { stop(); V.x += (k[0] * C.cb - k[1] * C.sb) / V.k; V.y -= (k[1] * C.cb + k[0] * C.sb) / V.k; ask(); e.preventDefault(); } else if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.5); else if (e.key === '-') zoomAt(W / 2, H / 2, 1 / 1.5); });
+  const ro = new ResizeObserver(size); ro.observe(host);
+  const api = {
+    V, D, R, ask, hit, col: () => T,
+    /** Харита нуқтаси экранда (синов ва тугмалар учун). */
+    scr: p => { cam(); pj(p[0], xrY(p[1])); return [C.X, C.Y]; }, relief: () => !!ter,
+    /** 3D ни ёқиш / ўчириш; север — бурилишни нолга. */
+    d3(on, ms) { D.d3 = on; fly({ pitch: on ? 0.92 : 0, bear: 0 }, ms); }, north() { fly({ bear: 0, pitch: D.d3 ? 0.92 : 0 }, 500); },
+    theme(k) { T = XR_TH[k] || XR_TH.kun; ask(); }, zoom: f => fly({ k: Math.max(24, Math.min(500000, V.k * f)) }, 260),
+    home(ms = 1100) { if (W) fly({ x: 64.6, y: xrY(D.d3 ? 41.1 : 41.35), k: Math.min(W / 17.6, H / (D.d3 ? 9 : 11.6)), bear: 0, pitch: D.d3 ? 0.92 : 0 }, ms); },
+    fit(pts, pad = 40) { if (!pts.length || !W) return; const X = pts.map(p => p[0]), Y = pts.map(p => xrY(p[1])), a = Math.min(...X), b = Math.max(...X), c = Math.min(...Y), d = Math.max(...Y); fly({ x: (a + b) / 2, y: (c + d) / 2, k: Math.max(1600, Math.min(120000, (W - 2 * pad) / (b - a || 1e-6), (H - 2 * pad) / (d - c || 1e-6))) }, 1300); },
+    /** Тармоқнинг зич қисми: шаҳарга қия ва бурилган кўриниш. */
+    core(pts, ms = 1900) { if (pts.length && W) fly({ ...core(pts), ...(D.d3 ? { pitch: 0.98, bear: -0.42 } : {}) }, ms); },
+    /** Намойиш: мамлакат → шаҳар → кўчалар → секин айланиш. */
+    tour(pts) { if (!pts.length || !W) return; if (!D.d3) return; const c = core(pts); api.home(0); setTimeout(() => { if (!dead) fly({ ...c, k: c.k * 0.55, pitch: 0.8, bear: 0 }, 4200, () => fly({ ...c, k: c.k * 1.9, pitch: 1.05, bear: -0.6 }, 3600, orbit)); }, 900); },
+    setUz(u) { const mk = r => xrLine(xrDec(r)), big = l => (l.b[2] - l.b[0]) * (l.b[3] - l.b[1]), ad = f => { const l = f.r.map(mk), m = l.reduce((a, b) => (big(b) > big(a) ? b : a)), n = m.a.length / 2; let x = 0, y = 0; for (let i = 0; i < n; i++) { x += m.a[2 * i]; y += m.a[2 * i + 1]; } return { l, x: x / n, y: y / n, t: f.t || f.n }; };
+      D.uz = { adm0: u.adm0.map(mk), adm1: u.adm1.filter(f => f.r.length).map(ad), adm2: u.adm2.filter(f => f.r.length).map(ad), roads: u.roads.map(mk), places: u.places.map(p => ({ ...p, y: xrY(p.y) })).sort((a, b) => b.c - a.c || b.p - a.p) }; ask();
+      if (u.dem) x3Dem(u.dem).then(d => { if (dead) return; dem = d; try { ter = x3Terrain(gc, d, D.uz.adm0, u.sat, ask); } catch (e) { console.warn(e); ter = null; } ask(); }).catch(e => console.warn(e)); },
+    addCity(c) { if (D.city.some(q => q.key === c.key)) return; const lines = c.lines.map(l => ({ c: l.c, n: l.n, ...xrLine(l.p) })), b = lines.reduce((m, l) => [Math.min(m[0], l.b[0]), Math.min(m[1], l.b[1]), Math.max(m[2], l.b[2]), Math.max(m[3], l.b[3])], [180, 90, -180, -90]); D.city.push({ key: c.key, b, lines, names: c.names.map(n => lat(n[0]).replace(/\s*(ko.?chasi|улица|кучаси)\s*/i, ' ').trim()) }); ask(); },
+    setNet(n) { D.net = n && { ...n, lines: n.lines.map(l => ({ ...l, g: xrLine(l.P) })), names: n.names.map(s => ({ t: s.t, key: s.key, g: xrLine(s.P) })), regs: n.regs.map(r => ({ ...r, y: xrY(r.y) })), plus: (n.plus || []).map(q => ({ t: q.t, g: xrLine(q.P) })), cuts: (n.cuts || []).map(r => ({ ...r, y: xrY(r.y) })), zones: n.zones.map(z => ({ ...z, y: xrY(z.y) })), gts: n.gts && { ...n.gts, y: xrY(n.gts.y) } }; mk = '?'; for (const t of towns.values()) if (D.net) { const c = D.net.from; t.net(D.net.lines, c && [c[0], xrY(c[1])], D.net.regs, D.net.gts); } ask(); },
+    /** 3D шаҳар маълумоти (бинолар) — addCity дан кейин. */
+    addTown(key, d, x = {}) { const c = D.city.find(q => q.key === key); if (!gl?.texStorage2D || !c || towns.has(key) || !d) return; try { const t = x4City(gl, d, c.lines, xrY(d.o[1]), { ...x, ready: ask }); t.key = key; towns.set(key, t); if (D.net) t.net(D.net.lines, null, D.net.regs, D.net.gts); mk = '?'; } catch (e) { console.warn(e); } ask(); },
+    town: () => town && { n: town.n, slow: slowGl, low, passes: town.passes(), trees: town.trees, tris: town.tris },
+    setObjs(o) { D.objs = o.map(q => ({ ...q, y: xrY(q.y) })); ask(); },
+    destroy() { dead = true; stop(); if (tick) cancelAnimationFrame(tick); gc.remove(); ro.disconnect(); cv.remove(); },
+  };
+  cv.xr = api; return api;                                 // xr — синов учун
+}
+
+return { XR_COL, XR_TH, xrMap };
+})();
+const { XR_COL, XR_TH, xrMap } = __m_xar_map_js;
+
+// ===== app_xarita.js =====
+const __m_app_xarita_js = (() => {
+// «02 Газ тармоғи харитаси»: Excel юкланганда қувурлар Ўзбекистон харитасида ҳақиқий кўчалар бўйлаб чизилади ва ҳисоб
+// натижаси бўйича бўялади (яшил — газ етади, сариқ — чегарада, қизил — етмайди). Ёнида — кўрсаткичлар ва диаграммалар.
+// Жойлашув объект бўйича базада сақланади (xar_db.js): кейинги обследованиеда фақат босим ва ҳолат янгиланади.
+// Ҳолатлар netviz.js (vizData) билан бир хил — рақамлар бошқа экранлардагига тенг. Модель ва ҳисоб ўзгармайди.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const XA_VER = 'osm-2026-12-22/2', xaE = escHtml, xaF = (v, d = 0) => (Number.isFinite(v) ? v.toLocaleString('ru-RU', { maximumFractionDigits: d, minimumFractionDigits: 0 }) : '—');
+const XA_ST = { ok: 'Газ яхши етади', warn: 'Чегарада', bad: 'Газ етмайди', none: 'Маълумот йўқ', cut: 'Узилган' };
+const XA_REG = { 'Andijan Region': 'Андижон', 'Namangan Region': 'Наманган', 'Fergana Region': 'Фарғона', 'Republic of Karakalpakstan': 'Қорақалпоғистон', 'Xorazm Region': 'Хоразм', 'Navoiy Region': 'Навоий', 'Surxondaryo Region': 'Сурхондарё', 'Samarqand Region': 'Самарқанд', 'Tashkent Region': 'Тошкент вилояти', 'Sirdaryo Region': 'Сирдарё', 'Jizzakh Region': 'Жиззах', 'Bukhara Region': 'Бухоро', 'Qashqadaryo Region': 'Қашқадарё', Tashkent: 'Тошкент' };
+const A = { el: null, map: null, data: null, graphs: new Map(), key: '', R: null, M: null, si: 0, pl: null, D: null, rec: null, lines: [], sel: '', task: null, busy: '', note: '', tick: 0, view: '', all: [] };
+const xq = s => A.el.querySelector(s);
+const xaB64 = t => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/\s+/g, '')), c => c.charCodeAt(0))));
+async function xaData() {
+  if (A.data) return A.data;
+  const [u, c] = await Promise.all([loadBlock('gaz-xarita-uz'), loadBlock('gaz-xarita-shahar')]); if (!u || !c) throw new Error('харита маълумоти юкланмади');
+  const uz = xaB64(u), sh = xaB64(c); try { const s = await xaSat(); if (s) uz.sat = s.uz.i; } catch (e) { console.warn(e); } uz.adm1.forEach(f => { f.t = lat(XA_REG[f.n] || f.n); });
+  A.data = { uz, cities: sh.cities }; return A.data;
+}
+/** 3D шаҳар (бинолар) — керак бўлганда, фонда. */
+const xaSat = () => (A.sat ||= loadBlock('gaz-xarita-sputnik').then(t => (t ? xaB64(t) : null)).catch(() => null));
+async function xaTown(key) { try { A.bino ||= loadBlock('gaz-xarita-bino').then(t => (t ? xaB64(t).cities : {})); A.mod ||= loadBlock('gaz-xarita-model').then(t => (t ? xaB64(t) : null)).catch(() => null); const [b, s, mod] = await Promise.all([A.bino, xaSat(), A.mod]), d = b[key]; if (d) A.map.addTown(key, d, { sat: s?.cities[key], mod }); } catch (e) { console.warn(e); } }
+const xaGraph = key => { if (!A.graphs.has(key)) { const raw = A.data.cities.find(c => c.key === key), pack = xnPack(raw); A.graphs.set(key, { pack, G: xnGraph(pack) }); A.map.addCity(pack); xaTown(key); } return A.graphs.get(key); };
+const xaCls = r => (!r || r.st === 'nodata' || r.st === 'nosrc' ? 'none' : r.st === 'bad' || r.st === 'dead' ? 'bad' : r.st === 'warn' ? 'warn' : 'ok');
+/** 3D баландлиги: 300 мм сув уст. = 1; ўрта босим — тўлиқ баландлик; босим йўқ — деярли ерда. */
+const xaHp = r => (!r || !Number.isFinite(r.P) ? 0.04 : r.stage === 'low' ? Math.max(0.04, Math.min(1, r.P / KPA_PER_MMH2O / 300)) : 1);
+const xaWait = t => { A.busy = t; const b = xq('.xa-wait'); b.classList.toggle('xa-soft', !!A.pl); b.hidden = !t; b.textContent = t; return new Promise(r => requestAnimationFrame(() => setTimeout(r, 20))); };
+
+/** Харита элементи — битта (бош экран қайта чизилганда ҳам ўчмайди, фақат жойига уланади). */
+function xaHost() {
+  if (A.el) return A.el;
+  const el = A.el = document.createElement('div'); el.className = 'xa';
+  el.innerHTML = `<style>${XA_CSS}</style>
+  <div class="xa-bar"><button type="button" class="xa-main" data-xa="file">Excel юклаш</button><input type="file" class="xa-file" id="xaFile" accept=".xlsx,.xls,.xlsm" hidden aria-label="Тармоқ Excel файли">
+    <label>Объект <select data-xs="obj" aria-label="Объект"></select></label><label class="xa-modew">Режим <select data-xs="mode" aria-label="Ҳисоб режими"></select></label>
+    <span class="xa-sp"></span><button type="button" data-xa="base">База</button><button type="button" data-xa="tour" title="Мамлакатдан кўчагача учиб кўрсатиш; тўхтатиш — харитага босинг">Намойиш</button><button type="button" data-xa="full" title="Харитани катта экранда кўриш">Катта экран</button></div>
+  <div class="xa-base" hidden></div><div class="xa-note" role="status" hidden></div>
+  <div class="xa-body"><div class="xa-map"><div class="xa-wait" hidden></div>
+      <div class="xa-zoom"><button type="button" data-xa="in" aria-label="Яқинлаштириш"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button><button type="button" data-xa="out" aria-label="Узоқлаштириш"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10"/></svg></button><button type="button" data-xa="net" title="Тармоққа" aria-label="Тармоққа"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg></button><button type="button" data-xa="uz" title="Ўзбекистон" aria-label="Бутун Ўзбекистон">UZ</button><button type="button" data-xa="d3" aria-pressed="true" title="3D кўриниш. Айлантириш: ўнг тугма ёки Shift билан суриш; телефонда — икки бармоқ">3D</button><button type="button" data-xa="north" title="Шимолга қаратиш" aria-label="Шимолга қаратиш"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 1l3.2 7H4.8z" fill="#d5372f"/><path d="M8 15l3.2-7H4.8z" fill="currentColor" opacity=".45"/></svg></button><button type="button" data-xa="theme" title="Харита фони: ёруғ / қоронғи" aria-label="Харита фонини алмаштириш"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2a6 6 0 1 0 0 12zM8 2a6 6 0 0 1 0 12"/></svg></button></div>
+      <details class="xa-leg"><summary>Белгилар</summary><div></div></details><div class="xa-tip" hidden></div><div class="xa-task" hidden></div><div class="xa-scale"><i></i><span></span></div><details class="xa-src"><summary>© OpenStreetMap, Microsoft, EOX/Copernicus</summary><p>© OpenStreetMap contributors (ODbL) · geoBoundaries, OCHA (CC BY IGO) · бинолар: OSM, Microsoft (ODbL) · рельеф: SRTM/GMTED (USGS), Tilezen · сунъий йўлдош расми: EOxCloudless, EOX IT Services GmbH (modified Copernicus Sentinel data 2016, CC BY 4.0)</p></details></div>
+    <aside class="xa-side"></aside></div><div class="xa-charts"></div>`;
+  A.map = xrMap(xq('.xa-map'), { pick: (i, all) => xaPick(i, all), reg: i => xaNode('reg', i), gts: () => xaNode('gts'), click: p => xaClick(p), hover: xaHover, view: xaScale, hold: () => !!(S.calcPending || S.busy || A.busy), obj: k => xaOpen(k) });
+  xq('.xa-leg').open = window.innerWidth > 560; let th = 'kun'; try { th = localStorage.getItem('gaz_xarita_fon3') === 'tun' ? 'tun' : 'kun'; } catch { /* ёпиқ муҳит — қоронғи фон */ } xaTheme(th); let d3 = true; try { d3 = localStorage.getItem('gaz_xarita_3d') !== '0'; } catch { /* ёпиқ муҳит */ } xa3d(d3, 0);
+  el.addEventListener('click', e => { const b = e.target.closest('[data-xa]'); if (b) { e.stopPropagation(); xaAct(b.dataset.xa, b); } });
+  el.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.id === 'xaFile') { const f = t.files?.[0]; t.value = ''; if (f) await xaLoad(f); } else if (t.classList.contains('xa-imp')) { const f = t.files?.[0]; t.value = ''; if (f) await xaImport(f); } else if (t.dataset.xs === 'obj') xaOpen(t.value); else if (t.dataset.xs === 'mode') { A.si = +t.value; A.R = null; xaSync(); } else if (t.dataset.xl) { const o = A.map.D.off; if (t.checked) o.delete(t.dataset.xl); else o.add(t.dataset.xl); A.map.ask(); }
+    e.stopPropagation();
+  });
+  const pre = e => { const l = e.target.closest?.('[data-xc]'); xaPre(l ? +l.dataset.xc : -1); }; el.addEventListener('pointerover', pre); el.addEventListener('focusin', pre);
+  el.addEventListener('keydown', e => { if (e.key === 'Escape' && (A.task || el.classList.contains('xa-fs'))) { e.stopPropagation(); e.preventDefault(); if (A.task) xaTask(null); else xaFull(false); } });
+  bgHold.on = () => !document.hidden && !!A.el?.getClientRects().length;
+  xaLegend(); xaSide(); xaStart();
+  return el;
+}
+async function xaStart() {
+  await xaWait('Харита юкланмоқда…');
+  try { const d = await xaData(); A.map.setUz(d.uz); A.all = await xdAll().catch(() => []); xaObjs(); await xaWait(''); } catch (e) { console.warn(e); await xaWait('Харита маълумоти юкланмади — саҳифани янгиланг'); return; }
+  A.tick = setInterval(() => {
+    if (A.busy || !A.el.getClientRects().length) return;      // offsetParent эмас: катта экранда (fixed) у доим бўш
+    const b = xq('.xa-wait'), w = !!(S.calcPending && S.M && !S.isSample && !A.view); if (w === b.hidden) { b.hidden = !w; b.classList.toggle('xa-soft', !!A.pl); b.textContent = 'Тармоқ ҳисобланмоқда…'; }
+    xaSync();
+  }, 700); xaSync();
+}
+/** Excel да хато туфайли ҳисоб бажарилмаган модель: харитага фақат жойлашув чиқади (ҳолат — «маълумот йўқ»). */
+function xaDraft(M) {
+  if (!M?.nodes?.length || S.isSample || S.calcPending || S.results?.length || M.cut?.length) { A.dw = null; return null; }
+  if (A.dw?.M !== M) A.dw = { M, t: Date.now() }; if (Date.now() - A.dw.t < 2500) return null;   // ҳисоб бошланишига вақт
+  return (A.dw.R ||= { draft: true, nodes: M.nodes.map(() => ({ st: 'nodata' })), pipes: M.pipes.map(() => ({ active: true })) });
+}
+/** Модель ёки натижа ўзгарган бўлса — харита янгиланади. */
+async function xaSync() {
+  const M = S.M, R = S.results?.[A.si] || S.results?.[0] || xaDraft(M); if (!M?.nodes?.length || !R?.nodes || S.isSample || S.calcPending || A.busy || R === A.R) return;
+  const same = A.pl && A.M && M.pipes === A.M.pipes && M.regs === A.M.regs && !A.view;   // узиш ёки режим: қувурлар жойи ўзгармаган
+  await xaWait(same ? 'Харита янгиланмоқда…' : 'Қувурлар кўчаларга жойланмоқда…');
+  try { A.R = R; if (M !== A.M) { A.M = M; if (!same) { A.sel = ''; A.view = ''; A.cand = null; } } await xaPlaceNow(!same, same); } catch (e) { console.warn(e); xaNote(`Харитага жойлаб бўлмади: ${e?.message || e}`); }
+  await xaWait('');
+}
+async function xaPlaceNow(fit, same = false) {
+  const M = A.M, R = A.R, key = xdKey(M), old = await xdGet(key).catch(() => null), city = (old?.city && A.data.cities.find(c => c.key === old.city)) || xnCity(M, A.data.cities);
+  A.key = key; A.D = vizData(M, R); A.X = xcScheme(A.D);
+  if (!city) { A.pl = null; A.lines = []; A.map.setNet(null); xaNote(`«${M.meta?.obj || '—'}» қайси шаҳарда экани аниқланмади: кўча харитаси ҳозирча ${A.data.cities.map(c => c.title).join(', ')} учун бор. Диаграммалар тўлиқ, харитада жойлаш учун кўча харитаси керак.`); xaSide(); xaCharts(); return; }
+  const { pack, G } = xaGraph(city.key), all0 = await xdAll().catch(() => []), user = xdUser(all0, city.key, old?.user), auto = old?.auto?.ver === XA_VER ? old.auto.streets : {};
+  const pl = A.pl = same ? A.pl : xnPlace(M, pack, G, { streets: { ...auto, ...user.streets }, gts: user.gts });
+  const bySt = new Map(A.D.streets.map(s => [s.sid, s])), N = M.nodes; pl.by = new Map();
+  for (const s of pl.streets) { const n = N[s.nodes.find(i => bySt.has(N[i].streetId))], v = n && bySt.get(n.streetId); s.v = v || null; s.cls = s.nodes.every(i => N[i].cutOff) ? 'cut' : v?.cls || 'none'; pl.by.set(s.key, s); }
+  const nid = new Map(N.map((n, i) => [String(n.id).trim(), i]));
+  A.lines = pl.lines.map(l => { const p = M.pipes[l.e] || {}, b = l.v, q = num(R.pipes?.[l.e]?.Q) || 0; return { ...l, key: l.key || '', d: num(p.d) || 0, L: num(p.L) || 0, b, cls: N[b]?.cutOff || (l.e >= 0 && M.cut?.length && isCut(M, p.id)) ? 'cut' : R.pipes?.[l.e]?.active === false ? 'none' : xaCls(R.nodes[b]), rev: l.fwd ? q < 0 : q > 0, pa: xaHp(R.nodes[nid.get(String(l.fwd ? p.from : p.to).trim())]), pb: xaHp(R.nodes[b]) }; });
+  // база: жойлашув ва шу обследование натижаси
+  const cls = Object.fromEntries(pl.streets.map(s => [s.key, s.cls])), geo = xnGeometry(pl), rec0 = old || { key, title: String(M.meta?.obj || M.meta?.dist || 'Объект'), city: city.key, user };
+  const r5 = P => P.map(p => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
+  let rec = { ...rec0, user, city: city.key, at: new Date().toISOString(), c: r5([pl.zones.find(z => z.pos)?.pos || pack.c])[0], auto: { ver: XA_VER, streets: Object.fromEntries(Object.entries(geo.streets).filter(([, v]) => v.src !== 'user')) },
+    lines: A.lines.map(l => ({ P: r5(l.P), d: l.d, L: l.L, link: l.link, main: !!l.main, key: l.key })), streets: pl.streets.map(s => ({ key: s.key, name: s.name, zone: s.zone })) };
+  A.cnt = A.D.cnt; A.zc = null; A.nOff = 0;
+  if (M.cut?.length) {                                        // узилган кўчалар «етмайди» га қўшилмайди
+    const off = new Map(); for (const n of N) if (n.streetId) off.set(n.streetId, (off.get(n.streetId) ?? true) && !!n.cutOff);
+    const L = A.D.streets.filter(s => !off.get(s.sid)); A.nOff = A.D.streets.length - L.length; A.cnt = { ...A.D.cnt, ...xaCnt(L) }; A.zc = new Map(); for (const s of L) { if (!A.zc.has(s.mfy)) A.zc.set(s.mfy, []); A.zc.get(s.mfy).push(s); }
+  }
+  if (A.si === 0 && !M.cut?.length && !R.draft) rec = xdSurvey(rec, { id: String(M.meta?.srcHash || S.fileName || 'joriy'), ...xdDate(S.fileName || M.meta?.srcFile, M.meta), file: String(S.fileName || M.meta?.srcFile || ''), cnt: { ...A.D.cnt }, short: num(A.D.kpi.short) || 0, cls });
+  A.rec = rec; try { await xdPut(rec); } catch (e) { console.warn(e); xaNote(`Базага ёзилмади: ${e?.message || e}`); }
+  A.all = await xdAll().catch(() => [rec]);
+  xaShow(fit); xaNote(xaWarn());
+}
+function xaWarn() {
+  const t = []; if (A.R?.draft) { const n = S.valid?.blocking?.length || 0; t.push(`Ҳисоб бажарилмаган${n ? `: Excel да ${n} та банд тузатилиши керак` : ''}. Харитада тармоқнинг жойи кўрсатилган, газ ҳолати номаълум (кулранг).`); } if (A.pl?.kmAsM) t.push(`Excel да «ГТСдан МФЙгача» узунлик ${A.pl.kmAsM} та МФЙ да км да ёзилган кўринади (масалан 3,3), лекин устун — метр. Ҳисоб уни метр деб олади, шунинг учун босим ҳақиқийдан юқори чиқиши мумкин. Файлда метрга ўтказинг.`);
+  if (A.pl && !A.pl.streets.some(s => s.line)) t.push('Бу файлдаги кўча номлари харитада топилмади (масалан, фақат «6-кичик туман» деб ёзилган). Ҳар бирининг жойини бир марта «Кўрсатиш» орқали белгиланг — база уни сақлайди.');
+  return t.join(' ');
+}
+const xaNote = t => { const n = xq('.xa-note'); n.hidden = !t; n.textContent = t || ''; };
+/** Чизиш: модель (A.pl) ёки базадаги объект (A.view). */
+const xaCnt = L => { const c = { ok: 0, warn: 0, bad: 0 }; for (const s of L) if (s.cls in c) c[s.cls]++; return c; };
+function xaShow(fit) {
+  const pl = A.pl; let net;
+  if (A.view) { const r = A.rec, sv = r.surveys?.[r.surveys.length - 1], c = sv?.cls || {}; A.lines = (r.lines || []).map(l => ({ ...l, cls: c[l.key] || 'none' })); net = { lines: A.lines, regs: [], zones: [], gts: null, names: (r.streets || []).map(s => ({ t: lat(s.name), P: (r.user?.streets?.[s.key] || r.auto?.streets?.[s.key])?.line })).filter(s => s.P) }; } else if (pl) {
+    const M = A.M, id = new Map(M.nodes.map((n, i) => [String(n.id).trim(), i])), regs = (M.regs || []).map((g, i) => { const p = pl.pos[id.get(String(g.out).trim())]; return p && { i, x: p[0], y: p[1], grp: /ГРП|GRP/i.test(String(g.type || g.id)) }; }).filter(Boolean), has = new Set(A.lines.filter(l => !l.link).map(l => l.key));
+    const cs = new Set((M.cut || []).flatMap(idsOf)), at = new Map(), rp = new Map(regs.map(r => [String(M.regs[r.i].id), r])); for (const l of A.lines) if (l.e >= 0) { const q = String(M.pipes[l.e].id); if (cs.has(q) && !at.has(q)) at.set(q, l.P[0]); }
+    const cuts = [...cs].map(q => (at.has(q) ? { x: at.get(q)[0], y: at.get(q)[1] } : rp.get(q))).filter(Boolean);
+    // бўшаган газни олган кўчалар (2D схемадаги «+Δ м³/соат» билан бир хил; 1-режим)
+    const C = A.si === 0 ? xcGains() : null, nk = new Map(); A.gn = C; A.gk = g => nk.get(`${g.name}|${g.mfy}`) || ''; if (C) for (const s of pl.streets) for (const q of s.nodes) nk.set(`${M.nodes[q].name || ''}|${M.nodes[q].zone || ''}`, s.key);
+    const G = (C?.red?.gains || []).map(g => ({ g, s: pl.by.get(A.gk(g)) })).filter(q => q.s?.line), gain = new Set(G.map(q => q.s.key)), plus = G.map(q => ({ P: q.s.line, t: lat(`+${xaF(q.g.d, 1)} м³/соат`) }));
+    net = { from: A.from, lines: A.lines, regs, cuts, gain, plus, zones: pl.zones.filter(z => z.pos).map(z => ({ x: z.pos[0], y: z.pos[1], t: lat(z.name), cnt: xaCnt(pl.streets.filter(s => s.zone === z.name)) })), names: pl.streets.filter(s => s.line && has.has(s.key)).map(s => ({ key: s.key, t: lat(s.name), P: s.line })), gts: pl.gts.src === 'none' ? null : { x: pl.gts.pos[0], y: pl.gts.pos[1], sure: pl.gts.src === 'base', t: lat(pl.gts.src === 'base' ? 'ГТС' : 'ГТС (жойи тахминий)') } };
+  }
+  A.map.D.sel = A.sel; A.map.setNet(net || null); xaObjs(); xaLegend(); xaSide(); xaCharts();
+  if (fit) { const p = xaPts(); if (p.length && A.map.D.d3) A.map.core(p); else xaFit(); }
+}
+const xaPts = () => A.lines.filter(l => !l.main && !l.link).flatMap(l => [l.P[0], l.P[l.P.length - 1]]);
+const xaFit = () => { const p = A.lines.filter(l => !l.main && !l.link).flatMap(l => [l.P[0], l.P[l.P.length - 1]]); if (p.length) A.map.fit(p); else if (A.data?.cities) { const c = A.data.cities.find(q => q.key === A.rec?.city)?.c; if (c) A.map.fit([[c[0] - 0.045, c[1] - 0.035], [c[0] + 0.045, c[1] + 0.035]]); } };
+function xaObjs() {
+  const cur = A.view || (A.pl ? A.key : ''), s = xq('[data-xs="obj"]');
+  s.innerHTML = `<option value="">— Ўзбекистон —</option>${A.all.map(o => `<option value="${xaE(o.key)}"${o.key === cur ? ' selected' : ''}>${xaE(o.title)}</option>`).join('')}`;
+  const m = xq('[data-xs="mode"]'), sc = A.view || !A.M ? [] : A.M.scen || []; xq('.xa-modew').hidden = sc.length < 2; m.innerHTML = sc.map((x, i) => `<option value="${i}"${i === A.si ? ' selected' : ''}>${xaE(x.name)}</option>`).join('');
+  A.map.setObjs(A.all.filter(o => o.c && o.surveys?.length).map(o => ({ key: o.key, x: o.c[0], y: o.c[1], t: lat(o.title), cnt: o.surveys[o.surveys.length - 1].cnt })).concat(A.data.cities.filter(c => !A.all.some(o => o.city === c.key && o.c && o.surveys?.length)).map(c => ({ key: `city:${c.key}`, x: c.c[0], y: c.c[1], t: lat(c.title), cnt: { ok: 0, warn: 0, bad: 0 } }))));
+}
+async function xaOpen(k) {
+  A.sel = ''; A.map.D.sel = '';
+  if (!k) { A.map.home(); return; }
+  if (k.startsWith('city:')) { const c = A.data.cities.find(q => q.key === k.slice(5)); if (!c) return; xaGraph(c.key); const [x, y] = c.c, d = 0.012; A.map.core([[x - d, y - d], [x - d, y + d], [x, y], [x + d, y - d], [x + d, y + d]]); return; }
+  if (A.pl && k === A.key) { A.view = ''; A.rec = A.all.find(o => o.key === k) || A.rec; xaShow(true); return; }
+  const r = await xdGet(k); if (!r) return; if (A.data.cities.some(c => c.key === r.city)) xaGraph(r.city); A.view = k; A.rec = r; xaShow(true); xaNote('Базадаги жойлашув. Ранглар — охирги обследование бўйича; янги обследование Excel ини юкласангиз, қувурлар жойида қолади, босим ва ранглар янгиланади.');
+}
+async function xaLoad(f) {
+  if (typeof window.__gazHandleFile !== 'function') return;
+  await xaWait(`«${f.name}» ўқилмоқда ва ҳисобланмоқда…`); const was = S.M; A.si = 0; A.view = '';
+  try { await window.__gazHandleFile(f); } catch (e) { console.warn(e); xaNote(`Файл ўқилмади: ${e?.message || e}`); }
+  await xaWait(''); if (S.M === was) xaNote('Файл қабул қилинмади — сабаби асосий ойнада кўрсатилган. Харита ўзгармади.'); else { A.R = null; xaSync(); }
+}
+async function xaImport(f) {
+  try { const L = xdParse(await f.text()); for (const o of L) { const old = await xdGet(o.key); await xdPut(old ? { ...o, user: { ...o.user, streets: { ...o.user.streets, ...old.user?.streets }, ...(old.user?.gts ? { gts: old.user.gts } : {}) } } : o); } A.all = await xdAll(); xaObjs(); xaBase(true); toast(`Базага қўшилди: ${L.length} та объект`); } catch (e) { toast(`База файли ўқилмади: ${e?.message || e}`, 7000); }
+}
+function xaBase(open = xq('.xa-base').hidden) {
+  const b = xq('.xa-base'); b.hidden = !open; if (!open) return;
+  b.innerHTML = `<div class="xa-bh"><b>Жойлашув базаси</b><span>${xdClosed() ? 'Ёпиқ нусха: фақат шу вкладка хотирасида' : 'Шу браузерда сақланади. Бошқа компьютерга — файл орқали'}</span><button type="button" data-xa="exp"${A.all.length ? '' : ' disabled'}>Файлга олиш</button><label class="xa-btn">Файлдан қўшиш<input type="file" class="xa-imp" accept=".json" hidden></label></div>
+  ${A.all.length ? `<table><thead><tr><th>Объект</th><th>Кўчалар (харитада)</th><th>Қувур, та</th><th>Обследование</th><th>Охиргиси</th><th></th></tr></thead><tbody>${A.all.map(o => { const n = o.streets?.length || 0, m = (o.streets || []).filter(s => o.user?.streets?.[s.key] || o.auto?.streets?.[s.key]).length, v = o.surveys?.[o.surveys.length - 1]; return `<tr><td>${xaE(o.title)}</td><td>${m} / ${n}</td><td>${xaF(new Set((o.lines || []).filter(l => !l.link)).size)}</td><td>${o.surveys?.length || 0}</td><td>${v ? `${xaE(v.at.slice(0, 10))} · ${v.cnt.ok} / ${v.cnt.warn} / ${v.cnt.bad}` : '—'}</td><td><button type="button" data-xa="open:${xaE(o.key)}">Очиш</button></td></tr>`; }).join('')}</tbody></table>` : '<p>База бўш. Excel юкланганда объект ўзи қўшилади.</p>'}`;
+}
+/** Харита фони: ёруғ / қоронғи (браузерда эслаб қолинади). */
+function xaTheme(k) { A.th = k; A.map.theme(k); xq('.xa-map').classList.toggle('xa-tun', k === 'tun'); try { localStorage.setItem('gaz_xarita_fon3', k); } catch { /* сақланмаса — шу ойна учун */ } xaLegend(); }
+function xa3d(on, ms) { A.map.d3(on, ms); xaLegend(); xq('[data-xa="d3"]').setAttribute('aria-pressed', String(on)); try { localStorage.setItem('gaz_xarita_3d', on ? '1' : '0'); } catch { /* шу ойна учун */ } }
+function xaLegend() {
+  const off = A.map.D.off, i = (k, t, m) => `<label><input type="checkbox" data-xl="${k}"${off.has(k) ? '' : ' checked'}>${m}<span>${t}</span></label>`, ln = (c, d = '') => `<svg width="22" height="8" aria-hidden="true"><path d="M1 4h20" stroke="${c}" stroke-width="${d ? 1.6 : 4}" ${d ? `stroke-dasharray="${d}"` : ''}/></svg>`;
+  xq('.xa-leg > div').innerHTML = ['ok', 'warn', 'bad', 'none'].map(k => i(k, XA_ST[k], ln(A.map.col()[k]))).join('') + (A.M?.cut?.length ? i('cut', XA_ST.cut, ln(A.map.col().cut, '3 3')) : '') + (A.gn?.red?.gains?.length ? i('gain', 'Бўшаган газни олган', ln(A.map.col().gain)) : '') + i('link', 'Шартли трасса', ln(A.map.col().link, '4 3')) + i('regs', 'ГРП, ШРП', `<svg width="22" height="10" aria-hidden="true"><path d="M11 0l5 5-5 5-5-5z" fill="${A.map.col().reg}"/></svg>`) + (A.map.D.d3 && (A.pl || A.view) ? `<p>Уй ранги — энг яқин кўчанинг ҳолати<br>(60 м гача). Кулранг уй: маълумот йўқ ёки<br>кўчаси ҳали харитага қўйилмаган.${A.M?.cut?.length ? '<br>Тим қора уй: газ узилган.' : ''} Қават сони<br>номаълум уй 1 қаватли чизилган. Дарахтлар шартли.</p>` : '');
+}
+function xaScale({ mpp, bear }) { xq('[data-xa="north"] svg').style.transform = `rotate(${-bear}rad)`; const n = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000].filter(x => x / mpp < 110).pop() || 5; const s = xq('.xa-scale'); s.querySelector('i').style.width = `${n / mpp}px`; s.querySelector('span').textContent = lat(n >= 1000 ? `${n / 1000} км` : `${n} м`); }
+const xaP = (r, d) => { if (!r || !Number.isFinite(r.P)) return '—'; const f = r.stage === 'low' ? { text: xaF(r.P / KPA_PER_MMH2O, d ?? 0), unit: 'мм сув уст.' } : fmtPressure(r.P, { unit: 'kgf' }); return `${f.text} ${f.unit}`; };
+function xaHover(i, q) {
+  const t = xq('.xa-tip'), l = A.lines[i]; t.hidden = !l; if (!l) return; const s = A.pl && !A.view ? A.pl.by.get(l.key) : A.rec?.streets?.find(x => x.key === l.key), p = !A.view && A.M?.pipes[l.e], r = !A.view && A.R?.nodes[l.b];
+  t.innerHTML = `<b>${xaE(s?.name || (l.main ? p?.name : '') || 'Уланиш')}</b>${s?.zone ? `<span>${xaE(s.zone)}</span>` : ''}${l.d ? `<span>Ø${xaF(l.d)} мм · ${xaF(l.L, 1)} м</span>` : ''}${r ? `<span>Босим: ${xaP(r)}</span>` : ''}<span><i style="background:${XR_COL[l.cls]}"></i>${XA_ST[l.cls]}</span>`;
+  const w = xq('.xa-map').clientWidth; t.style.left = `${Math.min(q[0] + 14, w - 220)}px`; t.style.top = `${q[1] + 14}px`;
+}
+/** Босилган жой: кўча — карточка ва шу қувурни узиш; устма-уст ўтган трассалар — ҳар бири алоҳида йўналиш. */
+function xaPick(i, all = []) {
+  const l = A.lines[i]; A.cand = null;
+  if (l && !A.view && A.pl) {
+    const seen = new Set(), L = []; for (const j of [i, ...(l.link || l.main ? all : [])]) { const q = A.lines[j]; if (!q || (j !== i && !q.link && !q.main)) continue; if (q.e < 0) continue; const t = A.X.byPipe.get(idKey(String(A.M.pipes[q.e].id).trim())), st = j === i && !q.link && A.X.street.get(A.M.nodes[q.v]?.streetId);
+      for (const c of t ? [t.mfy, ...(j === i ? [t.trunk] : [])] : [st, xcPipe(A.M, q.e, q.v)]) if (c && !seen.has(`${c.kind}${c.id}`)) { seen.add(`${c.kind}${c.id}`); L.push(c); } }
+    A.cand = { L: L.slice(0, 40), title: 'Нимани узиш', note: l.link || l.main ? 'Шу ердан ўтадиган йўналишлар.' : 'Кўча — фақат шу кўчага газ берилмайди, қувур ундан кейингиларни таъминлайверади. Қувур — шу жойдан кейинги ҳаммаси газсиз қолади.' };
+  }
+  xaSel(l && !l.link && !l.main ? l.key : '');
+}
+/** ГТС ёки ГРП/ШРП босилди: ўзи ва ундан чиқувчи йўналишлар. */
+function xaNode(kind, i) {
+  if (A.view || !A.pl) return; const M = A.M;
+  if (kind === 'reg') { const g = M.regs[i]; A.cand = { L: [xcReg(g), ...(o => (o.length > 1 ? o : []))(xcOut(M, g.out, A.lines, A.X))], title: 'Регулятор ва ундан чиқувчи йўналишлар', note: '' }; } else { const G = xcGts(M); A.cand = { L: [G.c, ...[...G.gts].flatMap(k => xcOut(M, k, A.lines, A.X)).filter(c => c.kind === 'reg'), ...A.X.mfy.map(m => m.mfy)], title: 'ГТС дан чиқувчи йўналишлар', note: 'Рўйхатда устига борилса, газсиз қоладиган қисм харитада ажратилади.' }; }
+  xaSel('');
+}
+/** Олдиндан кўриш: узилса газсиз қоладиган қувурлар харитада ажратилади. */
+function xaPre(i) {
+  if (A.cutting && i >= 0) return;
+  if (i === A.preI) return; A.preI = i; const c = A.cand?.L[i]; let s = null;
+  if (c && A.M && !isCut(A.M, c.id)) { const k = xcPreview(A.M, c).keys; s = new Set(A.lines.filter(l => l.e >= 0 && k.has(idKey(String(A.M.nodes[l.v]?.id ?? '').trim()))).map(l => l.e)); }
+  A.map.D.pre = s; A.map.ask();
+}
+/** Узиш: аввал харитада дарҳол кўринади (узилган жойдан тўлқин бўлиб), кейин ҳисоб — рақам ва бўшаган газ тақсимоти. */
+async function xaCutDo(c) {
+  if (A.cutting) return; A.cutting = true; const on = isCut(A.M, c.id), keys = on ? null : xcPreview(A.M, c).keys; xaPre(-1);
+  if (keys?.size && A.map.D.d3) {
+    const hit = l => l.e >= 0 && keys.has(idKey(String(A.M.nodes[l.v]?.id ?? '').trim())), f = A.lines.find(l => hit(l) && !l.link && !l.main) || A.lines.find(hit);
+    A.from = f?.P[0] || null; A.lines = A.lines.map(l => (hit(l) ? { ...l, cls: 'cut' } : l)); xaShow(false); const b = xq('.xa-wait'); b.classList.add('xa-soft'); b.textContent = lat('Узилди. Газ қайта тақсимланмоқда…'); b.hidden = false; await new Promise(r => setTimeout(r, 1500));
+  }
+  xcToggle(c, () => { A.cutting = false; if (keys && !isCut(S.M, c.id)) { A.R = null; xaNote('Узиш бажарилмади: ҳисоб хато берди. Харита аввалги ҳолатда.'); } xaSync(); });
+}
+function xaSel(k, zoom = false) { A.sel = k; A.map.D.sel = k; A.map.ask(); xaSide(); if (k || A.cand) xq('.xa-side').scrollTop = 0; xaCharts(); if (zoom && k) { const L = A.lines.filter(l => l.key === k && !l.link).flatMap(l => l.P); if (L.length) A.map.fit(L, 120); } }
+
+/* ═══ қўлда жойлаш ═══ */
+function xaTask(t) { A.task = t; A.map.D.mode = t ? 'pick' : ''; A.map.D.draft = []; A.map.ask(); const b = xq('.xa-task'); b.hidden = !t; if (t) b.innerHTML = `<span>${xaE(t.text)}</span><button type="button" data-xa="cancel">Бекор қилиш</button>`; }
+async function xaClick(p) {
+  const t = A.task; if (!t) return;
+  if (t.kind === 'gts') { xaTask(null); await xaUser(u => { u.gts = p; }); return; }
+  if (!t.a) { t.a = p; A.map.D.draft = [p]; A.map.ask(); xq('.xa-task span').textContent = `«${t.name}»: энди кўчанинг охирини босинг`; return; }
+  const line = xnSnap(xaGraph(A.rec.city).G, t.a, p), key = t.key; xaTask(null);
+  await xaUser(u => { u.streets = { ...u.streets, [key]: { line, src: 'user', osm: '' } }; }); xaSel(key, true);
+}
+async function xaUser(fn) {
+  await xaWait('Базага ёзилмоқда…');
+  try { const r = await xdGet(A.key) || A.rec, u = { streets: {}, ...r.user }; fn(u); await xdPut({ ...r, user: u }); await xaPlaceNow(false); } catch (e) { console.warn(e); xaNote(`Сақланмади: ${e?.message || e}`); }
+  await xaWait('');
+}
+const xaFull = on => { A.el.classList.toggle('xa-fs', on); const b = xq('[data-xa="full"]'); b.textContent = on ? 'Кичрайтириш' : 'Катта экран'; };
+function xaAct(a) {
+  const i = a.indexOf(':'), cmd = i < 0 ? a : a.slice(0, i), arg = i < 0 ? '' : a.slice(i + 1), m = A.map;
+  if (cmd === 'file') xq('#xaFile').click(); else if (cmd === 'in') m.zoom(1.6); else if (cmd === 'out') m.zoom(1 / 1.6); else if (cmd === 'net') xaFit(); else if (cmd === 'uz') m.home(); else if (cmd === 'tour') { if (!m.D.d3) xa3d(true, 0); xq('.xa-map').scrollIntoView({ block: 'center' }); m.tour(xaPts()); } else if (cmd === 'd3') xa3d(!m.D.d3, 700); else if (cmd === 'north') m.north(); else if (cmd === 'theme') xaTheme(A.th === 'tun' ? 'kun' : 'tun'); else if (cmd === 'base') xaBase(); else if (cmd === 'full') xaFull(!A.el.classList.contains('xa-fs')); else if (cmd === 'cancel') xaTask(null); else if (cmd === 'open') xaOpen(arg); else if (cmd === 'sel') { A.cand = null; xaSel(arg, true); } else if (cmd === 'unsel') { A.cand = null; xaSel(''); } else if (cmd === 'cut') { const c = A.cand?.L[+arg]; if (c) xaCutDo(c); } else if (cmd === 'uncut') { const c = A.M?.cut?.[+arg]; if (c) xaCutDo(c); } else if (cmd === 'gtsdir') xaNode('gts'); else if (cmd === 'cutclear') { xaPre(-1); xcClear(() => xaSync()); }
+  else if (cmd === 'zone') { const L = A.lines.filter(l => !l.link && A.pl?.by.get(l.key)?.v?.mfy === arg).flatMap(l => l.P); if (L.length) m.fit(L); else toast('Бу МФЙ кўчалари харитада топилмаган', 4000); } else if (cmd === 'gts') xaTask({ kind: 'gts', text: 'Харитада ГТС турган жойни босинг' }); else if (cmd === 'put') { const s = A.pl.by.get(arg); if (s) xaTask({ kind: 'st', key: arg, name: s.name, text: `«${s.name}» (${s.zone}): кўчанинг бошини (газ келадиган томонни) босинг` }); } else if (cmd === 'auto') xaUser(u => { u.streets = { ...u.streets }; delete u.streets[arg]; }); else if (cmd === 'exp') saveFile('Xarita_bazasi.json', new Blob([xdExport(A.all)], { type: 'application/json' })).catch(e => toast(`Сақланмади: ${e?.message || e}`, 7000));
+}
+
+/* ═══ ён панель ва диаграммалар ═══ */
+const xaBarS = (c, h = 8) => { const n = c.ok + c.warn + c.bad || 1; return `<span class="xa-stk" style="height:${h}px">${['bad', 'warn', 'ok'].filter(k => c[k]).map(k => `<i style="flex:${c[k] / n};background:${XR_COL[k]}" title="${XA_ST[k]}: ${c[k]}"></i>`).join('')}</span>`; };
+/** Ҳисобга тўсқинлик қилаётган бандлар (Excel да тузатиладиган). */
+const xaBlock = () => { const L = S.valid?.blocking || []; return L.length ? `<div class="xa-cut"><b>Excel да тузатиш керак</b><ul>${L.slice(0, 6).map(b => `<li><span>${xaE(b.what || b.label || b.id)}</span></li>`).join('')}</ul><p class="xa-hint">Тузатилган файл юклангач, босим ҳисобланади, кўчалар бўялади ва узиб кўриш ишлайди.</p></div>` : ''; };
+function xaSide() {
+  const el = xq('.xa-side'), D = A.D, pl = A.pl;
+  if (!D && !A.view) { el.innerHTML = '<div class="xa-empty"><b>Тармоқ ҳали юкланмаган</b><p>«Excel юклаш» ни босинг: кўчалар номи бўйича харитадан топилади, қувурлар ўша кўчалар бўйлаб чизилади ва босим бўйича бўялади.</p></div>'; return; }
+  const cnt = A.view ? A.rec.surveys?.[A.rec.surveys.length - 1]?.cnt || { ok: 0, warn: 0, bad: 0 } : A.cnt || D.cnt, n = cnt.ok + cnt.warn + cnt.bad, off = !A.view && !!A.R?.draft;
+  let h = `<div class="xa-obj">${xaE(A.view ? A.rec.title : A.M.meta?.obj || 'Объект')}<small>${n || (A.view ? A.rec.streets?.length : pl?.streets.length) || 0} та кўча${A.view ? '' : ` · ${xaF(D.kpi.homes)} хонадон · ${xaF(D.kpi.Lkm, 1)} км қувур`}</small></div>
+  ${n ? '' : `<div class="xa-top"><strong>—</strong><span>ҳисоб бажарилмаган, газ ҳолати номаълум</span></div>${off ? xaBlock() : ''}`}`;
+  if (n) h += `<div class="xa-top"><strong>${xaF((100 * cnt.bad) / n)} %</strong><span>кўчага газ етарли бормайди</span></div>${xaBarS(cnt, 12)}
+  <div class="xa-st">${['ok', 'warn', 'bad'].map(k => `<div><i style="background:${XR_COL[k]}"></i><b>${cnt[k]}</b><span>${XA_ST[k]}</span><em>${n ? xaF((100 * cnt[k]) / n) : 0} %</em></div>`).join('')}</div>`;
+  if (!A.view && pl && !off) { h += xcState(A.M, A.nOff) + (A.gn && A.M.cut?.length ? xcGainHTML(A.gn, A.gk, k => !!A.pl.by.get(k)?.line) : ''); if (!A.cand) h += '<div class="xa-cut"><button type="button" data-xa="gtsdir">Узиб кўриш: ГТС йўналишлари</button><p class="xa-hint">Харитада қувур, ГРП ёки ШРП ни босиб ҳам узиш мумкин.</p></div>'; const c = A.cand; if (c?.L.length) h += xcRows(A.M, c.L, c.title, c.note).replace('</div>', '') + (A.sel ? '' : '<button type="button" data-xa="unsel">Рўйхатни ёпиш</button>') + '</div>'; }
+  const s = !A.view && A.sel && pl?.by.get(A.sel);
+  if (s) {
+    const L = A.lines.filter(l => l.key === s.key && !l.link), ds = [...new Set(L.map(l => l.d))].sort((a, b) => b - a), v = s.v, k = s.len && s.depth / s.len;
+    h += `<div class="xa-card"><button type="button" class="xa-x" data-xa="unsel" aria-label="Ёпиш">×</button><b>${xaE(s.name)}</b><small>${xaE(s.zone)}</small><dl><dt>Ҳолат</dt><dd><i style="background:${XR_COL[s.cls]}"></i>${XA_ST[s.cls]}</dd>
+    ${v ? `<dt>Энг паст босим</dt><dd>${v.minP === null ? '—' : `${xaF(v.minP / KPA_PER_MMH2O)} мм сув уст.`}</dd><dt>Газ етказилди</dt><dd>${v.qReq ? `${xaF((100 * v.qGot) / v.qReq)} %` : '—'}</dd><dt>Хонадон</dt><dd>${xaF(v.homes)}</dd>` : ''}<dt>Диаметр</dt><dd>${ds.map(d => `Ø${xaF(d)}`).join(', ') || '—'}</dd>
+    <dt>Қувур йўли (Excel)</dt><dd>${xaF(s.depth)} м</dd><dt>Кўча (харитада)</dt><dd>${s.line ? `${xaF(s.len)} м` : '—'}</dd><dt>Жойи</dt><dd>${s.src === 'user' ? 'қўлда кўрсатилган' : s.src === 'osm' ? `номи бўйича: ${xaE(s.osm)}` : s.src ? `ўхшаш ном: ${xaE(s.osm)}` : 'топилмаган'}</dd></dl>
+    ${k > 1.05 ? `<p class="xa-hint">Excel даги узунлик харитадаги кўчадан ${xaF(k, 1)} марта катта: қувурлар кўча узунлигига сиғдириб чизилди${k > 3 ? ' — кўча тўғрилигини текширинг' : ''}. Ҳисобда Excel узунлиги.</p>` : ''}
+    <button type="button" data-xa="put:${xaE(s.key)}">${s.line ? 'Жойини ўзгартириш' : 'Харитада кўрсатиш'}</button>${s.src === 'user' ? `<button type="button" data-xa="auto:${xaE(s.key)}">Қўлда кўрсатилганини ўчириш</button>` : ''}</div>`;
+  }
+  if (!A.view && pl) {
+    const o = { bad: 0, warn: 1, ok: 2, none: 3 }, miss = pl.streets.filter(x => !x.line).sort((a, b) => o[a.cls] - o[b.cls]);
+    if (pl.gts.src !== 'base') h += `<div class="xa-gts"><p>ГТС нинг аниқ жойи Excel да ҳам, очиқ харитада ҳам йўқ.${pl.gts.src === 'est' ? ` Ҳозирги нуқта МФЙ масофаларидан тахмин (хато ±${xaF(pl.gts.rms / 1000, 1)} км).` : ''}</p><button type="button" data-xa="gts">ГТС жойини кўрсатиш</button></div>`;
+    if (miss.length) h += `<details class="xa-miss"${miss.length > 40 ? '' : ' open'}><summary>Харитада топилмаган кўчалар: ${miss.length}</summary><ul>${miss.map(x => `<li><i style="background:${XR_COL[x.cls]}" title="${XA_ST[x.cls]}"></i><span>${xaE(x.name)}<small>${xaE(x.zone)}${x.doubt ? (x.doubt.d > 1200 ? ` · шу номли кўча ${xaF(x.doubt.d / 1000, 1)} км узоқда` : ' · шу номли кўча жуда қисқа, мос эмас') : ''}</small></span><button type="button" data-xa="put:${xaE(x.key)}">Кўрсатиш</button></li>`).join('')}</ul></details>`;
+  }
+  if (!A.view && pl) { const w = pl.streets.filter(x => x.weak); if (w.length) h += `<details class="xa-miss xa-weak"><summary>Жойини текшириш керак: ${w.length}</summary><p class="xa-hint">Номи тўлиқ мос эмас ёки узунлиги харитадагидан 4 марта ва ундан катта.</p><ul>${w.map(x => `<li><i style="background:${XR_COL[x.cls]}" title="${XA_ST[x.cls]}"></i><span>${xaE(x.name)}<small>${xaE(x.zone)} · харитада: ${xaE(x.osm)}</small></span><button type="button" data-xa="sel:${xaE(x.key)}">Кўриш</button></li>`).join('')}</ul></details>`; }
+  el.innerHTML = h;
+}
+/** Босим тақсимоти (паст босим истеъмолчилари) ва танланган кўча бўйлаб босим. */
+const XA_BND = [0, 25, 50, 100, 200, 300, Infinity];
+function xaHist() {
+  const n = XA_BND.length - 1, B = Array.from({ length: n }, () => ({ ok: 0, warn: 0, bad: 0 })); let tot = 0;
+  A.M.nodes.forEach((q, i) => { const r = A.R.nodes[i]; if (q.cutOff || !(num(q.N) > 0) || r?.stage !== 'low' || !Number.isFinite(r.P)) return; const c = xaCls(r), v = r.P / KPA_PER_MMH2O; if (c === 'none') return; let k = n - 1; while (k > 0 && v < XA_BND[k]) k--; B[k][c] += num(q.N); tot += num(q.N); });
+  if (!tot) return ''; const T = B.map(b => b.ok + b.warn + b.bad), mx = Math.max(...T);
+  return `<figure class="xa-hs"><figcaption>Хонадонлардаги босим<small>паст босим, мм сув уст.; ${xaF(tot)} хонадон</small></figcaption><div>${B.map((b, i) => `<div><span>${i === n - 1 ? `${XA_BND[i]} дан юқори` : `${XA_BND[i]}–${XA_BND[i + 1]}`}</span><span class="xa-tr"><span style="width:${(100 * T[i]) / mx}%">${xaBarS(b, 14)}</span></span><em>${xaF(T[i])}</em><em>${xaF((100 * T[i]) / tot, T[i] / tot < 0.01 ? 1 : 0)} %</em></div>`).join('')}</div></figure>`;
+}
+function xaProfile(s) {
+  const seg = A.lines.filter(l => l.key === s.key && !l.link && A.R.nodes[l.b]?.stage === 'low'), id = new Map(A.M.nodes.map((n, i) => [String(n.id).trim(), i])), par = new Map();
+  for (const l of seg) { const p = A.M.pipes[l.e]; par.set(l.b, [id.get(String(l.fwd ? p.from : p.to).trim()), l.L]); }
+  let best = []; for (const e of par.keys()) { const c = []; let u = e; const seen = new Set(); while (par.has(u) && !seen.has(u)) { seen.add(u); c.push([u, par.get(u)[1]]); u = par.get(u)[0]; } c.push([u, 0]); if (c.length > best.length) best = c; }
+  best.reverse(); let x = 0; const P = best.map(([i], k) => { if (k) x += best[k][1]; return { x, y: Math.max(0, A.R.nodes[i].P / KPA_PER_MMH2O), i }; }).filter(p => A.R.nodes[p.i].stage === 'low');
+  if (P.length < 2 || !x) return ''; const nm = (A.M.params?.norms?.low?.sat || 0) / KPA_PER_MMH2O, W = 420, Hh = 150, my = Math.max(nm * 1.15, ...P.map(p => p.y)) * 1.06 || 1, X = v => 34 + (v / x) * (W - 44), Y = v => Hh - (v / my) * (Hh - 4);
+  return `<figure><figcaption>«${xaE(s.name)}» бўйлаб босим<small>мм сув уст.; ўқ — кўча бошидан масофа, м</small></figcaption><svg viewBox="0 -14 ${W} ${Hh + 34}" role="img" aria-label="Кўча бўйлаб босим">${[0, 0.5, 1].map(f => `<path d="M34 ${Y(my * f)}H${W - 10}" stroke="#22375a"/><text x="28" y="${Y(my * f) + 4}" text-anchor="end">${xaF(my * f)}</text>`).join('')}${nm ? `<path d="M34 ${Y(nm)}H${W - 10}" stroke="${XR_COL.warn}" stroke-dasharray="5 4"/><text x="${W - 10}" y="${Y(nm) - 5}" text-anchor="end">меъёр ${xaF(nm)}</text>` : ''}<path d="M${X(P[0].x)} ${Hh}L${P.map(p => `${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join('L')}L${X(x)} ${Hh}Z" fill="#8fb0e6" opacity=".14"/><path d="M${P.map(p => `${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join('L')}" fill="none" stroke="#dbe7ff" stroke-width="2"/>${P.map(p => `<circle cx="${X(p.x).toFixed(1)}" cy="${Y(p.y).toFixed(1)}" r="3.6" fill="${XR_COL[xaCls(A.R.nodes[p.i])]}"><title>${xaF(p.x)} м: ${xaF(p.y)} мм сув уст.</title></circle>`).join('')}<text x="34" y="${Hh + 15}">0</text><text x="${W - 10}" y="${Hh + 15}" text-anchor="end">${xaF(x)} м</text></svg></figure>`;
+}
+function xaCharts() {
+  const el = xq('.xa-charts'), D = A.D; let h = '';
+  if (D && !A.view && !A.R?.draft) {
+    const Z = [...D.mfys].map(m => (A.zc ? { ...m, cnt: xaCnt(A.zc.get(m.name) || []) } : m)).map(m => ({ ...m, n: m.cnt.ok + m.cnt.warn + m.cnt.bad })).filter(m => m.n).sort((a, b) => b.cnt.bad / b.n - a.cnt.bad / a.n || b.n - a.n), s = A.sel && A.pl?.by.get(A.sel);
+    const cells = c => ['bad', 'warn', 'ok'].map(k => `<i style="background:${XR_COL[k]}"></i>`.repeat(c[k])).join('');
+    h += `<figure class="xa-mf"><figcaption>МФЙ бўйича кўчалар<small>битта катак — битта кўча; рақам — газ етмайдиган / жами; босилса харитада кўринади</small></figcaption><div>${Z.map(m => `<button type="button" data-xa="zone:${xaE(m.name)}" title="${xaE(m.name)}: ${XA_ST.bad} ${m.cnt.bad}, ${XA_ST.warn} ${m.cnt.warn}, ${XA_ST.ok} ${m.cnt.ok}"><span>${xaE(m.name)}</span><span class="xa-cl">${cells(m.cnt)}</span><em>${m.cnt.bad} / ${m.n}</em></button>`).join('')}</div></figure>${(s && xaProfile(s)) || xaHist()}`;
+  }
+  const sv = A.rec?.surveys || [];
+  if (sv.length) h += `<figure class="xa-sv"><figcaption>Обследованиелар<small>${sv.length > 1 ? 'қувурлар жойи бир хил, ҳолат ўзгаради' : 'кейинги файл юкланса, шу ерда солиштирилади'}</small></figcaption><div>${[...sv].reverse().slice(0, 8).map((v, i, a) => { const p = a[i + 1], d = p ? v.cnt.bad - p.cnt.bad : 0; return `<div title="${xaE(v.file)}"><span>${xaE(v.at.slice(0, 10))}<small>${v.load ? 'юкланган кун · ' : ''}${xaE(v.file)}</small></span>${xaBarS(v.cnt)}<em>${v.cnt.bad} етмайди${d ? ` (${d > 0 ? '+' : '−'}${Math.abs(d)})` : ''}</em></div>`; }).join('')}</div></figure>`;
+  el.innerHTML = h;
+}
+const xaState = () => A;   // синов учун
+const XA_CSS = `
+.xa{--ln:#253c63;display:grid;gap:12px;font-family:"Segoe UI",system-ui,sans-serif;color:#dfe8fa}.xa [hidden]{display:none!important}
+.xa-bar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.xa-sp{flex:1}.xa-bar label{display:flex;gap:7px;align-items:center;font-size:12.5px;color:#9db0d4}
+#glWin .xa select{height:34px;max-width:300px;padding:0 8px;font-size:13px;border-radius:6px;background:#0e1c36;border:1px solid var(--ln);color:#e8f0ff}
+#glWin .xa button,.xa .xa-btn{font:600 13px "Segoe UI",system-ui,sans-serif;min-height:34px;padding:0 13px;border-radius:6px;border:1px solid var(--ln);background:#13243f;color:#dfe8fa;cursor:pointer;box-shadow:none;display:inline-flex;align-items:center;justify-content:center}
+#glWin .xa button:hover,.xa .xa-btn:hover{background:#1b3055;border-color:#46659b}#glWin .xa button:focus-visible{outline:2px solid #7fb2ff;outline-offset:1px}#glWin .xa button:disabled{opacity:.45;cursor:default}
+#glWin .xa .xa-main{background:#e8f0ff;color:#0b1730;border-color:#e8f0ff}#glWin .xa .xa-main:hover{background:#fff}
+.xa-note{font-size:13px;line-height:1.5;padding:9px 12px;border-left:3px solid #f2c14e;background:#1a2844;color:#e9e2cf}
+.xa-base{border:1px solid var(--ln);border-radius:6px;padding:12px;background:#0e1c36;font-size:13px;overflow:auto}.xa-bh{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}.xa-bh span{flex:1;color:#9db0d4}.xa-base table{width:100%}.xa-base td,.xa-base th{padding:6px 8px;text-align:left;border-bottom:1px solid #1d3155}
+.xa-body{display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:12px;height:clamp(560px,76vh,860px)}
+.xa-map{position:relative;border:1px solid var(--ln);border-radius:6px;overflow:hidden;background:#dfe5ec;min-height:380px}.xa-cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;outline:none;cursor:grab}
+.xa-gl{position:absolute;inset:0;width:100%;height:100%}#glWin .xa .xa-zoom button[aria-pressed=true]{background:#1c2a40;color:#fff;border-color:#1c2a40}.xa-wait{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:rgba(11,23,48,.72);font-size:15px;font-weight:600;color:#fff}
+.xa-zoom{position:absolute;right:10px;top:10px;display:grid;gap:4px}#glWin .xa .xa-zoom button{width:34px;padding:0;font-size:12px;background:#fff;color:#1c2a40;border-color:#c3cad4}#glWin .xa .xa-zoom button:hover{background:#eef2f7}#glWin .xa .xa-tun .xa-zoom button{background:#1a212c;color:#f1f4f8;border-color:#3c4858}
+.xa-leg p{margin:4px 0 0;padding-top:6px;border-top:1px solid rgba(128,140,160,.35);line-height:1.4}.xa-leg>div{display:grid;gap:3px;margin-top:6px}#glWin .xa .xa-leg summary{cursor:pointer;font-size:12px;font-weight:600;padding:0;color:inherit}.xa-leg{position:absolute;left:10px;top:10px;padding:8px 10px;border-radius:6px;background:rgba(255,255,255,.95);border:1px solid #c3cad4;color:#1c2a40;font-size:12px}.xa-tun .xa-leg{background:rgba(20,26,35,.94);border-color:#3c4858;color:#f1f4f8}.xa-leg label{display:flex;gap:7px;align-items:center;cursor:pointer}#glWin .xa-leg input{width:13px;height:13px;margin:0;accent-color:#1558d6}
+.xa-tip{position:absolute;z-index:4;pointer-events:none;display:grid;gap:2px;max-width:210px;padding:8px 10px;border-radius:6px;background:#fff;border:1px solid #c3cad4;color:#14233f;font-size:12.5px}.xa-tip i,.xa-card dd i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+.xa-task{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);z-index:4;display:flex;gap:12px;align-items:center;padding:8px 8px 8px 14px;border-radius:6px;background:#f4f7fd;color:#14233f;font-size:13.5px;font-weight:600;max-width:92%}
+#glWin .xa .xa-tun .xa-zoom button[aria-pressed=true]{background:#2f6fd6;border-color:#2f6fd6;color:#fff}.xa-gain em{white-space:nowrap}.xa-scale{position:absolute;left:12px;bottom:9px;display:flex;gap:7px;align-items:center;font-size:11px;color:#46536a;pointer-events:none}.xa-tun .xa-scale,.xa-tun .xa-src{color:#a5b0c0}.xa-scale i{height:5px;border:1.5px solid currentColor;border-top:0}.xa-src{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#46536a;max-width:min(520px,70%);text-align:right}.xa-src summary{cursor:pointer;font:inherit;color:inherit;list-style:none;display:inline-block;padding:2px 7px;border-radius:5px;background:rgba(255,255,255,.72)}.xa-src p{margin:4px 0 0;padding:7px 9px;border-radius:6px;background:rgba(255,255,255,.94);text-align:left;line-height:1.4}.xa-tun .xa-src summary,.xa-tun .xa-src p{background:rgba(20,26,35,.8)}
+.xa-side{overflow:auto;border:1px solid var(--ln);border-radius:6px;padding:14px;background:#0e1c36;display:grid;gap:12px;align-content:start;font-size:13px}.xa-obj{font-size:15px;font-weight:700;color:#fff}.xa small{display:block;font-size:12px;font-weight:400;color:#93a5c7}
+.xa-top{display:grid;gap:2px}.xa-top strong{font-size:40px;line-height:1;font-weight:600;letter-spacing:-.02em;color:#fff}.xa-top span{font-size:13px;color:#a9bad9}.xa-st{display:grid}.xa-st div{display:grid;grid-template-columns:10px 40px 1fr auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #1b2e50}.xa-st div:last-child{border:0}.xa-st i{width:10px;height:10px;border-radius:2px}.xa-st b{font-size:15px;font-weight:650;color:#fff;text-align:right;font-variant-numeric:tabular-nums}.xa-st span{font-size:13px;color:#cbd7ee}
+.xa-stk{display:flex;gap:2px;width:100%;min-width:0}.xa-stk i{min-width:2px}
+.xa-card,.xa-gts{position:relative;display:grid;gap:7px;padding-top:12px;border-top:1px solid var(--ln)}.xa-card>b{font-size:14.5px;color:#fff;padding-right:30px}.xa-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}.xa-card dt{color:#93a5c7}.xa-card dd{margin:0;text-align:right;overflow-wrap:anywhere}.xa-hint,.xa-gts p,.xa-empty p{margin:0;font-size:12.5px;line-height:1.5;color:#a9bad9}#glWin .xa .xa-x{position:absolute;right:0;top:6px;min-height:26px;width:26px;padding:0}
+.xa-empty b{font-size:15px;color:#fff}.xa-empty p{margin-top:6px}
+.xa-cut{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--ln)}.xa-cut>b{font-size:14px;color:#fff}.xa-cut ul{list-style:none;margin:0;padding:0;display:grid}.xa-cut li{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #1b2e50}.xa-cut li[data-xc]:hover{background:#15274a}.xa-cut li>span{flex:1;min-width:0;overflow-wrap:anywhere}#glWin .xa .xa-cut li button{min-height:30px;padding:0 10px;font-size:12px}#glWin .xa .xa-off{border-color:#a8433d;color:#ffb3ad}#glWin .xa .xa-off:hover{background:#5a2523}.xa-gain{padding:12px;border:1px solid #2b7ea6;border-radius:6px}.xa-gain em{color:#7fdcff;font-weight:600}.xa-cst dl,.xa-gain dl{display:grid;grid-template-columns:1fr auto;gap:5px 10px;margin:0}.xa-cst dt,.xa-gain dt{color:#a9bad9}.xa-cst dd,.xa-gain dd{margin:0;text-align:right}.xa-cst{padding:12px;border:1px solid #a8433d;border-radius:6px}.xa-miss{border-top:1px solid var(--ln);padding-top:10px}.xa-miss summary{cursor:pointer;font-weight:600}.xa-miss ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}.xa-miss li{display:flex;gap:8px;align-items:center}.xa-miss li>i{flex:0 0 9px;height:9px;border-radius:2px}.xa-miss li>span{flex:1;min-width:0;overflow-wrap:anywhere}#glWin .xa .xa-miss button{min-height:28px;padding:0 9px;font-size:12px;font-weight:500}
+.xa-charts{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:auto 1fr;gap:12px;align-items:start}.xa-charts .xa-mf{grid-row:span 2}.xa-hs>div{display:grid;gap:9px}.xa-hs>div>div{display:grid;grid-template-columns:104px 1fr 56px 44px;gap:10px;align-items:center;font-size:12.5px}.xa-tr{display:block;background:#15274a}.xa-tr>span{display:block;min-width:2px}.xa-cl{display:flex;gap:2px;min-width:0}.xa-cl i{flex:0 1 8px;min-width:1px;height:12px}.xa figure{margin:0;border:1px solid var(--ln);border-radius:6px;padding:14px;background:#0e1c36;min-width:0}.xa figcaption{font-size:13.5px;font-weight:650;color:#fff;margin-bottom:10px}.xa figure svg{width:100%;height:auto;display:block}.xa figure text{font:11px "Segoe UI",system-ui,sans-serif;fill:#a9bad9}
+.xa-mf>div{columns:2;column-gap:26px}#glWin .xa .xa-mf button{display:grid;width:100%;break-inside:avoid;grid-template-columns:104px 1fr 52px;gap:10px;min-height:28px;padding:0 6px;border:0;background:none;font-weight:400;text-align:left;font-size:12.5px}#glWin .xa .xa-mf button:hover{background:#182b4d}.xa-mf span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.xa em{font-style:normal;text-align:right;font-variant-numeric:tabular-nums;color:#c4d1ea;font-size:12.5px}
+.xa-sv>div{display:grid;gap:10px}.xa-sv>div>div{display:grid;grid-template-columns:130px 1fr 110px;gap:10px;align-items:center;font-size:12.5px}.xa-sv span small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xa .xa-wait.xa-soft{inset:12px auto auto 50%;transform:translateX(-50%);padding:9px 16px;border-radius:6px;background:#101a2c;border:1px solid #3c5a86;color:#fff;font-size:13px;pointer-events:none;white-space:nowrap}.xa-fs{position:fixed;inset:0;z-index:50;padding:12px;background:#0a1428;overflow:auto;align-content:start}.xa-fs .xa-body{height:calc(100vh - 76px)}
+@media (max-width:980px){.xa-body{grid-template-columns:1fr;height:auto}.xa-map{height:460px}.xa-side{max-height:560px}.xa-charts{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.xa-charts .xa-mf{grid-row:auto}}@media (max-width:560px){.xa-mf>div{columns:1}.xa-hs>div>div{grid-template-columns:86px 1fr 48px 40px;gap:7px}.xa-sv>div>div{grid-template-columns:100px 1fr 92px}.xa-leg{font-size:11px}.xa-src{font-size:9.5px}}`;
+
+return { xaHost, xaState };
+})();
+const { xaHost, xaState } = __m_app_xarita_js;
+
 // ===== app_lph.js =====
 const __m_app_lph_js = (() => {
 // «Лойиҳа ва участка ҳисоби» — ягона ойна (юқори панелдаги битта тугма). Бош экран — «Иш маркази» (gl_ui.js): «01 Гидравлик
 // ҳисоб» бўлимида тўртта карточка — «МФЙ / кўча локал ҳисоби» (app_mfy.js), «Янги газ қувури», «Реконструкция», «Ҳалқали
-// тармоқ» — ва «02 Газлаштириш лойиҳалари». Шапкада варақлар йўқ: йўл «Иш маркази › бўлим» ва ортга қайтиш.
+// тармоқ» — ва «02 Газ тармоғи харитаси» (app_xarita.js). Шапкада варақлар йўқ: йўл «Иш маркази › бўлим» ва ортга қайтиш.
 // Иккала бўлим бир марта ўрнатилади ва алмашганда яширилади холос — киритилган сонлар ва натижалар ўчмайди. Ойна ёпилганда
 // ҳам (✕, бош экранда Esc) у фақат яширилади. Бўлим ичида Esc — «Иш маркази» га қайтади.
 // «Реконструкцияга ўтказиш» — МФЙ натижасидан реконструкция лойиҳаси (lph_core.mfyToGasline). Пастда — умумий натижа
 // панели (бош экранда яширин): фаол бўлим натижалари жадвали, босим йўқотиши графиги, хулоса ва PDF / Excel.
+
+
 
 
 
@@ -74123,9 +75480,10 @@ const lphSetTab = t => { try { localStorage.setItem(LPH_LS, t); } catch { /* с�
 function lphOpen(tab = '') {
   lphCss();
   if (!L.root) lphBuild();
-  if (L.root.hidden) L.opener = document.activeElement;
-  L.root.hidden = false;
+  if (L.root.hidden || !L.opener) { L.opener = document.activeElement; doorReveal(L.root, L.opener); }
+  L.root.hidden = false; doorSeen(true);
   lphShow(LPH_TABS.some(([k]) => k === tab) ? tab : L.tab || lphGetTab());
+  if (!L.root.contains(document.activeElement)) L.root.focus({ preventScroll: true });   // Esc сичқонча билан очилганда ҳам ишлайди
 }
 /** Ёпиш — фақат яширилади (ҳолат ва натижалар сақланади). */
 function lphClose() {
@@ -74136,7 +75494,7 @@ function lphClose() {
 const lphState = () => L;   // синов учун
 
 function lphBuild() {
-  const root = L.root = document.createElement('div'); root.id = 'lphWin';
+  const root = L.root = document.createElement('div'); root.id = 'lphWin'; root.tabIndex = -1;
   root.innerHTML = `<div class="lph-top"><img class="lph-logo" src="${HGT_LOGO}" alt="${lphEsc(HGT_NAME)}" draggable="false"><i class="lph-sep" aria-hidden="true"></i>
       <h2 id="lphTitle">Лойиҳа ва участка ҳисоби<small>кўча участкаси, қувур ва тармоқ — битта ойнада</small></h2>
       <nav class="lph-crumb" id="lphCrumb" aria-label="Ойна ичидаги йўл"></nav>
@@ -74167,7 +75525,7 @@ function lphShow(tab) {
   if (tab === 'mfy') {
     if (!L.mounted.mfy) { mfyOpen({ host, onClose: lphHome, onTransfer: lphTransfer, onResult: () => lphRes() }); L.mounted.mfy = true; }
     else mfyOpen({ host });                                                  // фақат фокус — ҳолат ўзгармайди
-  } else if (!L.mounted.gl) { glOpen({ host, onClose: lphClose, onResult: () => lphRes(), onMfy: () => lphShow('mfy'), onView: () => lphNav() }); L.mounted.gl = true; }
+  } else if (!L.mounted.gl) { glOpen({ host, onClose: lphClose, onResult: () => lphRes(), onMfy: () => lphShow('mfy'), onView: () => lphNav(), mapHost: xaHost }); L.mounted.gl = true; }
   else glRefresh();
   lphNav();
 }
@@ -74261,7 +75619,9 @@ function lphCss() {
   if (document.getElementById('lphCss')) return;
   const s = document.createElement('style'); s.id = 'lphCss';
   s.textContent = `#lphWin{position:fixed;inset:0;z-index:9500;display:flex;flex-direction:column;color:#e8f1ff;font-size:14px;--lph-c1:#19e3ff;--lph-c2:#ffb27a;
-  background:radial-gradient(1200px 700px at 55% 30%,#0f2a5a 0%,#081634 50%,#040a1c 100%)}#lphWin[hidden]{display:none}
+  background:radial-gradient(1200px 700px at 55% 30%,#0f2a5a 0%,#081634 50%,#040a1c 100%)}#lphWin[hidden]{display:none}#lphWin:focus{outline:none}
+#lphWin.lph-in{animation:lphReveal .52s cubic-bezier(.22,.8,.24,1) both}@keyframes lphReveal{from{clip-path:circle(0 at var(--ox,50%) var(--oy,0))}to{clip-path:circle(150vmax at var(--ox,50%) var(--oy,0))}}
+#lphWin .lph-top{box-shadow:inset 0 3px 0 #f39222}
 #lphWin .lph-top{display:flex;align-items:center;gap:12px;padding:10px 20px;border-bottom:1px solid #1c3566;background:rgba(4,12,32,.88);flex-wrap:wrap}
 #lphWin .lph-logo{height:38px;width:auto;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}#lphWin .lph-top h2{margin:0;font-size:16px;color:#fff}#lphWin .lph-top h2 small{display:block;font-size:11px;font-weight:600;color:#e98a45;letter-spacing:.5px;text-transform:uppercase}
 #lphWin .lph-sep{flex:0 0 1px;align-self:stretch;margin:2px 0;background:rgba(120,160,220,.25)}
