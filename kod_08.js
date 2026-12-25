@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.25 02:55';
+const BUILD = '2026.12.25 18:58';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -16065,6 +16065,16 @@ const MFY_NORMS = Object.freeze([
   // скорость
   N('vLow', 'Рухсат этилган газ тезлиги, паст босим', VMAX_MPS.low, 'м/с', `${SHNQ}, 47-банд`),
   N('vMid', 'Рухсат этилган газ тезлиги, ўрта босим', VMAX_MPS.mid, 'м/с', `${SHNQ}, 47-банд`),
+  // юқори босим (25.12.2026): тоифалар — 12-банд; охирги босим шу тоифа доирасида қолиши — 33-банд; тезлик — 47-банд
+  N('pHigh2Max', 'Юқори босим, II тоифа — юқори чегара', STAGE_LIMITS_KPA.high2, 'кПа', `${SHNQ}, 12-банд (II тоифа: 0,3 … 0,6 МПа)`),
+  N('pHigh1Max', 'Юқори босим, I тоифа — юқори чегара', STAGE_LIMITS_KPA.high1, 'кПа', `${SHNQ}, 12-банд (I тоифа, табиий газ: 0,6 … 1,2 МПа)`),
+  N('vHigh', 'Рухсат этилган газ тезлиги, юқори босим', VMAX_MPS.high1, 'м/с', `${SHNQ}, 47-банд`),
+  N('pEndHigh2', 'Юқори босим, II тоифа: охирги босим — минимал', STAGE_LIMITS_KPA.mid, 'кПа', `${SHNQ}, 33-банд (йўқотиш қувур тоифаси доирасида) ва 12-банд`),
+  N('pEndHigh1', 'Юқори босим, I тоифа: охирги босим — минимал', STAGE_LIMITS_KPA.high2, 'кПа', `${SHNQ}, 33-банд (йўқотиш қувур тоифаси доирасида) ва 12-банд`),
+  N('grpInMin', 'ШРП/ГРП киришида юқори босим — пастки чегара', STAGE_LIMITS_KPA.mid, 'кПа', `${SHNQ}, 12-банд`),
+  N('grpInMax', 'ШРП/ГРП киришида юқори босим — юқори чегара', STAGE_LIMITS_KPA.high1, 'кПа', `${SHNQ}, 12-банд`),
+  N('grpRes', 'Босим ростлагичи ўтказувчанлиги захираси', 15, '%', `${SHNQ}, 268-банд (ҳисобий максимал сарфдан 15 … 20 % ортиқ)`),
+  N('peSafe', 'Полиэтилен мустаҳкамлик захираси, 0,3 … 0,6 МПа', 2.8, '—', `${SHNQ}, 194-банд (бир-икки қаватли уйлар ҳудуди)`),
   // потери (низкое давление)
   N('dpLowDist', 'Рухсат этилган ΔP, паст босим тақсимлаш тармоғи', LOW_DP_LIMIT_DAPA.dist, 'даПа', `${SHNQ}, 34-банд (жами 180 даПа: тақсимлаш 120 + кириш ва ички 60)`),
   // остаточное давление
@@ -16118,10 +16128,19 @@ function mfyLimits() {
  * Режим бўйича чегаралар (ҳаммаси кПа, тезлик м/с): { stage, pInMin (дан катта), pInMax, vmax, dpMaxKpa (null — йўқ),
  * pEndMin, pEndMax (null — йўқ), shrp: { inMin, inMax, outMin, outMax } | null }. Охирги босим меъёрлари — norms дан
  * (лойиҳа параметрлари; берилмаса — шу конфигдаги қийматлар).
- * mode: 'mid' — ШРПсиз ўрта босим; 'shrp' — ШРП орқали (участка ШРП дан кейин, паст босим); 'low' — фақат паст босим.
+ * mode: 'mid' — ШРПсиз ўрта босим; 'shrp' — ШРП орқали (участка ШРП дан кейин, паст босим); 'low' — фақат паст босим;
+ * 'high' — ШРПсиз юқори босим (тоифа бошланғич босимдан: pStart, кПа; берилмаса — II тоифа чегаралари, pInMax — 1,2 МПа);
+ * 'hmid' / 'hlow' — ШРП/ГРП орқали юқори → ўрта / юқори → паст (участка ростлагичдан кейин).
  */
-function mfyModeLimits(mode, norms = mfyLimits().end) {
-  const mm = PA_PER_MMH2O / 1000;
+function mfyModeLimits(mode, norms = mfyLimits().end, pStart = NaN) {
+  const mm = PA_PER_MMH2O / 1000, grp = { inMin: mfyNorm('grpInMin'), inMax: mfyNorm('grpInMax') };
+  if (mode === 'high') {
+    const one = pressureStage(pStart) === 'high1' && Number.isFinite(pStart);
+    return { stage: one ? 'high1' : 'high2', pInMin: mfyNorm('pMidMax'), pInMax: mfyNorm('pHigh1Max'), catMin: one ? mfyNorm('pHigh2Max') : mfyNorm('pMidMax'), catMax: one ? mfyNorm('pHigh1Max') : mfyNorm('pHigh2Max'),
+      vmax: mfyNorm('vHigh'), dpMaxKpa: null, pEndMin: mfyNorm(one ? 'pEndHigh1' : 'pEndHigh2'), pEndMax: null, shrp: null };
+  }
+  if (mode === 'hmid') return { ...mfyModeLimits('mid', norms), shrp: { ...grp, outMin: mfyNorm('pLowMax'), outMax: mfyNorm('pMidMax') } };
+  if (mode === 'hlow') { const L = mfyModeLimits('shrp', norms); return { ...L, shrp: { ...L.shrp, ...grp } }; }
   if (mode === 'mid') return { stage: 'mid', pInMin: mfyNorm('pLowMax'), pInMax: mfyNorm('pMidMax'), vmax: mfyNorm('vMid'), dpMaxKpa: null, pEndMin: norms.mid.min, pEndMax: null, shrp: null };
   const low = { stage: 'low', pInMin: 0, pInMax: mfyNorm('pLowMax'), vmax: mfyNorm('vLow'), dpMaxKpa: LOW_DP_LIMIT_KPA.dist, pEndMin: norms.low.sat, pEndMax: norms.low.max, shrp: null };
   if (mode === 'shrp') return { ...low, shrp: { inMin: mfyNorm('shrpInMin'), inMax: mfyNorm('shrpInMax'), outMin: mfyNorm('shrpOutMin') * mm, outMax: mfyNorm('shrpOutMax') * mm } };
@@ -16206,10 +16225,26 @@ const MFY_ATM_POINTS = Object.freeze(Object.keys(ATM_HPA).sort((a, b) => a.local
 const mfyVApplies = place => place !== 'under';
 
 /** Босим турлари (ТЗ 4-банд) ва ҳар бирининг ўз майдонлари (бошқа режим майдонлари яширилади, тозаланади). */
-const MFY_MODES = Object.freeze([['mid', 'ШРПсиз ўрта босим'], ['shrp', 'ШРП орқали (ўрта → паст)'], ['low', 'Фақат паст босим']]);
-const MFY_MODE_FIELDS = Object.freeze({ mid: ['Pin1', 'Preq1'], shrp: ['PshrpIn', 'PshrpOut', 'Preq2'], low: ['Pin3', 'Preq3'] });
+const MFY_MODES = Object.freeze([['mid', 'ШРПсиз ўрта босим'], ['shrp', 'ШРП орқали (ўрта → паст)'], ['low', 'Фақат паст босим'],
+  ['high', 'ШРПсиз юқори босим'], ['hmid', 'ШРП/ГРП орқали (юқори → ўрта)'], ['hlow', 'ШРП/ГРП орқали (юқори → паст)']]);
+/**
+ * Режим таърифи — битта жойда: start — участка бошланғич босими майдони, req — охирги талаб, reg — ростлагич (ШРП/ГРП)
+ * кириш босими майдони ёки null, unit — участка босими бирлиги ('kgf' | 'mm').
+ */
+const MFY_MODE_DEF = Object.freeze({
+  mid: { start: 'Pin1', req: 'Preq1', reg: null, unit: 'kgf' }, shrp: { start: 'PshrpOut', req: 'Preq2', reg: 'PshrpIn', unit: 'mm' }, low: { start: 'Pin3', req: 'Preq3', reg: null, unit: 'mm' },
+  high: { start: 'Pin4', req: 'Preq4', reg: null, unit: 'kgf' }, hmid: { start: 'PgmOut', req: 'Preq5', reg: 'PgmIn', unit: 'kgf' }, hlow: { start: 'PglOut', req: 'Preq6', reg: 'PglIn', unit: 'mm' },
+});
+/** Участка ШРП/ГРП дан бошланадими (кириш — ростлагич кириши). */
+const mfyIsReg = mode => !!MFY_MODE_DEF[mode]?.reg;
+/** Юқори босим режимлари (25.12.2026): ШРПсиз ва ШРП/ГРП орқали. */
+const mfyIsHigh = mode => mode === 'high' || mode === 'hmid' || mode === 'hlow';
+/** Участка босими тоифаси номи. */
+const mfyStageName = stage => ({ low: 'паст босим', mid: 'ўрта босим', high2: 'юқори босим (II тоифа)', high1: 'юқори босим (I тоифа)' }[stage] || '');
+const MFY_MODE_FIELDS = Object.freeze(Object.fromEntries(Object.entries(MFY_MODE_DEF).map(([k, d]) => [k, [...(d.reg ? [d.reg] : []), d.start, d.req]])));
 /** Майдон бирлиги: 'kgf' — кгс/см², 'mm' — мм сув уст. */
-const MFY_FIELD_UNIT = Object.freeze({ Pin1: 'kgf', Preq1: 'kgf', PshrpIn: 'kgf', PshrpOut: 'mm', Preq2: 'mm', Pin3: 'mm', Preq3: 'mm' });
+const MFY_FIELD_UNIT = Object.freeze({ Pin1: 'kgf', Preq1: 'kgf', PshrpIn: 'kgf', PshrpOut: 'mm', Preq2: 'mm', Pin3: 'mm', Preq3: 'mm',
+  Pin4: 'kgf', Preq4: 'kgf', PgmIn: 'kgf', PgmOut: 'kgf', Preq5: 'kgf', PglIn: 'kgf', PglOut: 'mm', Preq6: 'mm' });
 /**
  * Амалдаги қишки режимлар (асосий дастурдаги каби: юклама коэффициенти k — ҳисобий сарфга нисбат). Максимал — k = 1 ва
  * шаклдаги босим (доим ҳисобланади); нормал ва минимал — ҳисобчи k ва шу режимдаги кириш босимини киритса ҳисобланади
@@ -16219,7 +16254,7 @@ const MFY_FIELD_UNIT = Object.freeze({ Pin1: 'kgf', Preq1: 'kgf', PshrpIn: 'kgf'
 const MFY_REGIMES = Object.freeze([['max', 'Амалдаги максимал қишки режим'], ['norm', 'Амалдаги нормал қишки режим'], ['min', 'Амалдаги минимал қишки режим']]);
 const MFY_REG_FIELDS = Object.freeze({ norm: ['kNorm', 'pNorm'], min: ['kMin', 'pMin'] });
 /** Режим босими қайси майдон бирлигида: ўрта — Pin1, ШРП — PshrpIn (кгс/см²), паст — Pin3 (мм). */
-const mfyRegBase = mode => ({ mid: 'Pin1', shrp: 'PshrpIn', low: 'Pin3' }[mode]);
+const mfyRegBase = mode => MFY_MODE_DEF[mode]?.reg || MFY_MODE_DEF[mode]?.start;
 
 const c = (x, d) => (Number.isFinite(x) ? x.toFixed(d).replace('.', ',') : '—');
 const fmt = c;
@@ -16237,7 +16272,7 @@ const mfyKpaToMmW = x => x * 1000 / PA_PER_MMH2O;
 const mfyFieldToKpa = (k, v) => (MFY_FIELD_UNIT[k] === 'kgf' ? mfyKgfToKpa(v) : mfyMmToKpa(v));
 /** Режимнинг кўрсатиш бирликлари: ўрта — кгс/см² | кПа; паст — мм сув уст. | Па. */
 function mfyPressUnits(mode) {
-  return mode === 'mid'
+  return MFY_MODE_DEF[mode]?.unit === 'kgf'
     ? { main: 'кгс/см²', si: 'кПа', toMain: mfyKpaToKgf, toSi: x => x, dMain: 3, dSi: 2 }
     : { main: 'мм сув уст.', si: 'Па', toMain: mfyKpaToMmW, toSi: x => x * 1000, dMain: 1, dSi: 0 };
 }
@@ -16269,13 +16304,15 @@ function mfyBlank() {
   return { schema: MFY_SCHEMA, name: '', N: '', set: 'p4', qExtra: '0', mat: 'st3262', mode: '',
     nP4: '', nP2: '', nCol: '', nBoil: '', qP4: '', qP2: '', qCol: '', qBoil: '', devSrc: '', kOver: '', kOverSrc: '', shrpQmax: '',
     atmPoint: '', gasRho: '', gasNu: '', gasSrc: '', shrpInMin: '', shrpInMax: '', shrpOutMin: '', shrpOutMax: '', shrpSrc: '', normDoc: '',
-    Pin1: '', Preq1: '', PshrpIn: '', PshrpOut: '', Preq2: '', Pin3: '', Preq3: '', kNorm: '', pNorm: '', kMin: '', pMin: '', dz: '', PnomMm: '', hDay: '', days: '', segs: [{ size: '', L: '', fresh: false, homes: '', place: '' }] };
+    Pin1: '', Preq1: '', PshrpIn: '', PshrpOut: '', Preq2: '', Pin3: '', Preq3: '', Pin4: '', Preq4: '', PgmIn: '', PgmOut: '', Preq5: '', PglIn: '', PglOut: '', Preq6: '', kNorm: '', pNorm: '', kMin: '', pMin: '', dz: '', PnomMm: '', hDay: '', days: '', segs: [{ size: '', L: '', fresh: false, homes: '', place: '' }] };
 }
 /** Босим турини алмаштириш: бошқа режим майдонлари тозаланади (ҳисобга кирмайди). */
 function mfySetMode(S, mode) {
   const out = { ...S, mode };
   for (const [m, keys] of Object.entries(MFY_MODE_FIELDS)) if (m !== mode) for (const k of keys) out[k] = '';
   if (mode !== S.mode) for (const k of ['kNorm', 'pNorm', 'kMin', 'pMin']) out[k] = '';   // режим босими бирлиги ўзгаради
+  // юқори босим режимига ўтилса ёки ундан чиқилса — ШРП паспорти ҳам тозаланади (чиқиш бирлиги ва кириш оралиғи бошқа)
+  if (mode !== S.mode && (mfyIsHigh(mode) || mfyIsHigh(S.mode))) for (const k of ['shrpQmax', 'shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax', 'shrpSrc', 'preqAuto']) out[k] = '';
   return out;
 }
 /**
@@ -16339,9 +16376,11 @@ function mfyValidate(S, norms = mfyLimits().end, { requireAtm = true } = {}) {  
     return v;
   };
   if (blank('name')) e('name', '«МФЙ / кўча номи» киритилмаган.');
-  need('N', 'Хонадонлар сони', { int: true, pos: true });
+  const N00 = S?.mode === 'high' && mfyNum(S?.N) === 0;      // юқори босимли қувур фақат ШРП/ГРП га ишласа — хонадонсиз, фақат сарф
+  need('N', 'Хонадонлар сони', { int: true, pos: !N00 });
   if (!MFY_SETS.some(([k]) => k === S?.set) && !MFY_DEV.some(([, , nk]) => !blank(nk))) e('set', 'Хонадон газ асбоблари тўплами танланмаган ва асбоблар сони киритилмаган.');
   const qx = need('qExtra', 'Қўшимча истеъмолчилар газ сарфи');
+  if (N00 && qx === 0) e('qExtra', 'Хонадон йўқ — қувур олиб борадиган газ сарфини (ШРП/ГРП сарфи, м³/соат) киритинг.');
   // газ асбоблари: тур бўйича сон ва номинал сарф (ТЗ «Гўзал МФЙ», 2–3-бандлар)
   const devIn = MFY_DEV.some(([, , nk]) => !blank(nk));
   if (devIn) for (const [, t, nk] of MFY_DEV) if (!blank(nk)) need(nk, `${t}, дона`, { int: true });
@@ -16373,9 +16412,10 @@ function mfyValidate(S, norms = mfyLimits().end, { requireAtm = true } = {}) {  
     if (blank('gasSrc')) e('gasSrc', 'Газ паспорти манбаси киритилмаган (филиал, паспорт рақами ва санаси).');
   }
   // ШРП паспорти диапазонлари — бирортаси киритилса, ҳаммаси ва манбаси керак
-  if (S?.mode === 'shrp' && ['shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax', 'shrpSrc'].some(k => !blank(k))) {
+  const oU = MFY_MODE_DEF[S?.mode]?.unit === 'kgf' ? 'кгс/см²' : 'мм сув уст.';
+  if (mfyIsReg(S?.mode) && ['shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax', 'shrpSrc'].some(k => !blank(k))) {
     const a = need('shrpInMin', 'ШРП паспорти: кириш босими — энг кам, кгс/см²', { pos: true }), b = need('shrpInMax', 'ШРП паспорти: кириш босими — энг кўп, кгс/см²', { pos: true });
-    const o1 = need('shrpOutMin', 'ШРП паспорти: чиқиш босими — энг кам, мм сув уст.', { pos: true }), o2 = need('shrpOutMax', 'ШРП паспорти: чиқиш босими — энг кўп, мм сув уст.', { pos: true });
+    const o1 = need('shrpOutMin', `ШРП паспорти: чиқиш босими — энг кам, ${oU}`, { pos: true }), o2 = need('shrpOutMax', `ШРП паспорти: чиқиш босими — энг кўп, ${oU}`, { pos: true });
     if (a > 0 && b > 0 && !(a < b)) e('shrpInMax', 'ШРП паспорти: кириш босими оралиғи нотўғри (энг кам < энг кўп).');
     if (o1 > 0 && o2 > 0 && !(o1 < o2)) e('shrpOutMax', 'ШРП паспорти: чиқиш босими оралиғи нотўғри (энг кам < энг кўп).');
     if (blank('shrpSrc')) e('shrpSrc', 'ШРП паспорти манбаси киритилмаган (регулятор модели, паспорт).');
@@ -16415,27 +16455,29 @@ function mfyValidate(S, norms = mfyLimits().end, { requireAtm = true } = {}) {  
   // босим тури ва унинг майдонлари
   const mode = S?.mode;
   if (!MFY_MODES.some(([k]) => k === mode)) { e('mode', 'Босим тури танланмаган.'); return E; }
-  const LM = mfyShrpPassport(S, mfyModeLimits(mode, norms));
+  const MD = MFY_MODE_DEF[mode], isReg = !!MD.reg, high = mfyIsHigh(mode), start = MD.start, req = MD.req;
+  const LM = mfyShrpPassport(S, mfyModeLimits(mode, norms, mfyFieldToKpa(start, mfyNum(S[start]))));
   const show = (kpa, k, dm = 0) => (MFY_FIELD_UNIT[k] === 'kgf' ? `${c(mfyKpaToKgf(kpa), 3)} кгс/см²` : `${c(mfyKpaToMmW(kpa), dm)} мм сув уст.`);
   const P = {};
   for (const k of MFY_MODE_FIELDS[mode]) { const v = need(k, mfyFieldTitle(k), { pos: true }); if (Number.isFinite(v)) P[k] = mfyFieldToKpa(k, v); }
-  const start = mode === 'mid' ? 'Pin1' : mode === 'shrp' ? 'PshrpOut' : 'Pin3', req = { mid: 'Preq1', shrp: 'Preq2', low: 'Preq3' }[mode];
-  if (mode === 'shrp' && Number.isFinite(P.PshrpIn) && LM.shrp.src && !(P.PshrpIn >= LM.shrp.inMin - 1e-9 && P.PshrpIn <= LM.shrp.inMax + 1e-9))
-    e('PshrpIn', `ШРП кириш босими ${show(P.PshrpIn, 'PshrpIn')} — ШРП паспорти оралиғидан (${show(LM.shrp.inMin, 'PshrpIn')} … ${show(LM.shrp.inMax, 'PshrpIn')}) ташқарида.`);
-  if (Number.isFinite(P[start]) && mode !== 'shrp' && !(P[start] > LM.pInMin && P[start] <= LM.pInMax + 1e-9))
+  const pReg = isReg ? P[MD.reg] : NaN, pOut = isReg ? P[start] : NaN;
+  if (high && !E.some(x => x.field === (MD.reg || start))) mfyHighErrors(S, MD, P, LM, e, show, c);
+  if (isReg && Number.isFinite(pReg) && LM.shrp.src && !E.some(x => x.field === MD.reg) && !(pReg >= LM.shrp.inMin - 1e-9 && pReg <= LM.shrp.inMax + 1e-9))
+    e(MD.reg, `ШРП кириш босими ${show(pReg, MD.reg)} — ШРП паспорти оралиғидан (${show(LM.shrp.inMin, MD.reg)} … ${show(LM.shrp.inMax, MD.reg)}) ташқарида.`);
+  if (Number.isFinite(P[start]) && !isReg && mode !== 'high' && !(P[start] > LM.pInMin && P[start] <= LM.pInMax + 1e-9))
     e(start, `${mfyFieldTitle(start)}: ${show(P[start], start)} — рухсат этилган оралиқдан ташқарида (${show(LM.pInMin, start, 1)} дан юқори, ${show(LM.pInMax, start, 1)} гача; ${mode === 'mid' ? 'ўрта' : 'паст'} босим, ШНҚ 2.04.08-22 таснифи).`);
-  if (mode === 'shrp') {
-    if (Number.isFinite(P.PshrpOut) && !(P.PshrpOut >= LM.shrp.outMin - 1e-9 && P.PshrpOut <= LM.shrp.outMax + 1e-9))
-      e('PshrpOut', `ШРП чиқиш босими ${show(P.PshrpOut, 'PshrpOut')} — рухсат этилган ${show(LM.shrp.outMin, 'PshrpOut')} … ${show(LM.shrp.outMax, 'PshrpOut')} оралиғидан ташқарида.`);
-    if (Number.isFinite(P.PshrpOut) && Number.isFinite(P.PshrpIn) && !(P.PshrpOut < P.PshrpIn))
-      e('PshrpOut', `ШРП чиқиш босими (${c(P.PshrpOut, 3)} кПа) ШРП кириш босимидан (${c(P.PshrpIn, 3)} кПа) кичик бўлиши керак.`);
+  if (isReg) {
+    if (Number.isFinite(pOut) && !(pOut >= LM.shrp.outMin - 1e-9 && pOut <= LM.shrp.outMax + 1e-9))
+      e(start, `ШРП чиқиш босими ${show(pOut, start)} — рухсат этилган ${show(LM.shrp.outMin, start)} … ${show(LM.shrp.outMax, start)} оралиғидан ташқарида.`);
+    if (Number.isFinite(pOut) && Number.isFinite(pReg) && !(pOut < pReg))
+      e(start, `ШРП чиқиш босими (${c(pOut, 3)} кПа) ШРП кириш босимидан (${c(pReg, 3)} кПа) кичик бўлиши керак.`);
   }
   if (Number.isFinite(P[req]) && Number.isFinite(P[start]) && !(P[req] < P[start]))
     e(req, `Талаб этиладиган босим (${show(P[req], req)}) участка бошланғич босимидан (${show(P[start], req)}) кичик бўлиши керак.`);
   if (Number.isFinite(P[req]) && P[req] < LM.pEndMin - 1e-9)
-    e(req, `Талаб этиладиган босим (${show(P[req], req)}) меъёрий минимал ${show(LM.pEndMin, req)} дан паст бўлмаслиги керак.`);
+    e(req, `Талаб этиладиган босим (${show(P[req], req)}) меъёрий минимал ${show(LM.pEndMin, req)} дан паст бўлмаслиги керак${mode === 'high' ? ` (${mfyStageName(LM.stage)} пастки чегараси: йўқотиш қувур тоифаси доирасида қолиши керак — ШНҚ 33-банд)` : ''}.`);
   // баландлик фарқи (ихтиёрий, паст босим): бўш — 0
-  if (mode !== 'mid' && !blank('dz')) { const z = mfyNum(S.dz); if (!Number.isFinite(z)) e('dz', `«${mfyFieldTitle('dz')}»: «${S.dz}» — сон эмас.`); else if (Math.abs(z) > 500) e('dz', `«${mfyFieldTitle('dz')}» ±500 м дан ошмаслиги керак.`); }
+  if (LM.stage === 'low' && !blank('dz')) { const z = mfyNum(S.dz); if (!Number.isFinite(z)) e('dz', `«${mfyFieldTitle('dz')}»: «${S.dz}» — сон эмас.`); else if (Math.abs(z) > 500) e('dz', `«${mfyFieldTitle('dz')}» ±500 м дан ошмаслиги керак.`); }
   // газ йўқотиш кўрсаткичлари (ихтиёрий): бўш — лойиҳа параметри
   for (const [k, lo, hi] of /** @type {[string, number, number][]} */ ([['PnomMm', 0, 500], ['hDay', 0, 24], ['days', 0, 366]])) {
     if (blank(k)) continue;
@@ -16455,20 +16497,38 @@ function mfyValidate(S, norms = mfyLimits().end, { requireAtm = true } = {}) {  
     if (!Number.isFinite(v)) { e(pk, `«${tp}»: «${S[pk]}» — сон эмас.`); continue; }
     if (!(v > 0)) { e(pk, `«${tp}» нолдан катта бўлиши керак.`); continue; }
     const kpa = mfyFieldToKpa(base, v);
-    if (mode !== 'shrp' && !(kpa > LM.pInMin && kpa <= LM.pInMax + 1e-9))
+    if (!isReg && !(kpa > LM.pInMin && kpa <= LM.pInMax + 1e-9))
       e(pk, `${tp}: ${show(kpa, base)} — рухсат этилган оралиқдан ташқарида (${show(LM.pInMin, base)} дан юқори, ${show(LM.pInMax, base)} гача).`);
   }
   return E;
 }
+/**
+ * Юқори босим режимлари — ШНҚ 2.04.08-22 талаблари (ҳисобдан олдин, хато): кириш босими юқори босим тоифасида (12-банд);
+ * ГОСТ 3262-75 қувури — фақат паст босим (735-банд); полиэтилен — 0,6 МПа дан юқорида тақиқланган (193-банд), фақат ер
+ * остида (190-банд); юқори босимли қувур турар-жой биноси ичида бўлмайди (2-илова).
+ */
+function mfyHighErrors(S, MD, P, LM, e, show, c) {
+  const k = MD.reg || MD.start, v = P[k], lo = mfyNorm('grpInMin'), hi = mfyNorm('grpInMax'), noun = MD.reg ? 'ШРП/ГРП кириш босими' : 'Кириш босими';
+  if (Number.isFinite(v) && !(v > lo && v <= hi + 1e-9))
+    e(k, `${noun} ${show(v, k)} (${c(v / 1000, 3)} МПа) — юқори босим тоифасидан ташқарида: ${show(lo, k)} дан юқори, ${show(hi, k)} гача (0,3 … 1,2 МПа, ШНҚ 2.04.08-22, 12-банд).${v > 0 && v <= lo ? ` Бу қиймат ўрта ёки паст босим — ${MD.reg ? '«ШРП орқали (ўрта → паст)»' : '«ШРПсиз ўрта босим»'} режимини танланг.` : ''}`);
+  if (LM.stage !== 'low' && S.mat === 'st3262')
+    e('mat', `ГОСТ 3262-75 қувури фақат паст босимли газ қувурлари учун рухсат этилган (ШНҚ 2.04.08-22, 735-банд), бу участка — ${mfyStageName(LM.stage)}. ГОСТ 10704-91 қувурини танланг.`);
+  if (!/^pe/.test(String(S.mat || ''))) { if (S.mode === 'high') placeErr(['inner'], 'юқори босимли газ қувури турар-жой биноси ичида бўлиши мумкин эмас (ШНҚ 2.04.08-22, 2-илова: турар-жойда энг кўпи 0,003 МПа)'); return; }
+  if (LM.stage === 'high1') e('mat', 'Полиэтилен қувур 0,6 МПа дан юқори босимда ишлатилмайди (ШНҚ 2.04.08-22, 193-банд): I тоифали юқори босим учун пўлат қувур танланг.');
+  placeErr(['above', 'inner', 'mixed'], 'полиэтилен газ қувури фақат ер остида ётқизилади — ер устида ва бино ичида тақиқланган (ШНҚ 2.04.08-22, 190-банд)');
+  function placeErr(list, why) { (S.segs || []).forEach((r, i) => { if (list.includes(r?.place)) e(`seg.${i}.place`, `${i + 1}-бўлак: ${why}.`); }); }
+}
+/** Полиэтилен мустаҳкамлик захираси шу босимда: C = 2·MRS/(P·(SDR − 1)), MRS = 10 МПа (ПЭ100). */
+const mfyPeSafety = (mat, kpa) => 2 * 10 / (kpa / 1000 * ((mat === 'pe11' ? 11 : 17) - 1));
 /**
  * ШРП паспорти (киритилган бўлса): кириш ва чиқиш оралиқлари меъёрий тоифа чегаралари ўрнига (LM.shrp, src билан).
  * Ҳаммаси ва манбаси киритилмаса — LM ўзгармайди (тоифа чегаралари, тасдиқланмаган).
  */
 function mfyShrpPassport(S, LM) {
   if (!LM?.shrp) return LM;
-  const v = k => mfyNum(S?.[k]), src = String(S?.shrpSrc ?? '').trim();
+  const v = k => mfyNum(S?.[k]), src = String(S?.shrpSrc ?? '').trim(), toKpa = MFY_MODE_DEF[S?.mode]?.unit === 'kgf' ? mfyKgfToKpa : mfyMmToKpa;
   if (!src || ![v('shrpInMin'), v('shrpInMax'), v('shrpOutMin'), v('shrpOutMax')].every(x => x > 0)) return LM;
-  return { ...LM, shrp: { inMin: mfyKgfToKpa(v('shrpInMin')), inMax: mfyKgfToKpa(v('shrpInMax')), outMin: mfyMmToKpa(v('shrpOutMin')), outMax: mfyMmToKpa(v('shrpOutMax')), src } };
+  return { ...LM, shrp: { inMin: mfyKgfToKpa(v('shrpInMin')), inMax: mfyKgfToKpa(v('shrpInMax')), outMin: toKpa(v('shrpOutMin')), outMax: toKpa(v('shrpOutMax')), src } };
 }
 /** Босим майдонлари номи (ойна, хатолар, ҳисобот). */
 function mfyFieldTitle(k, mode = '') {
@@ -16477,17 +16537,19 @@ function mfyFieldTitle(k, mode = '') {
     nP4: '4 конфоркали газ плита, дона', nP2: '2 конфоркали газ плита, дона', nCol: 'Оқава сув иситгич (колонка), дона', nBoil: 'Иситиш қозони, дона',
     qP4: '4 конфоркали плита: номинал сарф, м³/соат', qP2: '2 конфоркали плита: номинал сарф, м³/соат', qCol: 'Оқава сув иситгич: номинал сарф, м³/соат', qBoil: 'Иситиш қозони: номинал сарф, м³/соат',
     atmPoint: 'Объект жойи (атмосфера босими учун)', gasRho: 'Газ паспорти: зичлик ρ₀, кг/м³', gasNu: 'Газ паспорти: кинематик қовушоқлик ν₀, ×10⁻⁶ м²/с', gasSrc: 'Газ паспорти манбаси (филиал, рақам, сана)',
-    shrpInMin: 'ШРП паспорти: кириш — энг кам, кгс/см²', shrpInMax: 'ШРП паспорти: кириш — энг кўп, кгс/см²', shrpOutMin: 'ШРП паспорти: чиқиш — энг кам, мм сув уст.', shrpOutMax: 'ШРП паспорти: чиқиш — энг кўп, мм сув уст.', shrpSrc: 'ШРП паспорти манбаси (регулятор модели)',
+    shrpInMin: 'ШРП паспорти: кириш — энг кам, кгс/см²', shrpInMax: 'ШРП паспорти: кириш — энг кўп, кгс/см²', shrpOutMin: `ШРП паспорти: чиқиш — энг кам, ${mode === 'hmid' ? 'кгс/см²' : 'мм сув уст.'}`, shrpOutMax: `ШРП паспорти: чиқиш — энг кўп, ${mode === 'hmid' ? 'кгс/см²' : 'мм сув уст.'}`, shrpSrc: 'ШРП паспорти манбаси (регулятор модели)',
     normDoc: 'Охирги босим меъёрлари тасдиқланган ҳужжат (номи, рақами, санаси)', devSrc: 'Асбоблар паспорти манбаси (моделлар)',
     kOver: `Ksim (N > ${MFY_KSIM_MAX_N} хонадон) — тасдиқланган қиймат`, kOverSrc: `Ksim (N > ${MFY_KSIM_MAX_N}) манбаси (ҳужжат, банд ёки методика)`, shrpQmax: 'ШРП ўтказувчанлиги (паспорт), м³/соат' };
   if (reg[k]) return reg[k];
   if (k === 'pNorm' || k === 'pMin') {
-    const w = k === 'pNorm' ? 'Нормал' : 'Минимал', b = { mid: 'кириш босими, кгс/см²', shrp: 'ШРП кириш босими, кгс/см²', low: 'кириш босими, мм сув уст.' }[mode] || 'кириш босими';
+    const w = k === 'pNorm' ? 'Нормал' : 'Минимал', b = { mid: 'кириш босими, кгс/см²', shrp: 'ШРП кириш босими, кгс/см²', low: 'кириш босими, мм сув уст.', high: 'кириш босими, кгс/см²', hmid: 'ШРП кириш босими, кгс/см²', hlow: 'ШРП кириш босими, кгс/см²' }[mode] || 'кириш босими';
     return `${w} қишки режим: ${b}`;
   }
   return { Pin1: 'Кириш босими, кгс/см²', Preq1: 'Охирги нуқтадаги талаб этиладиган босим, кгс/см²', PshrpIn: 'ШРП кириш босими, кгс/см²',
     PshrpOut: 'ШРП чиқиш босими, мм сув уст.', Preq2: 'Охирги нуқтадаги талаб этиладиган босим, мм сув уст.', Pin3: 'Кириш босими, мм сув уст.',
-    Preq3: 'Охирги нуқтадаги талаб этиладиган босим, мм сув уст.' }[k] || k;
+    Preq3: 'Охирги нуқтадаги талаб этиладиган босим, мм сув уст.',
+    Pin4: 'Кириш босими (юқори), кгс/см²', Preq4: 'Охирги нуқтадаги талаб этиладиган босим, кгс/см²', PgmIn: 'ШРП кириш босими (юқори), кгс/см²', PgmOut: 'ШРП чиқиш босими (ўрта), кгс/см²', Preq5: 'Охирги нуқтадаги талаб этиладиган босим, кгс/см²',
+    PglIn: 'ШРП кириш босими (юқори), кгс/см²', PglOut: 'ШРП чиқиш босими, мм сув уст.', Preq6: 'Охирги нуқтадаги талаб этиладиган босим, мм сув уст.' }[k] || k;
 }
 
 const blankOf = (S, k) => String(S?.[k] ?? '').trim() === '';
@@ -16590,7 +16652,7 @@ const MFY_PATH_K = 0.5;                                   // ШНҚ 38-банд:
  * fixed — аниқ жойлашув (вариант «қўлланганда» асл ҳисобдан ўтказилади): N та, ўсиш бўйича, (0, L] ичида ва ҳар бўлакдаги
  * сони киритилган хонадонлар сонига тенг бўлсагина олинади — акс ҳолда (бўлак ўзгарган) эътиборсиз, одатий қоида.
  */
-function mfyPositions(segs, rows, N, fixed = null) {
+function mfyPositions(segs, rows, N, fixed = null, atEnd = false) {
   const hs = (rows || []).map(r => String(r?.homes ?? '').trim());
   if (hs.length === segs.length && hs.length && hs.every(h => h !== '' && Number.isInteger(mfyNum(h)) && mfyNum(h) >= 0)) {
     const F = Array.isArray(fixed) ? fixed.map(Number) : null, Lt0 = segs.reduce((a, s) => a + s.L, 0), e = 1e-9 * Math.max(1, Lt0);
@@ -16601,6 +16663,8 @@ function mfyPositions(segs, rows, N, fixed = null) {
     return { pos, mode: 'seg' };
   }
   const Lt = segs.reduce((a, s) => a + s.L, 0), n = N > 0 ? Math.round(N) : 0;
+  // юқори босим: хонадонлар қувурга бевосита уланмайди — бутун сарф участка охирида (ШРП/ГРП га транзит), захира томонга
+  if (atEnd) return { pos: Array.from({ length: n }, () => Lt), mode: 'end' };
   return { pos: Array.from({ length: n }, (_, i) => (i + 1) * Lt / n), mode: 'uniform' };
 }
 const posEps = P => 1e-9 * Math.max(1, P.Lt);
@@ -16637,26 +16701,24 @@ const mfyNetDphi = (P, a, b, pipe, n = P.n) => mfyPathDphi(P, a, b, pipe, n) - m
  * бўлакни бўлиш физик натижани ўзгартирмайди — ТЗ 10-банд).
  */
 function mfyPrepare(S, consts = mfyConsts(), norms = mfyLimits().end, { pos = null, qOf: qOf0 = null } = {}) {
-  const mode = S.mode, LM = mfyShrpPassport(S, mfyModeLimits(mode, norms)), pipes = mfyPipes(S.mat), n = mfyRough(S.mat, consts);
+  const mode = S.mode, MD = MFY_MODE_DEF[mode], v = k => mfyFieldToKpa(k, mfyNum(S[k])), Pstart = v(MD.start), Preq = v(MD.req);
+  const LM = mfyShrpPassport(S, mfyModeLimits(mode, norms, Pstart)), pipes = mfyPipes(S.mat), n = mfyRough(S.mat, consts);
   consts = mfyConstsOf(S, consts);                                    // шаклдаги объект жойи ва газ паспорти — устун
-  const v = k => mfyFieldToKpa(k, mfyNum(S[k]));
-  const Pstart = mode === 'mid' ? v('Pin1') : mode === 'shrp' ? v('PshrpOut') : v('Pin3');
-  const Preq = v({ mid: 'Preq1', shrp: 'Preq2', low: 'Preq3' }[mode]);
   const nNew = mfyRoughNew(S.mat);
   let x0 = 0;
   const segs0 = S.segs.map((r, k) => { const L = mfyNum(r.L), o = { k, pipe: pipes.find(p => p.key === r.size), L, fresh: !!r.fresh, n: r.fresh ? nNew : n, x0, place: MFY_PLACES.some(([v]) => v === r.place) ? r.place : '' }; x0 += L; return o; });
   const Lt = segs0.reduce((a, s) => a + s.L, 0), N = mfyNum(S.N);
   const D = mfyDevices(S), kOver = mfyNum(S.kOver);
   const memo = new Map(), qOf = qOf0 || (nn => { if (!memo.has(nn)) memo.set(nn, mfyFlowAt(S, nn, D, kOver).Q); return memo.get(nn); });   // qOf0 — шу истеъмолчилар (вариантлар)
-  const PS = pos || mfyPositions(segs0, S.segs, N, S.homePos);
+  const PS = pos || mfyPositions(segs0, S.segs, N, S.homePos, mode === 'high');
   const P0 = { pos: PS.pos, posMode: PS.mode, Lt, qOf };
   const segs = segs0.map(s => {
     const f = mfyPathFlow(P0, s.x0, s.x0 + s.L), A = mfyFlowAt(S, f.Ns, D, kOver);
     return { ...s, Nd: f.Ns, Ne: f.Ne, Qs: f.Qs, Qe: f.Qe, Q: f.Qs, K: A.groups.length === 1 ? A.groups[0].K : null, homes: f.Ns - f.Ne };
   });
   const dz0 = mfyNum(S.dz), dz = LM.stage === 'low' && Number.isFinite(dz0) ? dz0 : 0;
-  const P = { mode, stage: LM.stage, LM, mat: S.mat, n, nNew, pipes, consts, Pstart, Preq, PshrpIn: mode === 'shrp' ? v('PshrpIn') : null, segs, Lt, N, qOf, kLoad: 1, pos: PS.pos, posMode: PS.mode, posFixed: !!PS.fixed,
-    shrpQmax: mode === 'shrp' && mfyNum(S.shrpQmax) > 0 ? mfyNum(S.shrpQmax) : null, normDoc: String(S.normDoc ?? '').trim(),
+  const P = { mode, stage: LM.stage, LM, mat: S.mat, n, nNew, pipes, consts, Pstart, Preq, PshrpIn: MD.reg ? v(MD.reg) : null, segs, Lt, N, qOf, kLoad: 1, pos: PS.pos, posMode: PS.mode, posFixed: !!PS.fixed,
+    shrpQmax: MD.reg && mfyNum(S.shrpQmax) > 0 ? mfyNum(S.shrpQmax) : null, normDoc: String(S.normDoc ?? '').trim(),
     rho: consts.rho, nu: consts.nu, loc: consts.loc, atm: consts.atmMpa > 0 ? consts.atmMpa : mfyAtmMpa(), atmSrc: consts.atmSrc || 'P_atm = 101,325 кПа (жой аниқланмади)',
     tGas: consts.tGas ?? null, tK: consts.tGas !== null && consts.tGas !== undefined ? (consts.tGas + 273.15) / 273.15 : 1, dz, rhoAir: consts.rhoAir ?? 1.293, hydroKpa: 0, flow: mfyFlow(S) };
   P.hydroKpa = mfyHydroPa(P, 0, Lt) / 1000;
@@ -16733,14 +16795,23 @@ function mfyChecks(H, P) {
   // level: true — 'ok', false — 'bad', 'na' — маълумот етарли эмас (ТЗ 4.5: «мувофиқ / мувофиқ эмас / маълумот етарли эмас»)
   const add = (key, ok, title, value, limit, text, src, byDiam = true, seg = null) => R.push({ key, level: ok === 'na' ? 'na' : ok ? 'ok' : 'bad', title, value, limit, text, src, byDiam, seg });
   const todo = P.normDoc ? ` — тасдиқланган: ${P.normDoc}` : ' — меъёр қиймати тасдиқланмаган (тасдиқловчи ҳужжат киритилмаган)';
-  if (P.mode === 'shrp') {
+  const hi = mfyIsHigh(P.mode), inCat = hi ? 'юқори босим' : 'ўрта босим';
+  if (P.mode === 'high') add('cat', true, 'Қувур босим тоифаси', `${pv(P.Pstart)} (${c(P.Pstart / 1000, 3)} МПа)`, `${c(LM.catMin / 1000, 1)} … ${c(LM.catMax / 1000, 1)} МПа`, `Кириш босими бўйича — ${mfyStageName(P.stage)}.`, 'ШНҚ 2.04.08-22, 12-банд', false);
+  if (P.mode === 'high' && /^pe/.test(P.mat)) {
+    const C = mfyPeSafety(P.mat, P.Pstart), need = mfyNorm('peSafe'), ok = C >= need - 1e-9;
+    add('peC', ok ? 'na' : false, 'Полиэтилен мустаҳкамлик захираси C', c(C, 2), `≥ ${c(need, 1)}`, ok ? 'Захира коэффициенти етарли; 0,3 … 0,6 МПа да полиэтилен фақат бир-икки қаватли турар-жой уйлари ҳудудида рухсат этилади — уйлар қаватини тасдиқланг.' : `Захира коэффициенти ${c(C, 2)} — талаб этилган ${c(need, 1)} дан кам: девори қалинроқ қувур (SDR 11) ёки пўлат қувур танланг.`, 'ШНҚ 2.04.08-22, 194-банд; C = 2·MRS/(P·(SDR − 1)), ПЭ100: MRS = 10 МПа (ГОСТ 18599-2001)', false);
+  }
+  if (mfyIsReg(P.mode)) {
     const ok = P.PshrpIn > LM.shrp.inMin && P.PshrpIn <= LM.shrp.inMax + 1e-9;
     // паспорт оралиғи киритилмаса — фақат ўрта босим тоифаси чегараси билан солиштирилади: «маълумот етарли эмас», ✓ эмас
     add('shrpIn', ok && !LM.shrp.src ? 'na' : ok, 'ШРП кириш босими', `${c(mfyKpaToKgf(P.PshrpIn), 3)} кгс/см² (${c(P.PshrpIn, 2)} кПа)`, `${c(mfyKpaToKgf(LM.shrp.inMin), 3)} … ${c(mfyKpaToKgf(LM.shrp.inMax), 3)} кгс/см²`,
-      ok ? (LM.shrp.src ? 'ШРП кириш босими ШРП паспорти оралиғида.' : 'ШРП кириш босими ўрта босим тоифаси оралиғида; регулятор паспорти оралиғи киритилмагани учун мувофиқлик тасдиқланмаган.') : `ШРП кириш босими ${c(mfyKpaToKgf(P.PshrpIn), 3)} кгс/см² — ШРП кириш оралиғидан ташқарида: ШРП ишламаслиги мумкин.`, LM.shrp.src ? `ШРП паспорти: ${LM.shrp.src}` : 'ўрта босим тоифаси чегаралари (ШНҚ 12-банд) — ШРП паспорти киритилмаган, тасдиқланмаган', false);
+      ok ? (LM.shrp.src ? 'ШРП кириш босими ШРП паспорти оралиғида.' : `ШРП кириш босими ${inCat} тоифаси оралиғида; регулятор паспорти оралиғи киритилмагани учун мувофиқлик тасдиқланмаган.`) : `ШРП кириш босими ${c(mfyKpaToKgf(P.PshrpIn), 3)} кгс/см² — ШРП кириш оралиғидан ташқарида: ШРП ишламаслиги мумкин.`, LM.shrp.src ? `ШРП паспорти: ${LM.shrp.src}` : `${inCat} тоифаси чегаралари (ШНҚ 12-банд) — ШРП паспорти киритилмаган, тасдиқланмаган`, false);
     // регулятор ўтказувчанлиги (ТЗ 4.4): паспорт киритилмаса — «маълумот етарли эмас», чиқиш босими доимийлиги тасдиқланмайди
     const Q = P.segs[0]?.Qs ?? NaN;
-    if (P.shrpQmax) add('shrpQ', Q <= P.shrpQmax + 1e-9, 'ШРП ўтказувчанлиги', `${c(Q, 2)} м³/соат`, `≤ ${c(P.shrpQmax, 0)} м³/соат (паспорт)`,
+    const kQ = 1 + mfyNorm('grpRes') / 100;
+    if (P.shrpQmax && hi) add('shrpQ', Q * kQ <= P.shrpQmax + 1e-9, 'ШРП ўтказувчанлиги (15 % захира билан)', `${c(Q, 2)} × ${c(kQ, 2)} = ${c(Q * kQ, 2)} м³/соат`, `≤ ${c(P.shrpQmax, 0)} м³/соат (паспорт)`,
+      Q * kQ <= P.shrpQmax + 1e-9 ? 'Ростлагич ўтказувчанлиги ҳисобий максимал сарфдан камида 15 % ортиқ.' : `Ростлагич ўтказувчанлиги ${c(P.shrpQmax, 0)} м³/соат — ҳисобий сарфдан камида 15 % ортиқ бўлиши керак (${c(Q * kQ, 2)} м³/соат).`, 'ШНҚ 2.04.08-22, 268-банд (15 … 20 % захира)', false);
+    else if (P.shrpQmax) add('shrpQ', Q <= P.shrpQmax + 1e-9, 'ШРП ўтказувчанлиги', `${c(Q, 2)} м³/соат`, `≤ ${c(P.shrpQmax, 0)} м³/соат (паспорт)`,
       Q <= P.shrpQmax + 1e-9 ? 'Ҳисобий сарф ШРП паспорт ўтказувчанлигидан ошмайди — чиқиш босими доимий деб олинади.' : `Ҳисобий сарф ${c(Q, 2)} м³/соат ШРП паспорт ўтказувчанлигидан (${c(P.shrpQmax, 2)}) катта: ШРП созланган чиқиш босимини ушлаб тура олмайди — ҳисобдаги «чиқиш босими доимий» фарази бажарилмайди.`, LM.shrp.src ? `ШРП паспорти: ${LM.shrp.src}` : 'ШРП паспорти (киритилган ўтказувчанлик)', false);
     else add('shrpQ', 'na', 'ШРП ўтказувчанлиги', `${c(Q, 2)} м³/соат`, 'паспорт киритилмаган',
       'ШРП паспорт ўтказувчанлиги киритилмаган: ҳисобий сарфда ШРП чиқиш босимини ушлаб туриши текширилмади (ҳисобда чиқиш босими доимий деб олинган — тасдиқланмаган фараз).', 'ШРП паспорти — киритилмаган', false);
@@ -16769,7 +16840,7 @@ function mfyChecks(H, P) {
     add('pmin', false, `Босим ${s.k + 1}-бўлак охирида`, s.H.reach ? pv(s.Pout) : 'режим ечимга эга эмас', `≥ ${pv(LM.pEndMin)}`,
       s.H.reach ? `${s.k + 1}-бўлак охирида босим ${pv(s.Pout)} — минимал рухсат этилган ${pv(LM.pEndMin)} дан паст; ҳисоб шу бўлакда тўхтатилди.${xs}`
         : `${s.k + 1}-бўлакда ҳисобий йўқотиш (${T.unit === 'Па' ? `${c(T.need, 0)} Па` : `${c(T.need, 6)} МПа²`}) мавжуд босим захирасидан (${T.unit === 'Па' ? `${c(T.avail, 0)} Па` : `${c(T.avail, 6)} МПа²`}) катта: режим ечимга эга эмас — газ бўлак охирига етиб бормайди, бўлак охиридаги босим ҳисобланмайди (манфий босим чиқарилмайди); ҳисоб шу бўлакда тўхтатилди.${xs}`,
-      P.stage === 'low' ? `${LOW_BAND_SRC}${todo}` : `дастур меъёри «Ўрта босим: минимал»${todo}`, true, s.k + 1);
+      P.stage === 'low' ? `${LOW_BAND_SRC}${todo}` : P.mode === 'high' ? 'ШНҚ 2.04.08-22, 33-банд: йўқотиш қувур босим тоифаси доирасида (12-банд)' : `дастур меъёри «Ўрта босим: минимал»${todo}`, true, s.k + 1);
     if (LM.dpMaxKpa !== null && H.dPfReq !== null) {
       const okDp = H.dPfReq <= LM.dpMaxKpa + 1e-12;
       add('dp', okDp, 'Умумий босим йўқотиши (тақсимлаш тармоғи), ҳисобий', `${c(H.dPfReq * 100, 1)} даПа`, `≤ ${c(LM.dpMaxKpa * 100, 0)} даПа`,
@@ -16834,7 +16905,7 @@ function mfyInletNeed(P) {
   for (const s of P.segs) { cum += mfyNetDphi(P, s.x0, s.x0 + s.L, s.pipe, s.n); phiNeed = Math.max(phiNeed, potentialOfPressure(LM.pEndMin, st, P.atm) + cum); }
   phiNeed = Math.max(phiNeed, potentialOfPressure(P.Preq, st, P.atm) + cum);
   const Pin = pressureOfPotential(phiNeed, st, P.atm);
-  const lo = P.mode === 'shrp' ? LM.shrp.outMin : LM.pInMin, hi = P.mode === 'shrp' ? LM.shrp.outMax : LM.pInMax;
+  const isReg = mfyIsReg(P.mode), lo = isReg ? LM.shrp.outMin : LM.catMin ?? LM.pInMin, hi = isReg ? LM.shrp.outMax : LM.catMax ?? LM.pInMax;
   const dP = Pin - P.Preq + (P.hydroKpa || 0);                       // ишқаланиш йўқотиши (120 даПа меъёри учун)
   const Hn = Pin > 0 ? mfyChain({ ...P, Pstart: Pin }) : null;
   const vMax = Hn ? Hn.vMax : null, vOk = !!Hn && Hn.reach && Hn.segs.every(s => !s.H || !s.H.reach || s.vOk);
@@ -16848,7 +16919,7 @@ function mfyInletNeed(P) {
   // формула амал қилиш соҳаси (ТЗ 6-банд): паст босим (4) формуласи — паст босим тоифасида (≤ 5 кПа), ўрта босимда —
   // ўрта босим тоифасида; ундан юқори «керакли босим» чизиқли давом эттириш натижаси — физик ва технологик жиҳатдан
   // амалга ошмайдиган сценарий: сон сифатида чиқарилмайди, тавсия берилмайди
-  const domMax = st === 'low' ? mfyNorm('pLowMax') : mfyNorm('pMidMax'), outDomain = !(Pin <= domMax + 1e-9);
+  const domMax = st === 'low' ? mfyNorm('pLowMax') : LM.catMax ?? mfyNorm('pMidMax'), outDomain = !(Pin <= domMax + 1e-9);
   // босим бўйича керакли қийматда тезлик меъёрдан ошса — тезлик ҳам бажариладиган энг паст кириш босими (тезлик босим
   // ортиши билан камаяди — монотон, иккига бўлиш); рухсат этилган юқори чегарагача ҳам етмаса — null
   let PinV = vOk ? Pin : null;
@@ -16916,7 +16987,7 @@ function mfyFit(S, O, { consts = mfyConsts(), norms = mfyLimits().end, prices = 
   let phiU = potentialOfPressure(P0.Pstart, st, atm);
   cells.forEach((c, i) => {
     phiU -= Math.min(...T[i].map(t => (t ? t.d : Infinity)));
-    const pU = st === 'mid' && !(phiU > 0) ? -Infinity : pressureOfPotential(phiU, st, atm), pv = pU / 1000 + atm;
+    const pU = st !== 'low' && !(phiU > 0) ? -Infinity : pressureOfPotential(phiU, st, atm), pv = pU / 1000 + atm;
     if (!mfyVApplies(P0.segs[c.k].place)) return;                    // ер ости бўлаги — тезлик саралаши йўқ (47-банд)
     all.forEach((p, j) => { if (T[i][j] && !(pv > 0 && 4 * c.Qs / (3600 * Math.PI * Math.pow(p.din / 1000, 2)) * P0.tK * P_BASE_MPA / pv <= vLim + 1e-12)) T[i][j] = null; });
   });
@@ -17027,7 +17098,7 @@ function mfyOptimize(P, prices = {}, { limit = 3e6 } = {}) {
     order.sort((a, b) => T[k][a].w - T[k][b].w || b - a);
     for (const j of order) {
       const x = T[k][j], f = phi - x.dphi;
-      if (f < phiMin - eps || (st === 'mid' && !(f > 0))) continue;   // бўлак охирида минимал босимдан паст
+      if (f < phiMin - eps || (st !== 'low' && !(f > 0))) continue;   // бўлак охирида минимал босимдан паст
       // тезлик — бўлак бўйлаб энг катта (mfySegVmax, занжирдагидек); ер ости бўлагида 47-банд қўлланмайди
       if (mfyVApplies(P.segs[k].place) && vOf(k, j, phi) > P.LM.vmax + 1e-12) continue;
       pick[k] = j; dfs(k + 1, j, f, w + x.w);
@@ -17081,13 +17152,13 @@ function mfyHomes(H, norms = mfyLimits().end, N = 0) {
   if (!(n > 0) || !(L > 0)) return out;
   const cls = P => {
     if (!(P > 0)) return 'bad';
-    if (stage !== 'low') return P >= norms.mid.min - 1e-9 ? 'ok' : 'bad';
+    if (stage !== 'low') return P >= (H.P?.LM?.pEndMin ?? norms.mid.min) - 1e-9 ? 'ok' : 'bad';
     if (P > norms.low.max + 1e-9) return 'high';
     return P >= norms.low.exc - 1e-9 ? 'ok' : P >= norms.low.sat - 1e-9 ? 'warn' : 'bad';
   };
   const key = { ok: 'nOk', warn: 'nWarn', bad: 'nBad', high: 'nHigh' };
   const pos = H.P?.pos?.length === n ? H.P.pos : Array.from({ length: n }, (_, i) => (i + 1) * L / n);
-  out.conditional = H.P?.posMode !== 'seg';                      // тенг тақсимлаш фарази — натижа шартли (ТЗ 8-банд)
+  out.conditional = H.P?.posMode !== 'seg' && H.P?.posMode !== 'end';                      // тенг тақсимлаш фарази — натижа шартли (ТЗ 8-банд)
   for (let i = 1; i <= n; i++) {
     const x = pos[i - 1], P = pAt(x), k = cls(P);
     if (i === 1) out.pFirst = Number.isFinite(P) ? P : null;
@@ -17125,7 +17196,7 @@ function mfyLosses(H, P, norms, LP) {
   const N = Math.max(0, Math.round(P.N)), k = P.kLoad || 1, low = P.stage === 'low';
   const Qx = (P.flow?.Qextra || 0) * k, Qall = N > 0 ? P.qOf(N) : Qx, q = N > 0 ? Math.max(0, Qall - Qx) / N : 0;
   const { L, pAt } = mfyPressureFn(H);
-  const pMin = low ? norms.low.sat : norms.mid.min, pNom = mfyMmToKpa(LP.PnomMm);
+  const pMin = low ? norms.low.sat : P.LM?.pEndMin ?? norms.mid.min, pNom = mfyMmToKpa(LP.PnomMm);
   const out = { N, q, Qx, Qall, low, pMin, pNom, PnomMm: LP.PnomMm, hDay: LP.hDay, days: LP.days, src: LP.src,
     und: { n: 0, q: 0, extra: false }, ov: { n: 0, q: 0, extra: false, dMax: 0 }, delivered: 0, hours: LP.hDay * LP.days };
   const take = (P1, qq, isExtra) => {
@@ -17175,7 +17246,7 @@ function mfyRun(S, { consts = mfyConsts(), norms = mfyLimits().end, prices = {},
     const ex = norms.low.exc;
     const fr = !fit ? null : fit.H.Pend >= ex - 1e-9 ? fit : mfyFit(S, { criterion: 'material' }, { consts, norms, prices, endMin: ex });
     variants.push({ key: 'reserve', name: `Меъёрий захирали ечим (охирида ≥ ${c(mfyKpaToMmW(ex), 0)} мм — «яхши» даража)`, fit: fr, same: fr === fit && !!fit, why: !fit ? '1-вариант топилмади' : fr ? '' : 'сортаментда бу даражага етадиган вариант йўқ' });
-  } else variants.push({ key: 'reserve', name: 'Меъёрий захирали ечим', fit: null, why: 'ўрта босим тармоғида охирги босим захираси учун меъёрий даража дастурда белгиланмаган — ҳисобланмади' });
+  } else variants.push({ key: 'reserve', name: 'Меъёрий захирали ечим', fit: null, why: `${P.mode === 'high' ? 'юқори' : 'ўрта'} босим тармоғида охирги босим захираси учун меъёрий даража дастурда белгиланмаган — ҳисобланмади` });
   const own = P.pipes.some(p => Number(prices?.[p.key]) > 0), PR = /** @type {any} */ (own ? prices : mfyMontagePrices(P)), priced = P.pipes.some(p => Number(PR?.[p.key]) > 0);
   const fc = priced ? mfyFit(S, { criterion: 'cost' }, { consts, norms, prices: PR }) : null;
   if (fc) fc.priceSrc = own ? 'киритилган нархлар' : `буюртмачи «Монтаж нархлари» жадвали (${PR.__place === 'under' ? 'ер ости' : 'ер усти'}, материалсиз монтаж, сўм/м)`;
@@ -17363,6 +17434,25 @@ function mfyZCheck(P, consts) {
   } catch { return null; }
 }
 
+/** Юқори босим режимлари учун изоҳлар (ШНҚ 2.04.08-22 талаблари, ҳисобчи эътиборига): [[key, text]]. */
+function mfyHighNotes(P, R = null) {
+  const out = [], hin = mfyIsReg(P.mode) ? P.PshrpIn : P.Pstart, one = hin > mfyNorm('pHigh2Max') + 1e-9, Q = P.segs[0]?.Qs ?? 0;
+  if (P.mode === 'high') {
+    out.push(['hload', P.posMode === 'seg'
+      ? `Бўлаклардаги хонадонлар юқори босимли қувурга бевосита уланмайди (2-илова: турар-жойда энг кўпи 0,003 МПа) — ҳар бир тармоқ босим ростлагичи (ШРП/ГРП) орқали ўтиши керак (13-банд)${one ? '; турар-жой учун мураккаб ростлагич киришида 0,6 МПа дан ортиқ босимга йўл қўйилмайди (302-банд)' : ''}.`
+      : 'Хонадонлар юқори босимли қувурга бевосита уланмайди (13-банд, 2-илова), шунинг учун бутун ҳисобий сарф участка охиригача (ШРП/ГРП га) транзит деб олинди — захира томонга.']);
+    if (P.segs.some(s => s.place !== 'under')) out.push(['hwall', 'Ер усти қисми: юқори босимли қувурни турар-жой биноларининг деворлари бўйлаб ётқизиш тақиқланган (115-банд); алоҳида турган таянч, устун ва эстакадаларда рухсат этилади (113-банд).']);
+  } else {
+    out.push(['hgrp', `ШРП/ГРП киришида ${c(hin / 1000, 2)} МПа — ${mfyStageName(one ? 'high1' : 'high2')}: шкафни турар-жой биноси деворига ўрнатиб бўлмайди (248-банд: 0,3 МПа гача); алоҳида турган пункт жойи — 10-жадвал масофалари бўйича (240-банд).`]);
+    out.push(['hpipe', 'Ҳисоб ШРП/ГРП чиқишидан бошланади; ростлагичгача бўлган юқори босимли қувур «ШРПсиз юқори босим» режимида алоҳида ҳисобланади.']);
+    if (one && (P.shrpQmax || Q) > 5000) out.push(['hline', 'Кириш босими 0,6 МПа дан ва ўтказувчанлик 5000 м³/соат дан юқори: байпас ўрнига қўшимча захира ростлаш линияси керак (267-банд).']);
+  }
+  if (/^pe/.test(String(P.mat || ''))) out.push(['hpe', 'Полиэтилен қувур: сейсмиклиги 6 баллдан юқори шаҳар ва аҳоли пунктларида ҳамда II тур чўкувчан грунтда тақиқланган (190-банд); 6 баллдан юқорида истисно — фақат ўртача зичликдаги полиэтиленнинг қуйма қиздиргичли муфталар билан бириктирилган қувурлари (191-банд). Объект сейсмиклиги ва грунтини тасдиқланг.']);
+  const Z = R?.zCheck;
+  if (P.mode === 'high' && Z && Number.isFinite(Z.dev)) out.push(['hz', `(3) формулада сиқилувчанлик коэффициенти Z йўқ: кириш шароитида Z = ${c(Z.z, 4)}, фарқ ${c(Z.dev * 100, 1)} %${Z.z < Z.zn ? ' — ҳисобий йўқотиш ва тезлик захира томонга' : ''}.`]);
+  return out;
+}
+
 /**
  * Ҳисоб ҳолати (ТЗ «Гўзал МФЙ»: 1, 2, 8, 11-бандлар, 4.4, 9 ва 11-бўлимлар): натижа ҳисобланади, лекин қуйидагилардан
  * бирортаси бўлса «тасдиқланган» деб берилмайди — «шартли (тасдиқланмаган)». { confirmed, reasons: [{ key, text }],
@@ -17370,11 +17460,11 @@ function mfyZCheck(P, consts) {
  */
 function mfyValidity(R) {
   const P = R.P, F = R.flow, D = F.dev, C = R.consts, reasons = [], notes = [], add = (L, key, text) => L.push({ key, text });
-  if (D.nSrc === 'set') add(reasons, 'dev', `Газ асбоблари сони алоҳида киритилмаган: «${(MFY_SETS.find(([k]) => k === R.input.set) || ['', '—'])[1]}» тўплами ҳар хонадонга 1 тадан деб олинди (${MFY_DEV.filter(([k]) => D.n[k] > 0).map(([k, t]) => `${t.toLowerCase()} — ${c(D.n[k], 0)} дона`).join(', ')}).`);
+  if (D.nSrc === 'set' && P.N > 0) add(reasons, 'dev', `Газ асбоблари сони алоҳида киритилмаган: «${(MFY_SETS.find(([k]) => k === R.input.set) || ['', '—'])[1]}» тўплами ҳар хонадонга 1 тадан деб олинди (${MFY_DEV.filter(([k]) => D.n[k] > 0).map(([k, t]) => `${t.toLowerCase()} — ${c(D.n[k], 0)} дона`).join(', ')}).`);
   const qDef = MFY_DEV.filter(([k]) => D.n[k] > 0 && D.qSrc[k] === 'default');
   if (qDef.length) add(reasons, 'qnom', `Номинал сарфлар паспортдан киритилмаган — дастурнинг одатий қиймати (СП 42-101-2003, тасдиқланмаган): ${qDef.map(([k, t]) => `${t.toLowerCase()} ${c(D.q[k], 2)} м³/соат`).join(', ')}.`);
   if (F.groups.some(g => g.basis === 'over')) add(notes, 'kover', `Ksim (${MFY_KSIM_MAX_N} дан кўп хонадон) = ${c(mfyNum(R.input.kOver), 3)} — ҳисобчи киритди; манбаси: ${String(R.input.kOverSrc || '').trim()}.`);
-  if (P.posMode !== 'seg' && P.N > 0) add(reasons, 'pos', 'Хонадонлар участка бўйлаб тенг оралиқда деб олинди (бўлаклар бўйича хонадонлар сони киритилмаган) — соддалаштирилган ҳисоб: хонадонлардаги босим ва газ етиши натижаси шартли.');
+  if (P.posMode === 'uniform' && P.N > 0) add(reasons, 'pos', 'Хонадонлар участка бўйлаб тенг оралиқда деб олинди (бўлаклар бўйича хонадонлар сони киритилмаган) — соддалаштирилган ҳисоб: хонадонлардаги босим ва газ етиши натижаси шартли.');
   const noPlace = P.segs.filter(s => !s.place).map(s => s.k + 1);
   const mixed = P.segs.filter(s => s.place === 'mixed').map(s => s.k + 1);
   if (mixed.length) add(notes, 'mixed', `${mixed.join(', ')}-бўлак аралаш (ер ости ва ер усти): тезлик чегараси (47-банд) бутун бўлакка қўлланди — захира томонга. Аниқ ҳисоб учун бўлакни ер усти ва ер ости қисмларига (узунликлари билан) бўлинг.`);
@@ -17382,16 +17472,17 @@ function mfyValidity(R) {
   const autoPl = (R.input.segs || []).map((r, i) => (r?.placeAuto ? i + 1 : 0)).filter(Boolean);
   if (autoPl.length) add(reasons, 'place', `Ётқизилиш киритилмаган — стандарт «ер усти» олинди (${autoPl.join(', ')}-бўлак): ШНҚ 47-банддаги тезлик чегараси шунга боғлиқ.`);
   if (R.input.atmAuto === 'std') add(reasons, 'atm', `Объект жойи танланмаган — стандарт «${R.input.atmPoint}» олинди (атмосфера босими шунга боғлиқ).`);
-  if (P.mode === 'shrp' && (!P.shrpQmax || !P.LM.shrp?.src)) add(reasons, 'shrp', `ШРП паспорти тўлиқ киритилмаган (${[!P.shrpQmax ? 'ўтказувчанлик' : '', !P.LM.shrp?.src ? 'кириш ва чиқиш босими оралиқлари' : ''].filter(Boolean).join(', ')}): чиқиш босими доимийлиги ва ШРП иш оралиғи тасдиқланмаган.`);
+  if (mfyIsReg(P.mode) && (!P.shrpQmax || !P.LM.shrp?.src)) add(reasons, 'shrp', `ШРП паспорти тўлиқ киритилмаган (${[!P.shrpQmax ? 'ўтказувчанлик' : '', !P.LM.shrp?.src ? 'кириш ва чиқиш босими оралиқлари' : ''].filter(Boolean).join(', ')}): чиқиш босими доимийлиги ва ШРП иш оралиғи тасдиқланмаган.`);
   // охирги босим меъёрлари — ҳисобчи тасдиқлаган ҳужжат (normDoc) киритилса, шу манба билан тасдиқланган; ШРП оралиқлари — ШРП паспортидан
   const doc = String(R.input.normDoc ?? '').trim();
-  const usedTodo = [...(doc ? [] : P.stage === 'low' ? ['pEndLowMin', 'pEndLowGood', 'pEndLowMax'] : ['pEndMidMin']), ];   // ШРП оралиқлари — «shrp» сабабида (такрорланмайди)
-  if (doc) add(notes, 'normdoc', `Охирги босим меъёрлари (${P.stage === 'low' ? '100 / 130 / 300 мм сув уст.' : 'ўрта босим минимали'}) — ҳисобчи кўрсатган ҳужжат бўйича: ${doc}.`);
+  const usedTodo = [...(doc ? [] : P.stage === 'low' ? ['pEndLowMin', 'pEndLowGood', 'pEndLowMax'] : P.mode === 'high' ? [] : ['pEndMidMin']), ];   // ШРП оралиқлари — «shrp» сабабида (такрорланмайди)
+  if (mfyIsHigh(P.mode)) for (const [k, t] of mfyHighNotes(P, R)) add(notes, k, t);
+  if (doc && P.mode !== 'high') add(notes, 'normdoc', `Охирги босим меъёрлари (${P.stage === 'low' ? '100 / 130 / 300 мм сув уст.' : 'ўрта босим минимали'}) — ҳисобчи кўрсатган ҳужжат бўйича: ${doc}.`);
   const todo = mfyTodo().filter(n => usedTodo.includes(n.key));
   if (todo.length) add(reasons, 'todo', `Охирги босим меъёрлари ишлатилган, лекин уларни тасдиқловчи ҳужжат (номи, рақами, санаси) ҳисобга киритилмаган: ${todo.map(n => `${n.title} — ${typeof n.value === 'number' ? c(n.value, n.value < 1 ? 4 : 0) : n.value} ${n.unit}`).join('; ').replace(/\.$/, '')}.`);
   const Cp = P.consts || C;
   if (!Cp.gasPass && (Cp.rhoSrc !== 'лойиҳа параметри' || Cp.nuSrc !== 'лойиҳа параметри')) add(reasons, 'gas', `Газ зичлиги ρ₀ = ${c(P.rho, 4)} кг/м³ ва қовушоқлиги ν₀ = ${c(P.nu, 2)}·10⁻⁶ м²/с — дастурнинг одатий қийматлари (нормал шароит: 0 °C, 101,325 кПа); газ таркиби паспорти бўйича тасдиқланмаган.`);
-  if (Cp.atmFallback && P.stage === 'mid') add(reasons, 'atm', 'Маҳаллий атмосфера босими аниқланмади — нормал 101,325 кПа олинди (ўрта босимда абсолют босимга таъсир қилади).');
+  if (Cp.atmFallback && P.stage !== 'low') add(reasons, 'atm', `Маҳаллий атмосфера босими аниқланмади — нормал 101,325 кПа олинди (${P.stage === 'mid' ? 'ўрта' : 'юқори'} босимда абсолют босимга таъсир қилади).`);
   else if (Cp.atmFallback) {
     // паст босимда P_атм фақат тезликка таъсир қилади — лекин тезлик текширилса ва захира кичик бўлса, хулоса шунга боғлиқ
     const vl = (R.hyd?.segs || []).filter(x => x.H?.reach && mfyVApplies(x.place)).map(x => x.H.vMax), vs = vl, vm = vl.length ? Math.max(...vl) : NaN, lim = P.LM.vmax;
@@ -17417,20 +17508,23 @@ function mfyValidity(R) {
  */
 function mfyRegimes(S, P, max, norms = mfyLimits().end, lossP = null) {
   const name = key => MFY_REGIMES.find(([k]) => k === key)[1];
-  const base = mfyRegBase(P.mode), Pmax = P.mode === 'shrp' ? P.PshrpIn : P.Pstart;
+  const base = mfyRegBase(P.mode), Pmax = mfyIsReg(P.mode) ? P.PshrpIn : P.Pstart;
   const out = [{ key: 'max', name: name('max'), k: 1, Preg: Pmax, P, H: max.hyd, checks: max.checks, enough: max.enough, homes: max.homes, losses: max.losses || null, ok: !max.checks.some(x => x.level === 'bad') }];
   for (const [key, [kk, pk]] of Object.entries(MFY_REG_FIELDS)) {
     const k = mfyNum(S[kk]), v = mfyNum(S[pk]);
     if (!(k > 0) || !(v > 0)) continue;
     const Preg = mfyFieldToKpa(base, v);
     const Pr = { ...P, segs: P.segs.map(s => ({ ...s, Q: s.Q * k, Qs: s.Qs * k, Qe: s.Qe * k })), flow: { ...P.flow, Q: P.flow.Q * k }, qOf: nn => k * P.qOf(nn), kLoad: k,
-      ...(P.mode === 'shrp' ? { PshrpIn: Preg } : { Pstart: Preg }) };
+      ...(mfyIsReg(P.mode) ? { PshrpIn: Preg } : { Pstart: Preg }) };
     const H = mfyChain(Pr), checks = mfyChecks(H, Pr);
     out.push({ key, name: name(key), k, Preg, P: Pr, H, checks, enough: mfyEnough(H, Pr, checks), homes: mfyHomes(H, norms, P.N), losses: lossP ? mfyLosses(H, Pr, norms, lossP) : null, ok: !checks.some(x => x.level === 'bad') });
   }
   return out;
 }
 
+/** Ҳисоб асоси шу режим учун: юқори босим режимларида — (3) формула, тезлик ва юқори босим талаблари қаторлари билан. */
+const mfySources = P => (!mfyIsHigh(P.mode) ? MFY_SOURCES : [...MFY_SOURCES.map(([a, b]) => [a, a === 'Босим йўқотиши' ? b.replace('— ўрта босим', '— ўрта ва юқори босим') : a === 'Рухсат этилган тезлик' ? `${b}, юқори 25 м/с` : b]),
+  ['Юқори босим талаблари', 'ШНҚ 2.04.08-22: тоифалар — 12-банд; йўқотиш тоифа доирасида — 33-банд; ростлагич пунктлари — 13, 240, 248, 267, 268, 302-бандлар; энг катта босим — 2-илова; қувур материали — 190, 193, 194, 735-бандлар; ер усти қувурлари — 113, 115-бандлар']]);
 /** Ҳисоб асоси — ҳисобот ва ойна учун (манбалар бир жойда). */
 const MFY_SOURCES = Object.freeze([
   ['Ҳисобий соатлик сарф', `${DESIGN_FLOW_SRC}; иситиш қозонлари — K = 0,85 (5-илова изоҳи); асбоблар — тур бўйича сони ва паспорт номинал сарфи; Ksim — ${MFY_KSIM_MAX_N} хонадонгача (ундан кўпига — фақат ҳисобчи киритган тасдиқланган қиймат ва манба)`],
@@ -17445,9 +17539,9 @@ const MFY_SOURCES = Object.freeze([
   ['Сортамент', 'ГОСТ 3262-75; ГОСТ 10704-91 (буюртмачи жадвали, девор — шартли); ПЭ100 — ГОСТ 18599-2001 (SDR 11, 17)'],
 ]);
 
-return { MFY_SCHEMA, MFY_SET_DEF, MFY_SETS, MFY_MATS, isSteel, MFY_DEV, MFY_KSIM_MAX_N, MFY_PLACES, MFY_ATM_POINTS, mfyVApplies, MFY_MODES, MFY_MODE_FIELDS, MFY_FIELD_UNIT, MFY_REGIMES, MFY_REG_FIELDS, mfyRegBase, fmt, mfyKgfToKpa, mfyKpaToKgf, mfyMmToKpa, mfyKpaToMmW, mfyFieldToKpa, mfyPressUnits, mfyPipes, mfyNum, mfyBlank, mfySetMode, mfyConstsOf, mfyConsts, mfyRoughNew, mfyRough, mfyValidate, mfyShrpPassport, mfyFieldTitle, mfyDevices, mfyKsim, mfyFlowAt, MFY_KSIM_COLS, mfyFlow, mfyHydraulics, mfyPositions, mfyHomesAfter, mfyPathFlow, mfyPieces, mfyPathDphi, mfyHydroPa, mfyNetDphi, mfyPrepare, mfyChain, mfySegVmax, mfyChecks, mfyEnough, mfyEndNeed, mfySegDphi, mfyInletNeed, mfyFit, mfyOptimize, mfyPressureFn, mfyHomes, mfyLossParams, mfyLosses, mfyRun, mfyVSens, mfyReconOf, mfyAlternatives, mfyAltAsFit, mfyMontagePrices, mfyZCheck, mfyValidity, mfyRegimes, MFY_SOURCES };
+return { MFY_SCHEMA, MFY_SET_DEF, MFY_SETS, MFY_MATS, isSteel, MFY_DEV, MFY_KSIM_MAX_N, MFY_PLACES, MFY_ATM_POINTS, mfyVApplies, MFY_MODES, MFY_MODE_DEF, mfyIsReg, mfyIsHigh, mfyStageName, MFY_MODE_FIELDS, MFY_FIELD_UNIT, MFY_REGIMES, MFY_REG_FIELDS, mfyRegBase, fmt, mfyKgfToKpa, mfyKpaToKgf, mfyMmToKpa, mfyKpaToMmW, mfyFieldToKpa, mfyPressUnits, mfyPipes, mfyNum, mfyBlank, mfySetMode, mfyConstsOf, mfyConsts, mfyRoughNew, mfyRough, mfyValidate, mfyPeSafety, mfyShrpPassport, mfyFieldTitle, mfyDevices, mfyKsim, mfyFlowAt, MFY_KSIM_COLS, mfyFlow, mfyHydraulics, mfyPositions, mfyHomesAfter, mfyPathFlow, mfyPieces, mfyPathDphi, mfyHydroPa, mfyNetDphi, mfyPrepare, mfyChain, mfySegVmax, mfyChecks, mfyEnough, mfyEndNeed, mfySegDphi, mfyInletNeed, mfyFit, mfyOptimize, mfyPressureFn, mfyHomes, mfyLossParams, mfyLosses, mfyRun, mfyVSens, mfyReconOf, mfyAlternatives, mfyAltAsFit, mfyMontagePrices, mfyZCheck, mfyHighNotes, mfyValidity, mfyRegimes, mfySources, MFY_SOURCES };
 })();
-const { MFY_SCHEMA, MFY_SET_DEF, MFY_SETS, MFY_MATS, isSteel, MFY_DEV, MFY_KSIM_MAX_N, MFY_PLACES, MFY_ATM_POINTS, mfyVApplies, MFY_MODES, MFY_MODE_FIELDS, MFY_FIELD_UNIT, MFY_REGIMES, MFY_REG_FIELDS, mfyRegBase, fmt, mfyKgfToKpa, mfyKpaToKgf, mfyMmToKpa, mfyKpaToMmW, mfyFieldToKpa, mfyPressUnits, mfyPipes, mfyNum, mfyBlank, mfySetMode, mfyConstsOf, mfyConsts, mfyRoughNew, mfyRough, mfyValidate, mfyShrpPassport, mfyFieldTitle, mfyDevices, mfyKsim, mfyFlowAt, MFY_KSIM_COLS, mfyFlow, mfyHydraulics, mfyPositions, mfyHomesAfter, mfyPathFlow, mfyPieces, mfyPathDphi, mfyHydroPa, mfyNetDphi, mfyPrepare, mfyChain, mfySegVmax, mfyChecks, mfyEnough, mfyEndNeed, mfySegDphi, mfyInletNeed, mfyFit, mfyOptimize, mfyPressureFn, mfyHomes, mfyLossParams, mfyLosses, mfyRun, mfyVSens, mfyReconOf, mfyAlternatives, mfyAltAsFit, mfyMontagePrices, mfyZCheck, mfyValidity, mfyRegimes, MFY_SOURCES } = __m_mfy_section_js;
+const { MFY_SCHEMA, MFY_SET_DEF, MFY_SETS, MFY_MATS, isSteel, MFY_DEV, MFY_KSIM_MAX_N, MFY_PLACES, MFY_ATM_POINTS, mfyVApplies, MFY_MODES, MFY_MODE_DEF, mfyIsReg, mfyIsHigh, mfyStageName, MFY_MODE_FIELDS, MFY_FIELD_UNIT, MFY_REGIMES, MFY_REG_FIELDS, mfyRegBase, fmt, mfyKgfToKpa, mfyKpaToKgf, mfyMmToKpa, mfyKpaToMmW, mfyFieldToKpa, mfyPressUnits, mfyPipes, mfyNum, mfyBlank, mfySetMode, mfyConstsOf, mfyConsts, mfyRoughNew, mfyRough, mfyValidate, mfyPeSafety, mfyShrpPassport, mfyFieldTitle, mfyDevices, mfyKsim, mfyFlowAt, MFY_KSIM_COLS, mfyFlow, mfyHydraulics, mfyPositions, mfyHomesAfter, mfyPathFlow, mfyPieces, mfyPathDphi, mfyHydroPa, mfyNetDphi, mfyPrepare, mfyChain, mfySegVmax, mfyChecks, mfyEnough, mfyEndNeed, mfySegDphi, mfyInletNeed, mfyFit, mfyOptimize, mfyPressureFn, mfyHomes, mfyLossParams, mfyLosses, mfyRun, mfyVSens, mfyReconOf, mfyAlternatives, mfyAltAsFit, mfyMontagePrices, mfyZCheck, mfyHighNotes, mfyValidity, mfyRegimes, mfySources, MFY_SOURCES } = __m_mfy_section_js;
 
 // ===== coef_registry.js =====
 const __m_coef_registry_js = (() => {
@@ -17628,10 +17722,13 @@ function mfyGeneralRows(R) {
     ['Бўлаклар сони', `${R.P.segs.length} та`], ['Умумий узунлик', `${fmt(R.P.Lt, 1)} м`], ['Меъёрлар ҳолати', bad.length ? `✗ ${bad.length} та бузилиш` : R.checks.some(x => x.level === 'na') ? `✓ бузилиш йўқ; ${R.checks.filter(x => x.level === 'na').length} та кўрсаткич маълумот етарли бўлмагани учун тасдиқланмаган` : '✓ меъёрда'],
     ['Огоҳлантиришлар', bad.length ? bad.map(x => x.title).join('; ') : R.checks.some(x => x.level === 'na') ? `тасдиқланмаган: ${R.checks.filter(x => x.level === 'na').map(x => x.title).join('; ')} (сабаблар — «Ҳисоб ҳолати»)` : 'йўқ']];
 }
+/** Ростлагич кириши тоифаси ва хонадонлар жойлашуви номи. */
+const inCat = P => (mfyIsHigh(P.mode) ? 'юқори босим' : 'ўрта босим');
+const END_TXT = 'бутун сарф участка охиригача транзит (юқори босимли қувурга хонадонлар бевосита уланмайди) — захира томонга';
 /** Режим катаклари (фақат танланган режимники). */
 function mfyModeRows(R) {
   const P = R.P, H = R.hyd, E = R.enough, rows = [['Босим тури', nameOf(MFY_MODES, P.mode)]];
-  if (P.mode === 'shrp') { const c = R.checks.find(x => x.key === 'shrpIn'); rows.push(['ШРП кириш босими', `${fmt(mfyKpaToKgf(P.PshrpIn), 3)} кгс/см² | ${fmt(P.PshrpIn, 2)} кПа — ${c?.level === 'ok' ? '✓ меъёрда' : c?.level === 'na' ? '? ўрта босим тоифаси оралиғида, ШРП паспорти киритилмаган' : '✗ меъёрдан ташқарида'}`], ['ШРП чиқиш босими', mfyP(R, P.Pstart)]); }
+  if (mfyIsReg(P.mode)) { const c = R.checks.find(x => x.key === 'shrpIn'); rows.push(['ШРП кириш босими', `${fmt(mfyKpaToKgf(P.PshrpIn), 3)} кгс/см² | ${fmt(P.PshrpIn, 2)} кПа — ${c?.level === 'ok' ? '✓ меъёрда' : c?.level === 'na' ? `? ${inCat(P)} тоифаси оралиғида, ШРП паспорти киритилмаган` : '✗ меъёрдан ташқарида'}`], ['ШРП чиқиш босими', mfyP(R, P.Pstart)]); }
   else rows.push(['Участка кириш босими', mfyP(R, P.Pstart)]);
   rows.push(['Участка охиридаги қолдиқ босим', H.reach ? mfyP(R, H.Pend) : `ҳисоб ${H.stopAt + 1}-бўлакда тўхтади`], ['Талаб этиладиган босим', mfyP(R, P.Preq)],
     [mfyNeedTitle(R), mfyNeedText(R)],
@@ -17641,7 +17738,7 @@ function mfyModeRows(R) {
 }
 /** Жорий диаметрларда киришда талаб этиладиган ҳисобий босим — сарлавҳа ва матн. */
 function mfyNeedTitle(R) {
-  return R.P.mode === 'shrp' ? 'ШРП чиқишида талаб этиладиган ҳисобий босим (жорий диаметрлар)' : 'Киришда талаб этиладиган ҳисобий босим (жорий диаметрлар)';
+  return mfyIsReg(R.P.mode) ? 'ШРП чиқишида талаб этиладиган ҳисобий босим (жорий диаметрлар)' : 'Киришда талаб этиладиган ҳисобий босим (жорий диаметрлар)';
 }
 /**
  * Керакли босим қиймати тўғри бирликда: паст босим тоифасидан (≤ 5 кПа) ошса — мм сув уст. эмас, кгс/см² ва кПа да
@@ -17666,12 +17763,12 @@ function mfyNeedCard(R) {
  * солиштириш, оралиқдан ошса — энг юқори рухсат этилган босимдаги натижа ва ечим; ШРП режимида ШРП кириши (кгс/см²).
  */
 function mfyNeedText(R) {
-  const N = R.need, P = R.P, shrp = P.mode === 'shrp', LM = P.LM;
+  const N = R.need, P = R.P, shrp = mfyIsReg(P.mode), LM = P.LM;
   const where = shrp ? 'ШРП чиқиш босими' : 'участка кириш босими', mm = kpa => mfyP(R, kpa, { si: false });
-  const form = P.stage === 'low' ? 'паст босим (4) формуласи' : 'ўрта босим (3) формуласи';
+  const form = P.stage === 'low' ? 'паст босим (4) формуласи' : P.mode === 'high' ? `${mfyStageName(P.stage)} (3) формуласи` : 'ўрта босим (3) формуласи';
   // формула соҳасидан ташқаридаги «керакли босим» — сон сифатида берилмайди (ТЗ «Гўзал МФЙ», 6-банд)
   const out = [N.outDomain
-    ? `жорий диаметрларда охирида ${mm(P.Preq)} бўлиши учун керакли ${where} ${form} амал қилиш соҳасидан (≤ ${mfyP(R, N.domMax, { si: false })}) ташқарида — ҳисобий қиймат берилмайди: бу сценарий физик ва технологик жиҳатдан амалга ошмайди, ШРП паспорт диапазонидан ташқари тавсия берилмайди`
+    ? `жорий диаметрларда охирида ${mm(P.Preq)} бўлиши учун керакли ${where} ${form} амал қилиш соҳасидан (≤ ${mfyP(R, N.domMax, { si: false })}) ташқарида — ҳисобий қиймат берилмайди: ${P.mode === 'high' ? (P.stage === 'high2' ? 'бу II тоифа доирасида ечилмайди (0,6 МПа дан юқориси — I тоифа: қувур, ШРП/ГРП ва масофалар талаби бошқа, алоҳида ҳисобланади)' : '1,2 МПа дан юқори босим шаҳар ва қишлоқ газ тармоғида қўлланмайди (ШНҚ 12-банд)') : 'бу сценарий физик ва технологик жиҳатдан амалга ошмайди, ШРП паспорт диапазонидан ташқари тавсия берилмайди'}`
     : `${mfyNeedVal(R)} — жорий диаметрларда охирида ${mm(P.Preq)} бўлиши учун`];
   const vTxt = (v, at) => `газ тезлиги ${fmt(v, 2)} м/с — рухсат этилган ${fmt(LM.vmax, 0)} м/с дан катта (ШНҚ 47-банд)${at}`;
   const optNeed = R.optNeed && !R.optNeed.outDomain ? R.optNeed : null;
@@ -17679,7 +17776,7 @@ function mfyNeedText(R) {
     const A = N.atHi, k = N.Pin / N.hi;
     if (!N.outDomain) out.push(`бу ${where} учун рухсат этилган энг юқори ${mm(N.hi)} дан ${k >= 10 ? `${fmt(k, 0)} марта` : `${mfyNeedVal(R, N.Pin - N.hi)}`} юқори — босимни ошириш билан ечилмайди`);
     out.push(`${where} энг юқори рухсат этилган ${mm(N.hi)} га созланганда ҳам ${A.reach ? `охирида ${mm(A.Pend)} (талаб ${mm(P.Preq)}${A.okP ? '' : `, ${mm(P.Preq - A.Pend)} етишмайди`})` : `газ ${A.stopAt + 1}-бўлакда минимал босимдан пасаяди (режим ечимга эга эмас)`}${A.reach && !A.vOk && A.vMax !== null ? `; ${vTxt(A.vMax, '')}` : ''}`);
-    out.push(`ечим — қувур диаметрини катталаштириш${R.fit ? (R.fit.same ? '' : ` (минимал техник ечим: ${fmt(R.fit.repL, 0)} м алмаштирилса, охирида ${mm(R.fit.H.Pend)}${optNeed ? `; бунда ${where} камида ${mm(optNeed.Pin)} бўлиши кифоя` : ''})`) : ' (сортаментда мос ечим йўқ — участкани бўлиб, газни ўрта босимда яқинроқ олиб келиш керак)'}${shrp ? ' ёки ШРП ни истеъмолчиларга яқинлаштириш / қўшимча ШРП' : ''}`);
+    out.push(`ечим — қувур диаметрини катталаштириш${R.fit ? (R.fit.same ? '' : ` (минимал техник ечим: ${fmt(R.fit.repL, 0)} м алмаштирилса, охирида ${mm(R.fit.H.Pend)}${optNeed ? `; бунда ${where} камида ${mm(optNeed.Pin)} бўлиши кифоя` : ''})`) : ' (сортаментда мос ечим йўқ — участкани бўлиб, ' + (P.mode === 'high' ? 'газни параллел қувур билан бериш' : 'газни ўрта босимда яқинроқ олиб келиш') + ' керак)'}${shrp ? ' ёки ШРП ни истеъмолчиларга яқинлаштириш / қўшимча ШРП' : ''}`);
   } else {
     const d = N.diff, eq = Math.abs(d) < 1e-6;
     if (eq || d < 0) out.push(`ҳозирги ${where} (${mm(P.Pstart)}) ${N.dpOk && N.vOk ? '' : 'босим бўйича '}етарли${eq ? '' : `, ${mm(-d)} захира билан`}`);
@@ -17694,7 +17791,7 @@ function mfyNeedText(R) {
   }
   if (shrp) {
     const c = P.PshrpIn, ok = c > LM.shrp.inMin && c <= LM.shrp.inMax + 1e-9;
-    out.push(`ШРП кириш босими ${fmt(mfyKpaToKgf(c), 3)} кгс/см² — ${ok ? (LM.shrp.src ? 'ШРП паспортидаги' : 'ўрта босим тоифасининг') : (LM.shrp.src ? 'ШРП паспортидаги оралиқдан ташқарида:' : 'ўрта босим тоифасидан ташқарида:')} ${fmt(mfyKpaToKgf(LM.shrp.inMin), 3)} … ${fmt(mfyKpaToKgf(LM.shrp.inMax), 3)} кгс/см²${ok ? ' оралиқда (ШРП чиқишни ушлаб туради, кўча ҳисобини ШРП чиқиши белгилайди)' : ' — ШРП созланган чиқишни бермаслиги мумкин'}`);
+    out.push(`ШРП кириш босими ${fmt(mfyKpaToKgf(c), 3)} кгс/см² — ${ok ? (LM.shrp.src ? 'ШРП паспортидаги' : `${inCat(P)} тоифасининг`) : (LM.shrp.src ? 'ШРП паспортидаги оралиқдан ташқарида:' : `${inCat(P)} тоифасидан ташқарида:`)} ${fmt(mfyKpaToKgf(LM.shrp.inMin), 3)} … ${fmt(mfyKpaToKgf(LM.shrp.inMax), 3)} кгс/см²${ok ? ' оралиқда (ШРП чиқишни ушлаб туради, кўча ҳисобини ШРП чиқиши белгилайди)' : ' — ШРП созланган чиқишни бермаслиги мумкин'}`);
   }
   return out.join('; ');
 }
@@ -17711,11 +17808,11 @@ function mfyNeedInfo(R) {
 
 /** Қишки режимлар жадвали: сарлавҳа ва қаторлар (матн). */
 function mfyRegHead(R) {
-  const U = mfyPressUnits(R.P.mode), shrp = R.P.mode === 'shrp', reg = shrp ? 'ШРП кириш босими, кгс/см² | кПа' : `Кириш босими, ${U.main} | ${U.si}`;
+  const U = mfyPressUnits(R.P.mode), shrp = mfyIsReg(R.P.mode), reg = shrp ? 'ШРП кириш босими, кгс/см² | кПа' : `Кириш босими, ${U.main} | ${U.si}`;
   return ['Режим', 'k', 'Q (1-бўлак), м³/соат', reg, `Охирги босим, ${U.main} | ${U.si}`, `Запас (+) / етишмовчилик (−), ${U.main}`, 'v энг катта, м/с', 'Хонадонлар: яхши / қониқарли / ёмон', 'Ҳолат'];
 }
 function mfyRegRows(R) {
-  const U = mfyPressUnits(R.P.mode), shrp = R.P.mode === 'shrp', two = kpa => (Number.isFinite(kpa) ? `${fmt(U.toMain(kpa), U.dMain)} | ${fmt(U.toSi(kpa), U.dSi)}` : '—');
+  const U = mfyPressUnits(R.P.mode), shrp = mfyIsReg(R.P.mode), two = kpa => (Number.isFinite(kpa) ? `${fmt(U.toMain(kpa), U.dMain)} | ${fmt(U.toSi(kpa), U.dSi)}` : '—');
   return (R.regimes || []).map(g => {
     const H = g.H, E = g.enough, Hm = g.homes;
     const end = H.reach ? two(H.Pend) : `${H.stopAt + 1}-бўлакда тўхтади`;
@@ -17762,7 +17859,7 @@ function mfyFormulaRows(R) {
   const L = /** @type {string[][]} */ ([
     ['Бирликлар (формулалар кириши ва чиқиши)', `Q — м³/соат, нормал шароит (0 °C, 101,325 кПа); d — см ((4), (5) формулаларда), мм (жадвалларда); l — м; ρ₀ — кг/м³; ν — м²/с; ΔP — Па (паст), P — МПа абсолют ((3) формула); ички ҳисоб — СИ (кПа, м), кгс/см² ва мм сув уст. — фақат кириш ва чиқишда`, ''],
     ['Ҳисобий сарф (ШНҚ 29-банд, (2) формула)', `Q = Σ Ksim·Σq_ном + 0,85·q_қоз·n_қоз + Q_қўш = ${sumG} + 0,85·${fmt(f.boil.q, 2)}·${fmt(f.boil.n, 0)} + ${fmt(f.Qextra, 3)} = ${fmt(f.Qdom, 3)} + ${fmt(f.Qboil, 3)} + ${fmt(f.Qextra, 3)} (тафсилот — «Ҳисобий сарф: аудит изи» жадвалида)`, `${fmt(f.Q, 3)} м³/соат`],
-    ['Участка бўйлаб сарф (ШНҚ 38-банд — йўл-йўлакай сарф)', `${P.posFixed ? 'хонадонлар бўлаклар бўйича киритилган сонда, жойлари — алмаштиришгача бўлган ҳисобдагидек' : P.posMode === 'seg' ? 'хонадонлар бўлаклар бўйича киритилган сонда, бўлак ичида тенг қадамда' : 'хонадонлар участка бўйлаб тенг оралиқда (i-хонадон i·L/N да) — соддалаштирилган фараз'}; x дан кейинги хонадонлар n(x); хонадонлар орасидаги қисмда сарф — транзит Q(n) = Σ Ksim(n)·Σq + 0,85·q_қоз·n_қоз(n) + Q_қўш (асбоблар хонадонлар бўйича текис; Q_қўш — участка охирида); бўлак Δφ = Σ қисмлар Δφ`, `${P.segs.length} та бўлак`],
+    ['Участка бўйлаб сарф (ШНҚ 38-банд — йўл-йўлакай сарф)', `${P.posFixed ? 'хонадонлар бўлаклар бўйича киритилган сонда, жойлари — алмаштиришгача бўлган ҳисобдагидек' : P.posMode === 'seg' ? 'хонадонлар бўлаклар бўйича киритилган сонда, бўлак ичида тенг қадамда' : P.posMode === 'end' ? END_TXT : 'хонадонлар участка бўйлаб тенг оралиқда (i-хонадон i·L/N да) — соддалаштирилган фараз'}; x дан кейинги хонадонлар n(x); хонадонлар орасидаги қисмда сарф — транзит Q(n) = Σ Ksim(n)·Σq + 0,85·q_қоз·n_қоз(n) + Q_қўш (асбоблар хонадонлар бўйича текис; Q_қўш — участка охирида); бўлак Δφ = Σ қисмлар Δφ`, `${P.segs.length} та бўлак`],
     ['1-бўлак: сарф', `бошида n = ${s.Nd} → Q_бош = ${fmt(s.Qs, 3)}; охирида n = ${s.Ne} → Q_тр = ${fmt(s.Qe, 3)}; қисмлар — ${pcs.length} та`, `${fmt(s.Qs, 3)} → ${fmt(s.Qe, 3)} м³/соат`],
     ['1-бўлак боши: Рейнольдс сони ((5) формула)', `Re = ${fmt(RE_K, 4)}·Q/(d·ν) = ${fmt(RE_K, 4)}·${fmt(s.Qs, 3)}/(${fmt(dc, 3)} см · ${fmt(P.nu, 2)}·10⁻⁶)`, fmt(H.Re, 0)],
     ['1-бўлак боши: девор ҳолати ((6) шарт)', `Re·n/d = ${fmt(H.Re, 0)}·${fmt(s.n, 4)}/${fmt(dc, 3)} = ${fmt(H.Re * H.nd, 1)} ${H.Re * H.nd < 23 ? '< 23 — силлиқ' : '≥ 23 — ғадир-будур'}`, ''],
@@ -17772,7 +17869,7 @@ function mfyFormulaRows(R) {
   if (low) L.push(['1-қисм: босим йўқотиши, паст босим ((4) формула)', `ΔP₁ = ${fmt(LOSS_C.low, 1)}·λ·Q²·ρ₀·l/d⁵ = ${fmt(LOSS_C.low, 1)}·${fullNum(H.lam)}·${fmt(s.Qs, 3)}²·${fmt(P.rho, 4)}·${fmt(p1.L * (1 + P.loc / 100), 3)}/${fmt(dc, 3)}⁵ (Па)`, `${fmt(d1, 2)} Па`],
     ['1-бўлак: ишқаланиш ва маҳаллий йўқотиш', `ΔP = Σ ΔP_i (${pcs.length} та қисм, ҳар бирида ўз Q_i ва λ_i); таркиби: ишқаланиш ${fmt(H.fric * 100 / (100 + P.loc), 1)} Па + маҳаллий қаршиликлар ${fmt(H.fric * P.loc / (100 + P.loc), 1)} Па${P.dz ? ` − гидростатика ${fmt(H.hydroPa, 1)} Па` : ''}`,
       H.reach ? `${fmt(H.fric, 1)} Па` : `ҳисобий талаб ${fmt(H.fric, 1)} Па > мавжуд ${fmt(R.hyd.stop?.avail ?? NaN, 1)} Па — режим ечимга эга эмас, босим сифатида кўрсатилмайди`]);
-  else L.push(['1-қисм: босим йўқотиши, ўрта босим ((3) формула)', `P₁² − P₂² = 1,2687·10⁻⁴·λ·Q²·ρ₀·l/d⁵ = ${fmt(d1, 9)} МПа²`, `${fmt(d1, 9)} МПа²`],
+  else L.push(['1-қисм: босим йўқотиши, ' + (P.mode === 'high' ? 'юқори' : 'ўрта') + ' босим ((3) формула)', `P₁² − P₂² = 1,2687·10⁻⁴·λ·Q²·ρ₀·l/d⁵ = ${fmt(d1, 9)} МПа²`, `${fmt(d1, 9)} МПа²`],
     ['1-бўлак: босим', `P₂ = √((P₁ + P_atm)² − Σ Δ(P²)_i) − P_atm; Σ = ${fmt(H.fric, 8)} МПа² (${pcs.length} та қисм); P₁ = ${fmt(P.Pstart / 1000 + P.atm, 6)} МПа абс. (P_atm = ${fmt(P.atm * 1000, 3)} кПа — ${P.atmSrc})`, H.reach ? `P₂ = ${fmt(H.Pend / 1000 + P.atm, 6)} МПа абс.` : 'P₁² < йўқотиш']);
   if (low && P.dz) L.push(['Гидростатика (ШНҚ 45-банд)', `ΔP_h = g·(ρ_ҳаво − ρ₀)·Δz = 9,80665·(${fmt(P.rhoAir ?? 1.293, 3)} − ${fmt(P.rho, 4)})·${fmt(P.dz, 1)} (участка бўйлаб; 1-бўлакда ${fmt(H.hydroPa, 2)} Па)`, `${fmt(P.hydroKpa * 1000, 1)} Па`]);
   if (H.reach) L.push(['1-бўлак: энг катта газ тезлиги (ШНҚ 47-банд)', `қисмлар бўйича энг каттаси — бошидан ≈ ${fmt(H.vX, 1)} м да: v = 4·Q_i/(3600·π·d²)·P₀/P_абс,i${P.tK !== 1 ? '·T/T₀' : ''} = 4·${fmt(H.vQ, 3)}/(3600·π·${fmt(d / 1000, 4)}²)·${fmt(101.325, 3)}/${fmt(H.vPa * 1000, 3)}${P.tK !== 1 ? `·${fmt(P.tK, 4)}` : ''}${s.place === 'under' ? ' (ер ости — 47-банд қўлланмайди)' : ''}`, `${fmt(H.vMax, 2)} м/с`]);
@@ -17781,10 +17878,12 @@ function mfyFormulaRows(R) {
 }
 
 /** Реестр — шу ҳисобга тегишли қаторлар: паст босимда ўрта босим формуласи ва чегаралари, пўлатда полиэтилен (ва аксинча) йўқ. */
-const MFY_REG_MID = ['C_mid', 'V_MID', 'pEndMidMin'], MFY_REG_LOW = ['DP_DIST', 'V_LOW', 'pEndLowMin', 'pEndLowGood', 'pEndLowMax'];
+const MFY_REG_MID = ['C_mid', 'V_MID', 'pEndMidMin'], MFY_REG_HI = ['pHigh2Max', 'pHigh1Max', 'vHigh', 'pEndHigh2', 'pEndHigh1', 'grpInMin', 'grpInMax', 'grpRes', 'peSafe'], MFY_REG_LOW = ['DP_DIST', 'V_LOW', 'pEndLowMin', 'pEndLowGood', 'pEndLowMax'];
 function mfyRegFor(R) {
-  const low = R.P.stage === 'low', pe = /^pe/.test(String(R.P.mat || '')), shrp = R.P.mode === 'shrp';
-  return coefRegistryReport().filter(x => !(low ? MFY_REG_MID : MFY_REG_LOW).includes(x.key) && (pe ? !['N_NEW', 'N_USED'].includes(x.key) : x.key !== 'N_PE')
+  const low = R.P.stage === 'low', pe = /^pe/.test(String(R.P.mat || '')), shrp = mfyIsReg(R.P.mode), m = R.P.mode;
+  // юқори босим қаторлари — фақат юқори босим режимларида ва фақат шу режимда ишлатилганлари
+  const useHi = k => mfyIsHigh(m) && (/^pHigh/.test(k) || (m === 'high' ? k === 'vHigh' || k === (R.P.stage === 'high1' ? 'pEndHigh1' : 'pEndHigh2') || (k === 'peSafe' && pe) : /^grp/.test(k)));
+  return coefRegistryReport().filter(x => (!MFY_REG_HI.includes(x.key) || useHi(x.key)) && !(m === 'high' && ['V_MID', 'pEndMidMin'].includes(x.key)) && !(mfyIsHigh(m) && /^shrpIn/.test(x.key)) && !(m === 'hmid' && /^shrpOut/.test(x.key))).filter(x => !(low ? MFY_REG_MID : MFY_REG_LOW).includes(x.key) && (pe ? !['N_NEW', 'N_USED'].includes(x.key) : x.key !== 'N_PE')
     && (shrp || !/^shrp/.test(x.key)));
 }
 /** Реконструкция жадваллари: { rows (бўлаклар), kpi (олдин / кейин), text } ёки null. */
@@ -17840,6 +17939,7 @@ const MFY_LOSS_ZERO_TEXT = 'Барча режимларда ҳамма исте�
 const MFY_LOSS_TITLE = 'Шартли кўрсаткичлар (гидравлик ҳисобга кирмайди)';
 const MFY_LOSS_WARN = 'Бу кўрсаткичлар гидравлик ҳисоб натижаси эмас: физик газ йўқотиши ҳам, ўлчанган йўқотиш ҳам эмас ва тижорат газ ҳисоби учун ишлатилмайди. Улар ҳисобий соатлик талаб жорий диаметрларда қондирилмаган сценарийнинг сарфини баҳолайди.';
 const lossF0 = v => (Number.isFinite(v) ? Math.round(v).toLocaleString('ru-RU').replace(/\s/g, ' ') : '—');
+const P0h = R => R.P.mode === 'high';
 /** Шартли кўрсаткичлар: усул изоҳи (ойна, PDF, Excel). */
 function mfyLossNote(R) {
   const Lo = R.losses, mm = kpa => fmt(mfyKpaToMmW(kpa), 0);
@@ -17849,7 +17949,7 @@ function mfyLossNote(R) {
     `Ҳисобий талаб қондирилмаган сценарий сарфи — босими ${Lo.low ? `${mm(Lo.pMin)} мм сув уст.` : `${fmt(mfyKpaToKgf(Lo.pMin), 3)} кгс/см²`} дан паст ёки газ етмаган истеъмолчиларнинг ҳисобий сарфи. Режим сарфи Q_режим = етказилган + қондирилмаган (иккаласи ҳам шу режим ҳисобидан — бир хил қиймат).`,
     Lo.low ? (Lo.ovEmpty ? `Паст босимдаги шартли ортиқча сарф ҳисобланмади: P_ном = ${fmt(Lo.PnomMm, 0)} мм минимал рухсат этилган ${mm(Lo.pMin)} мм дан катта эмас — «${mm(Lo.pMin)} ≤ P < P_ном» оралиғи бўш (мантиқий зиддият; P_ном ни асбоб паспортидан киритинг).`
       : `Паст босимдаги шартли ортиқча сарф (баҳо, тасдиқланган йўқотиш эмас) — ${mm(Lo.pMin)} мм ≤ P < P_ном = ${fmt(Lo.PnomMm, 0)} мм сув уст. бўлган истеъмолчилар учун q·δ, δ = 1 − √(P/P_ном) (Паркент таҳлили, 7.1-банд); P_ном — ${Lo.src.PnomMm}.`)
-      : 'Ўрта босим: хонадонларда уй регуляторлари бор — горелка олдидаги босим номинал, шартли ортиқча сарф ҳисобланмайди.',
+      : `${P0h(R) ? 'Юқори босим: истеъмолчилар ШРП/ГРП орқали таъминланади' : 'Ўрта босим: хонадонларда уй регуляторлари бор'} — горелка олдидаги босим номинал, шартли ортиқча сарф ҳисобланмайди.`,
     `Давр ҳажми V = Q_соат × ${fmt(Lo.hDay, 1)} соат/сутка (${Lo.src.hDay}) × ${fmt(Lo.days, 0)} сутка (${Lo.src.days}) = Q_соат × ${fmt(Lo.hours, 0)} соат — ҳисобий (энг кўп сарф) соат бўйича юқори баҳо.`,
   ];
 }
@@ -17864,7 +17964,7 @@ function mfyLossKpis(R, Lo = R.losses) {
     { label: 'Ҳисобий талаб қондирилмаган сценарий ҳажми (давр учун)', value: lossF0(Lo.vUnd), unit: 'м³',
       sub: `${fmt(Lo.und.q, 2)} м³/соат × ${fmt(Lo.hDay, 1)} соат × ${fmt(Lo.days, 0)} сутка`, level: Lo.vUnd > 0.5 ? 'bad' : 'ok' },
     { label: 'Паст босимдаги шартли ортиқча сарф', value: ovOk ? fmt(Lo.ov.q, 2) : '—', unit: 'м³/соат',
-      sub: !Lo.low ? 'ўрта босим — уй регуляторлари, ҳисобланмайди' : Lo.ovEmpty ? `ҳисобланмади: P_ном (${fmt(Lo.PnomMm, 0)} мм) ≤ P_мин (${mm(Lo.pMin)} мм) — оралиқ бўш, мантиқий зиддият` : `етказилганнинг ${fmt(Lo.share * 100, 1)} % · ${who(Lo.ov.n, Lo.ov.extra)} (${mm(Lo.pMin)} ≤ P < ${fmt(Lo.PnomMm, 0)} мм)`,
+      sub: !Lo.low ? (P0h(R) ? 'юқори босим — истеъмолчилар ШРП/ГРП орқали, ҳисобланмайди' : 'ўрта босим — уй регуляторлари, ҳисобланмайди') : Lo.ovEmpty ? `ҳисобланмади: P_ном (${fmt(Lo.PnomMm, 0)} мм) ≤ P_мин (${mm(Lo.pMin)} мм) — оралиқ бўш, мантиқий зиддият` : `етказилганнинг ${fmt(Lo.share * 100, 1)} % · ${who(Lo.ov.n, Lo.ov.extra)} (${mm(Lo.pMin)} ≤ P < ${fmt(Lo.PnomMm, 0)} мм)`,
       level: ovOk && Lo.ov.q > 1e-9 ? 'bad' : 'ok' },
     { label: 'Шартли ортиқча сарф (давр учун)', value: ovOk ? lossF0(Lo.vOv) : '—', unit: 'м³',
       sub: ovOk ? `${fmt(Lo.ov.q, 2)} м³/соат × ${fmt(Lo.hDay, 1)} соат × ${fmt(Lo.days, 0)} сутка; δ = 1 − √(P/P_ном)` : 'ҳисобланмади',
@@ -17948,8 +18048,8 @@ function mfyHomeClasses(R, Hm = R.homes) {
     { key: 'bad', label: 'Ёмон (қониқарсиз)', rule: `P < ${mm('sat')} мм ёки газ етмайди`, n: Hm.nBad, color: '#c0262d' },
     { key: 'high', label: 'Рухсат этилганидан юқори', rule: `P > ${mm('max')} мм`, n: Hm.nHigh, color: '#7a1f6d' },
   ] : [
-    { key: 'ok', label: 'Газ яхши етади', rule: `P ≥ ${fmt(mfyKpaToKgf(N.mid.min), 3)} кгс/см²`, n: Hm.nOk, color: '#1f7a45' },
-    { key: 'bad', label: 'Ёмон (қониқарсиз)', rule: `P < ${fmt(mfyKpaToKgf(N.mid.min), 3)} кгс/см² ёки газ етмайди`, n: Hm.nBad, color: '#c0262d' },
+    { key: 'ok', label: 'Газ яхши етади', rule: `P ≥ ${fmt(mfyKpaToKgf(R.P.LM.pEndMin ?? N.mid.min), 3)} кгс/см²`, n: Hm.nOk, color: '#1f7a45' },
+    { key: 'bad', label: 'Ёмон (қониқарсиз)', rule: `P < ${fmt(mfyKpaToKgf(R.P.LM.pEndMin ?? N.mid.min), 3)} кгс/см² ёки газ етмайди`, n: Hm.nBad, color: '#c0262d' },
   ];
   return L.filter(x => x.key !== 'high' || x.n > 0);
 }
@@ -17961,7 +18061,7 @@ function mfyHomesText(R, Hm = R.homes) {
 }
 /** Фараз (ҳисобот ва ойна изоҳи). */
 /** Хонадонлар жойлашуви изоҳи (ҳисобот ва Excel да бир хил). */
-const mfyHomesNote = R => (R.P.posFixed ? 'хонадонлар бўлаклар бўйича киритилган сонда; жойлари реконструкциягача бўлган участкадагидек (бутун участка бўйлаб тенг қадам) — алмаштириш хонадонлар жойини ўзгартирмайди. Ҳар бир хонадондаги босим шу участка ҳисобидан топилади, баҳо — 8-бўлимдаги мезонлар бўйича.' : MFY_HOMES_NOTE);
+const mfyHomesNote = R => (R.P.posFixed ? 'хонадонлар бўлаклар бўйича киритилган сонда; жойлари реконструкциягача бўлган участкадагидек (бутун участка бўйлаб тенг қадам) — алмаштириш хонадонлар жойини ўзгартирмайди. Ҳар бир хонадондаги босим шу участка ҳисобидан топилади, баҳо — 8-бўлимдаги мезонлар бўйича.' : R.P.posMode === 'end' ? `Юқори босим: ${END_TXT}; хонадонлар босими ШРП/ГРП дан кейинги тармоқ ҳисобида аниқланади.` : MFY_HOMES_NOTE);
 const MFY_HOMES_NOTE = 'Хонадонлар бўлаклар бўйича киритилган сонда (бўлак ичида тенг қадамда) ёки — киритилмаган бўлса — участка бўйлаб тенг оралиқда жойлашган деб олинади (соддалаштирилган фараз, натижа шартли); ҳар бир хонадондаги босим шу участка ҳисобидан топилади, баҳо — 8-бўлимдаги мезонлар бўйича.';
 
 const dateText = R => { const d = new Date(R.date); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`; };
@@ -17986,7 +18086,7 @@ function mfyProfileSVG(R, pdfLines, H = R.hyd) {
   series.push({ vals: xs.map(() => U.toMain(R.P.Preq)), color: '#1f7a45', label: same ? `талаб = минимал ${fmt(U.toMain(R.P.Preq), U.dMain)}` : `талаб ${fmt(U.toMain(R.P.Preq), U.dMain)}`, dash: '6 4' });
   if (!same) series.push({ vals: xs.map(() => U.toMain(R.P.LM.pEndMin)), color: '#c0262d', label: `минимал ${fmt(U.toMain(R.P.LM.pEndMin), U.dMain)}`, dash: '6 4' });
   if (need > Math.max(R.P.Preq, R.P.LM.pEndMin) + 1e-9) series.push({ vals: xs.map(() => U.toMain(need)), color: '#7a1f6d', label: `120 даПа чегараси (${fmt(U.toMain(need), U.dMain)})`, dash: '2 3' });
-  return pdfLines(series, { labels: xs.map(x => fmt(x, 0)), unit: U.main, y0: 0, yd: R.P.mode === 'mid' ? 2 : 0 });
+  return pdfLines(series, { labels: xs.map(x => fmt(x, 0)), unit: U.main, y0: 0, yd: U.main === 'кгс/см²' ? 2 : 0 });
 }
 /** Расм изоҳи: тўхташ нуқтаси ва муаммоли жой (матн). */
 function mfyProfileCap(R, H = R.hyd) {
@@ -18043,7 +18143,7 @@ function mfyReportHTML(R, { meta = {}, build = '', formal = null } = {}) {
   const kv = rows => tb(['Кўрсаткич', 'Қиймат'], rows, 'kv');
   const fig = (svg, cap) => (svg ? `<div class="figw" style="page-break-inside:avoid;break-inside:avoid"><div class="fig">${svg}</div><p class="figcap">@FIG@ ${e(cap)}</p></div>` : '');
   const src = t => `<p class="src">Манба • ${e(t)}</p>`;
-  const used = new Set([...(P.stage === 'low' ? ['pEndLowMin', 'pEndLowGood', 'pEndLowMax'] : ['pEndMidMin']), ...(P.mode === 'shrp' ? ['shrpInMin', 'shrpInMax', 'shrpOutMin'] : []),
+  const used = new Set([...(P.stage === 'low' ? ['pEndLowMin', 'pEndLowGood', 'pEndLowMax'] : P.mode === 'high' ? [] : ['pEndMidMin']), ...(P.mode === 'shrp' ? ['shrpInMin', 'shrpInMax', 'shrpOutMin'] : []),
     ...[['p4', 'qP4'], ['p2', 'qP2'], ['col', 'qCol'], ['boil', 'qBoil']].filter(([k]) => R.flow.dev.n[k] > 0 && R.flow.dev.qSrc[k] === 'default').map(([, q]) => q)]);
   const HC = mfyHomeClasses(R), todo = MFY_NORMS.filter(n => n.status !== 'OK' && used.has(n.key)), OR = mfyOptRows(R), F = R.fit;   // фақат шу ҳисобда ишлатилганлари
   // ── титул ──
@@ -18081,14 +18181,14 @@ function mfyReportHTML(R, { meta = {}, build = '', formal = null } = {}) {
     ['Қўшимча истеъмолчилар газ сарфи', `${fmt(R.flow.Qextra, 2)} м³/соат (участка охирида)`],
     ...(R.flow.groups.some(g => g.basis === 'over') ? [[`Ksim (N > ${MFY_KSIM_MAX_N})`, `${fmt(Number(String(I.kOver).replace(',', '.')), 3)} — ${String(I.kOverSrc || '').trim()}`]] : []),
     ['Қувур материали', nameOf(MFY_MATS, I.mat)], ['Босим тури', nameOf(MFY_MODES, P.mode)],
-    ...MFY_MODE_FIELDS[P.mode].map(k => [mfyFieldTitle(k), Number.isFinite(Number(String(I[k]).replace(',', '.'))) ? fmt(Number(String(I[k]).replace(',', '.')), /кгс/.test(mfyFieldTitle(k)) ? 3 : 1) : `${I[k]}`]),
-    ...(P.mode === 'shrp' ? [[mfyFieldTitle('shrpQmax'), P.shrpQmax ? fmt(P.shrpQmax, 0) : 'киритилмаган'],
-      ['ШРП паспорти: кириш ва чиқиш оралиқлари', P.LM.shrp?.src ? `кириш ${fmt(mfyKpaToKgf(P.LM.shrp.inMin), 3)} … ${fmt(mfyKpaToKgf(P.LM.shrp.inMax), 3)} кгс/см²; чиқиш ${fmt(mfyKpaToMmW(P.LM.shrp.outMin), 0)} … ${fmt(mfyKpaToMmW(P.LM.shrp.outMax), 0)} мм сув уст. — ${P.LM.shrp.src}` : 'киритилмаган — ўрта / паст босим тоифаси чегаралари олинди']] : []),
+    ...MFY_MODE_FIELDS[P.mode].map(k => [mfyFieldTitle(k, P.mode), Number.isFinite(Number(String(I[k]).replace(',', '.'))) ? fmt(Number(String(I[k]).replace(',', '.')), /кгс/.test(mfyFieldTitle(k)) ? 3 : 1) : `${I[k]}`]),
+    ...(mfyIsReg(P.mode) ? [[mfyFieldTitle('shrpQmax'), P.shrpQmax ? fmt(P.shrpQmax, 0) : 'киритилмаган'],
+      ['ШРП паспорти: кириш ва чиқиш оралиқлари', P.LM.shrp?.src ? `кириш ${fmt(mfyKpaToKgf(P.LM.shrp.inMin), 3)} … ${fmt(mfyKpaToKgf(P.LM.shrp.inMax), 3)} кгс/см²; чиқиш ${fmt(U.toMain(P.LM.shrp.outMin), P.mode === 'hmid' ? 3 : 0)} … ${fmt(U.toMain(P.LM.shrp.outMax), P.mode === 'hmid' ? 3 : 0)} ${U.main} — ${P.LM.shrp.src}` : `киритилмаган — ${{ shrp: 'ўрта / паст', hmid: 'юқори / ўрта', hlow: 'юқори / паст' }[P.mode]} босим тоифаси чегаралари олинди`]] : []),
     [mfyFieldTitle('atmPoint'), I.atmPoint ? `${I.atmPoint}${I.atmAuto === 'std' ? ' (стандарт, танланмаган)' : ''} — ${fmt(P.atm * 1000, 1)} кПа` : 'киритилмаган'],
     ['Газ паспорти (ρ₀, ν₀)', P.consts?.gasPass ? `ρ₀ = ${fmt(P.rho, 4)} кг/м³, ν₀ = ${fmt(P.nu, 2)}·10⁻⁶ м²/с — ${P.consts.gasPass}` : 'киритилмаган — дастурнинг одатий қийматлари'],
     [mfyFieldTitle('normDoc'), P.normDoc || 'киритилмаган'],
-    ...P.segs.map(s => [`${s.k + 1}-бўлак (Т${s.k}–Т${s.k + 1})`, `${s.pipe.label}; L = ${fmt(s.L, 1)} м; хонадонлар ${fmt(s.Nd - s.Ne, 0)}${P.posMode === 'seg' ? '' : ' (тенг тақсимлаш)'}${s.fresh ? `; янги қувур (n = ${fmt(s.n, 4)} см)` : `; мавжуд қувур (n = ${fmt(s.n, 4)} см)`}; ётқизилиш — ${(MFY_PLACES.find(([v]) => v === s.place) || ['', 'кўрсатилмаган'])[1]}`]), ['Умумий узунлик', `${fmt(P.Lt, 1)} м`],
-    ['Хонадонлар жойлашуви', P.posFixed ? 'бўлаклар бўйича киритилган; жойлари — алмаштиришгача бўлган ҳисобдагидек (вариант қўлланганда сақланган)' : P.posMode === 'seg' ? 'бўлаклар бўйича киритилган, бўлак ичида тенг қадам' : 'киритилмаган — участка бўйлаб тенг оралиқ (соддалаштирилган фараз, натижа шартли)'],
+    ...P.segs.map(s => [`${s.k + 1}-бўлак (Т${s.k}–Т${s.k + 1})`, `${s.pipe.label}; L = ${fmt(s.L, 1)} м; хонадонлар ${fmt(s.Nd - s.Ne, 0)}${P.posMode !== 'uniform' ? '' : ' (тенг тақсимлаш)'}${s.fresh ? `; янги қувур (n = ${fmt(s.n, 4)} см)` : `; мавжуд қувур (n = ${fmt(s.n, 4)} см)`}; ётқизилиш — ${(MFY_PLACES.find(([v]) => v === s.place) || ['', 'кўрсатилмаган'])[1]}`]), ['Умумий узунлик', `${fmt(P.Lt, 1)} м`],
+    ['Хонадонлар жойлашуви', P.posFixed ? 'бўлаклар бўйича киритилган; жойлари — алмаштиришгача бўлган ҳисобдагидек (вариант қўлланганда сақланган)' : P.posMode === 'seg' ? 'бўлаклар бўйича киритилган, бўлак ичида тенг қадам' : P.posMode === 'end' ? END_TXT : 'киритилмаган — участка бўйлаб тенг оралиқ (соддалаштирилган фараз, натижа шартли)'],
     ...(P.stage === 'low' && P.dz ? [['Баландлик фарқи Δz', `${fmt(P.dz, 1)} м`]] : [])];
   const C = R.consts, Z = R.zCheck;
   const fixed = [['Нормал шароит (сарф шу шароитда)', 'T₀ = 273,15 К (0 °C), P₀ = 101,325 кПа'],
@@ -18099,15 +18199,15 @@ function mfyReportHTML(R, { meta = {}, build = '', formal = null } = {}) {
     ['Газ ҳарорати (тезлик учун)', P.tGas !== null ? `${fmt(P.tGas, 1)} °C (T/T₀ = ${fmt(P.tK, 4)})` : 'берилмаган — 0 °C (нормал шароит)'],
     ...(P.stage === 'low' ? [['Баландлик фарқи Δz (охир − бош)', P.dz ? `${fmt(P.dz, 1)} м; гидростатик қўшимча ${fmt(P.hydroKpa * 1000, 1)} Па (ШНҚ 45-банд)` : 'берилмаган — текис жой (гидростатика ҳисобга олинмаган)']] : []),
     ['Рухсат этилган тезлик', `${fmt(P.LM.vmax, 0)} м/с (ШНҚ 47-банд)`],
-    ['Минимал босим (бўлак охирида)', `${mfyP(R, P.LM.pEndMin)}${P.normDoc ? ` — ${P.normDoc}` : ' — тасдиқловчи ҳужжат киритилмаган'}`]];
+    ['Минимал босим (бўлак охирида)', `${mfyP(R, P.LM.pEndMin)}${P.mode === 'high' ? ` — ${mfyStageName(P.stage)} пастки чегараси (ШНҚ 12 ва 33-бандлар)` : P.normDoc ? ` — ${P.normDoc}` : ' — тасдиқловчи ҳужжат киритилмаган'}`]];
   S.push(`<h2 data-sec="dat" class="pbs">Бошланғич маълумотлар</h2><h3>Киритилган маълумотлар</h3>${kv(input)}<h3>Доимий қийматлар ва меъёрлар</h3>${kv(fixed)}
     <h3>Ҳисобий сарф: аудит изи</h3>${tb(MFY_FLOW_AUDIT_HEAD, mfyFlowAudit(R), 'sm')}${R.flow.note ? `<p class="note">${e(R.flow.note)}</p>` : ''}`);
   // ── Ҳисоб усули ва формулалар ──
   S.push(`<h2 data-sec="met" class="pbs">Ҳисоб усули ва формулалар</h2>
     <ol class="cl"><li>Ҳисобий соатлик сарф: Q = Σ Ksim·Σq_ном + 0,85·q_қоз·n_қоз + Q_қўш (ШНҚ 29-банд, 5-илова). Ksim — 5-илова жадвали (${MFY_KSIM_MAX_N} хонадонгача)${P.N > MFY_KSIM_MAX_N ? `; ${MFY_KSIM_MAX_N} дан кўпига меъёрий қиймат йўқ — ҳисобчи тасдиқланган қиймат ва манбасини киритмагунча ҳисоб бажарилмайди` : ''}. Йўл-йўлакай сарф (ШНҚ 38-банд): хонадонлар орасидаги ҳар бир қисмда сарф — ундан кейинги хонадонлар транзити, бўлак йўқотиши — қисмлар йиғиндиси. Натижа бўлакларга қандай бўлинганига боғлиқ эмас.</li>
-    <li>Бўлаклар кетма-кет: 1-бўлак кириш босими — ${P.mode === 'shrp' ? 'ШРП чиқиш босими' : 'участка кириш босими'}; бўлак чиқиши = кириш − йўқотиш = кейинги бўлак кириши. Бўлак охирида босим минимал меъёрдан пасайса ёки ҳисобий йўқотиш мавжуд босимдан катта бўлса — ҳисоб шу бўлакда тўхтатилади, босим сифатида физик имконсиз сон чиқарилмайди.</li>
-    <li>${P.stage === 'mid' ? `Ўрта босим: P₁² − P₂² = 1,2687·10⁻⁴·λ·Q²·ρ₀·l/d⁵ (МПа², абсолют босим, маҳаллий P_atm = ${fmt(P.atm * 1000, 3)} кПа).` : `Паст босим: ΔP = 626,1·λ·Q²·ρ₀·l/d⁵ (Па)${P.dz ? '; гидростатик қўшимча ΔP_h = g·(ρ_ҳаво − ρ₀)·Δz (ШНҚ 45-банд)' : ''}.`} Re ва λ — ШНҚ (5)–(11) (ламинар, критик, силлиқ ва ғадир-будур девор режимлари); маҳаллий қаршиликлар — 39-банд; ғадир-будурлик — 37-банд (мавжуд ва янги қувур алоҳида).</li>
-    <li>Газ тезлиги (ШНҚ 47-банд): нормал шароитдаги сарф ишчи шароитга (абсолют босим${P.tK !== 1 ? ' ва газ ҳарорати' : ''}) келтирилади; бўлак хонадонлар орасидаги қисмларга бўлинади, ҳар бир қисмда шу қисм сарфи ва унинг охиридаги абсолют босим олинади, бўлакнинг энг каттаси текширилади. 120 даПа меъёри (ШНҚ 34-банд) — ишқаланиш ва маҳаллий қаршиликлар йўқотишига, бўлаклар бўйича ва жами${P.mode === 'shrp' ? '.' : '; участка ГРП/ШРП дан бевосита бошланмаса, олдинги қувурларда сарфланган қисм ҳисобга олинмаган — уни алоҳида текшириш керак.'}</li>
+    <li>Бўлаклар кетма-кет: 1-бўлак кириш босими — ${mfyIsReg(P.mode) ? 'ШРП чиқиш босими' : 'участка кириш босими'}; бўлак чиқиши = кириш − йўқотиш = кейинги бўлак кириши. Бўлак охирида босим минимал меъёрдан пасайса ёки ҳисобий йўқотиш мавжуд босимдан катта бўлса — ҳисоб шу бўлакда тўхтатилади, босим сифатида физик имконсиз сон чиқарилмайди.</li>
+    <li>${P.stage !== 'low' ? `${P.mode === 'high' ? 'Юқори' : 'Ўрта'} босим: P₁² − P₂² = 1,2687·10⁻⁴·λ·Q²·ρ₀·l/d⁵ (МПа², абсолют босим, маҳаллий P_atm = ${fmt(P.atm * 1000, 3)} кПа).` : `Паст босим: ΔP = 626,1·λ·Q²·ρ₀·l/d⁵ (Па)${P.dz ? '; гидростатик қўшимча ΔP_h = g·(ρ_ҳаво − ρ₀)·Δz (ШНҚ 45-банд)' : ''}.`} Re ва λ — ШНҚ (5)–(11) (ламинар, критик, силлиқ ва ғадир-будур девор режимлари); маҳаллий қаршиликлар — 39-банд; ғадир-будурлик — 37-банд (мавжуд ва янги қувур алоҳида).</li>
+    <li>Газ тезлиги (ШНҚ 47-банд): нормал шароитдаги сарф ишчи шароитга (абсолют босим${P.tK !== 1 ? ' ва газ ҳарорати' : ''}) келтирилади; бўлак хонадонлар орасидаги қисмларга бўлинади, ҳар бир қисмда шу қисм сарфи ва унинг охиридаги абсолют босим олинади, бўлакнинг энг каттаси текширилади. 120 даПа меъёри (ШНҚ 34-банд) — ишқаланиш ва маҳаллий қаршиликлар йўқотишига, бўлаклар бўйича ва жами${mfyIsReg(P.mode) ? '.' : '; участка ГРП/ШРП дан бевосита бошланмаса, олдинги қувурларда сарфланган қисм ҳисобга олинмаган — уни алоҳида текшириш керак.'}</li>
     <li>«Жорий диаметрлар етарли» — охирги босим талабдан кам эмас ва тезлик, 120 даПа, минимал босим меъёрлари бажарилган бўлса.</li>
     <li>Киришда керакли ҳисобий босим (жорий диаметрлар): φ_кир = φ(P_талаб) + Σ Δφ_k; натижа формула амал қилиш соҳасидан ташқарида бўлса — сон берилмайди (амалга ошмайдиган сценарий).</li>
     <li>Амалдаги қишки режимлар: бўлаклар сарфи Q_k·k, кириш босими — режим босими; максимал — k = 1. Ҳар бир режим бир марта ҳисобланади, барча жадваллар шу натижадан олинади.</li>
@@ -18209,7 +18309,7 @@ function mfySheet(R) {
   for (const [k, v, u, d] of [['Хонадонлар сони', R.flow.N, 'та', 0], ['Ҳисобий сарф Q (1-бўлак)', R.flow.Q, 'м³/соат', 3], ['Қўшимча истеъмолчилар', R.flow.Qextra, 'м³/соат', 3],
     ['Умумий узунлик', P.Lt, 'м', 1]]) line([{ v: k, s: 'cell' }, num(v, d), { v: u, s: 'cell' }]);
   for (const [k, v] of [['МФЙ / кўча', String(R.input.name).trim()], ['Газ асбоблари', mfyDevText(R)], ['Материал', nameOf(MFY_MATS, R.input.mat)], ['Босим тури', nameOf(MFY_MODES, P.mode)],
-    ['Хонадонлар жойлашуви', P.posMode === 'seg' ? 'бўлаклар бўйича киритилган' : 'тенг оралиқ (соддалаштирилган фараз, натижа шартли)']]) line([{ v: k, s: 'cell' }, { v, s: 'cell' }]);
+    ['Хонадонлар жойлашуви', P.posMode === 'seg' ? 'бўлаклар бўйича киритилган' : P.posMode === 'end' ? END_TXT : 'тенг оралиқ (соддалаштирилган фараз, натижа шартли)']]) line([{ v: k, s: 'cell' }, { v, s: 'cell' }]);
   line([]);
   line([{ v: '1а. Ҳисобий сарф: аудит изи', s: 'bold' }]); head(MFY_FLOW_AUDIT_HEAD);
   for (const r of mfyFlowAudit(R)) line(r.map((v, j) => (j === 2 || j === 4) && v !== '' ? num(Number(String(v).replace(/\s/g, '').replace(',', '.')), 2) : { v, s: 'cell' }));
@@ -18217,14 +18317,14 @@ function mfySheet(R) {
   line([]);
   line([{ v: `2. Босимлар (${U.main} ва ${U.si})`, s: 'bold' }]); head(['Кўрсаткич', U.main, U.si]);
   const pr = (k, kpa) => line([{ v: k, s: 'cell' }, num(Number.isFinite(kpa) ? U.toMain(kpa) : NaN, U.dMain), num(Number.isFinite(kpa) ? U.toSi(kpa) : NaN, U.dSi)]);
-  pr(P.mode === 'shrp' ? 'ШРП чиқиш босими' : 'Участка кириш босими', P.Pstart);
+  pr(mfyIsReg(P.mode) ? 'ШРП чиқиш босими' : 'Участка кириш босими', P.Pstart);
   pr('Участка охиридаги қолдиқ босим', R.hyd.Pend ?? NaN); pr('Талаб этиладиган босим', P.Preq); pr('Умумий босим йўқотиши', R.hyd.dP ?? NaN);
   pr(R.enough.okP ? 'Запас (босим бўйича)' : 'Етишмовчилик', R.enough.okP ? R.enough.reserve : (R.enough.short ?? NaN));
   pr(mfyNeedTitle(R), R.need.outDomain ? NaN : R.need.Pin);           // формула соҳасидан ташқарида — сон берилмайди
-  if (!R.need.vOk && R.need.PinV) pr(`${P.mode === 'shrp' ? 'ШРП чиқишида' : 'Киришда'} энг паст босим — тезлик меъёри ҳам бажарилади`, R.need.PinV);
+  if (!R.need.vOk && R.need.PinV) pr(`${mfyIsReg(P.mode) ? 'ШРП чиқишида' : 'Киришда'} энг паст босим — тезлик меъёри ҳам бажарилади`, R.need.PinV);
   // ШРП кириши — бошқа бирликларда: алоҳида сарлавҳа билан (устунлар бирлиги аралашмасин)
-  if (P.mode === 'shrp' && U.main !== 'кгс/см²') { head(['Кўрсаткич', 'кгс/см²', 'кПа']); line([{ v: 'ШРП кириш босими', s: 'cell' }, num(mfyKpaToKgf(P.PshrpIn), 3), num(P.PshrpIn, 2)]); }
-  else if (P.mode === 'shrp') line([{ v: 'ШРП кириш босими', s: 'cell' }, num(mfyKpaToKgf(P.PshrpIn), 3), num(P.PshrpIn, 2)]);
+  if (mfyIsReg(P.mode) && U.main !== 'кгс/см²') { head(['Кўрсаткич', 'кгс/см²', 'кПа']); line([{ v: 'ШРП кириш босими', s: 'cell' }, num(mfyKpaToKgf(P.PshrpIn), 3), num(P.PshrpIn, 2)]); }
+  else if (mfyIsReg(P.mode)) line([{ v: 'ШРП кириш босими', s: 'cell' }, num(mfyKpaToKgf(P.PshrpIn), 3), num(P.PshrpIn, 2)]);
   line([{ v: mfyNeedText(R), s: mfyNeedOk(R) || mfyNeedInfo(R) ? 'note' : 'bad' }], 8);
   line([]);
   line([{ v: '3. Бўлаклар бўйича (жорий диаметрлар)', s: 'bold' }]);
@@ -18259,7 +18359,7 @@ function mfySheet(R) {
   line([{ v: '6а. Амалдаги қишки режимлар', s: 'bold' }]); head(mfyRegHead(R));
   for (const g of R.regimes) {
     const H = g.H, E = g.enough, Hm = g.homes, pm = kpa => num(Number.isFinite(kpa) ? U.toMain(kpa) : NaN, U.dMain);
-    line([{ v: g.name, s: 'cell' }, num(g.k, 3), num(g.P.segs[0].Q, 3), P.mode === 'shrp' ? num(mfyKpaToKgf(g.Preg), 3) : pm(g.Preg), pm(H.reach ? H.Pend : NaN),
+    line([{ v: g.name, s: 'cell' }, num(g.k, 3), num(g.P.segs[0].Q, 3), mfyIsReg(P.mode) ? num(mfyKpaToKgf(g.Preg), 3) : pm(g.Preg), pm(H.reach ? H.Pend : NaN),
       pm(H.reach ? (E.okP ? E.reserve : -E.short) : NaN), num(H.vMax ?? NaN, 2), { v: `${Hm.nOk} / ${Hm.nWarn} / ${Hm.nBad + Hm.nHigh}`, s: 'cell' }, { v: g.ok ? '✓' : '✗', s: g.ok ? 'ok' : 'bad' }]);
   }
   line([{ v: MFY_REG_NOTE, s: 'note' }], 8);
@@ -18273,7 +18373,7 @@ function mfySheet(R) {
   for (const [a, b, c] of mfyFormulaRows(R)) line([{ v: a, s: 'cell' }, { v: b, s: 'cell' }, { v: c, s: 'cell' }]);
   line([]);
   line([{ v: '8. Ҳисоб усули ва манбалар', s: 'bold' }]);
-  for (const [k, v] of MFY_SOURCES) line([{ v: k, s: 'cell' }, { v, s: 'cell' }]);
+  for (const [k, v] of mfySources(P)) line([{ v: k, s: 'cell' }, { v, s: 'cell' }]);
   line([]);
   line([{ v: `Илова. ${MFY_LOSS_TITLE}`, s: 'bold' }]);
   if (mfyLossZero(R)) line([{ v: MFY_LOSS_ZERO_TEXT, s: 'note' }], 8); else {
@@ -18499,11 +18599,12 @@ function mfyToGasline(R) {
   // реконструкция бўлимида баландлик йўқ: охирги талаб гидростатикасиз ифодаланади (P_охир,реал = P_охир,рек + ΔP_h)
   const endNeed = mfyEndNeed(P), p1 = mfyKpaToKgf(P.Pstart), p2 = mfyKpaToKgf(endNeed - (P.hydroKpa || 0));
   // хонадонлар → оралиқ уланишлар
+  if (p1 > GL_CONFIG.categories[GL_CONFIG.categories.length - 1].max + 1e-12) return { ok: false, why: `Кириш босими ${fmt(p1, 3)} кгс/см² — реконструкция бўлими 12 кгс/см² гача ҳисоблайди (I тоифа чегараси, ШНҚ 12-банд).` };
   const raw = [];
   // хонадонлар жойлашуви — МФЙ ҳисобидагидек (P.pos: бўлаклар бўйича ёки тенг оралиқ); охирги хонадон — участка охирида
   const pos = P.pos?.length === N ? P.pos : Array.from({ length: N }, (_, i) => (i + 1) * L / N);
-  for (let i = 1; i < N; i++) raw.push({ x: pos[i - 1], q: P.qOf(N - i + 1) - P.qOf(N - i) });
   let Qend = P.qOf(N > 0 ? 1 : 0);
+  for (let i = 1; i < N; i++) { const q = P.qOf(N - i + 1) - P.qOf(N - i); if (P.posMode === 'end') Qend += q; else raw.push({ x: pos[i - 1], q }); }
   const groups = [];
   const per = Math.max(1, Math.ceil(raw.length / LPH_MAX_TAPS));
   for (let k = 0; k < raw.length; k += per) { const g = raw.slice(k, k + per); groups.push({ x: g[g.length - 1].x, q: g.reduce((a, t) => a + t.q, 0), n0: k + 1, n1: k + g.length }); }
@@ -18517,7 +18618,7 @@ function mfyToGasline(R) {
   const stepX = Math.max(1, Math.round(L / 25));
   const G = {
     schema: 'gasline/1', cat: 'recon',
-    pipe: { B4: `${name}: ${P.mode === 'shrp' ? 'ШРП чиқиши' : 'участка боши'}`, B5: `${name}: охирги нуқта`, B6: num6(p1), B7: num6(p2), B8: num6(L), B9: num6(Qend),
+    pipe: { B4: `${name}: ${mfyIsReg(P.mode) ? 'ШРП чиқиши' : 'участка боши'}`, B5: `${name}: охирги нуқта`, B6: num6(p1), B7: num6(p2), B8: num6(L), B9: num6(Qend),
       B10: P.segs.every(s => s.place === 'under') ? 'under' : P.segs.every(s => s.place === 'above' || s.place === 'mixed') ? 'above' : '' },   // аралаш — ер усти (захира томонга)   // ётқизилиш — МФЙ бўлакларидан (ҳаммаси бир хил бўлса)
     taps: taps.map(t => ({ name: t.n0 === t.n1 ? `${t.n0}-хонадон` : `${t.n0}–${t.n1}-хонадонлар`, x: num6(t.x), q: num6(t.q) })),
     parts, ring: { name: '', pSource: '', place: '', pMin: '', emergOn: false, emergPct: '', work: '' }, nodes: [], pipes: [],
@@ -18530,7 +18631,8 @@ function mfyToGasline(R) {
   const low = GL_CONFIG.categories[0], K = glConst(), mm = kpa => `${fmt(mfyKpaToMmW(kpa), 1)} мм сув уст.`, pv = kpa => (P.stage === 'low' ? mm(kpa) : `${fmt(mfyKpaToKgf(kpa), 3)} кгс/см²`);
   const notes = [`${N} та хонадон → ${taps.length} та оралиқ уланиш${per > 1 ? ` (ҳар ${per} хонадон гуруҳланди, сарф гуруҳнинг охирги хонадони жойида — захира томонга)` : ''} ва охирги нуқта; жами ${fmt(taps.reduce((a, t) => a + t.q, 0) + Qend, 2)} м³/соат (МФЙ ҳисобий сарфи ${fmt(P.qOf(N), 2)} м³/соат).`];
   if (N > 0 && pos[N - 1] < L - 1e-6) notes.push(`Охирги хонадон МФЙ ҳисобида ${fmt(pos[N - 1], 1)} м да; реконструкция бўлимида унинг сарфи участка охирида (${fmt(L, 1)} м) берилди — захира томонга.`);
-  if (P.posMode !== 'seg') notes.push('Хонадонлар МФЙ ҳисобида тенг оралиқда деб олинган (соддалаштирилган фараз) — оралиқ уланишлар жойлашуви ҳам шартли.');
+  if (P.posMode === 'end') notes.push('Юқори босим: бутун сарф участка охирида (ШРП/ГРП га транзит) — оралиқ уланиш йўқ.');
+  else if (P.posMode !== 'seg') notes.push('Хонадонлар МФЙ ҳисобида тенг оралиқда деб олинган (соддалаштирилган фараз) — оралиқ уланишлар жойлашуви ҳам шартли.');
   if (endNeed > P.Preq + 1e-9) notes.push(`Охиридаги минимал босим (B7) = ${pv(endNeed)}: талаб ${pv(P.Preq)} эмас, ${P.LM.dpMaxKpa !== null && Math.abs(endNeed - (P.Pstart - P.LM.dpMaxKpa + (P.hydroKpa || 0))) < 1e-9 ? 'паст босим тармоғида умумий йўқотиш ≤ 120 даПа (ШНҚ 34-банд): кириш − 120 даПа' : 'минимал меъёр'} — реконструкция бўлими бу меъёрни алоҳида текширмайди.`);
   if (!G.pipe.B10) notes.push('Қувур жойлашувини танланг (ер усти / ер ости): МФЙ бўлакларида кўрсатилмаган ёки аралаш. Тезлик чегараси (ШНҚ 47-банд) иккала бўлимда ҳам фақат ер усти қувурига қўлланади.');
   if (P.stage === 'low' && p1 > low.max + 1e-12) notes.push(`Кириш ${mm(P.Pstart)} = ${fmt(p1, 4)} кгс/см² — реконструкция бўлимида паст босим тоифаси ≤ ${String(low.max).replace('.', ',')} кгс/см² (${fmt(low.max * 1e4, 0)} мм); бу қиймат ўрта босим тоифасига тушади, тезлик чегараси 15 м/с бўлади.`);
@@ -18550,7 +18652,7 @@ function lphFromMfy(R) {
   const prof = (H, name) => { const { L, pAt } = mfyPressureFn(H), pts = []; for (let i = 0; i <= PROFILE_N; i++) { const x = L * i / PROFILE_N, p = pAt(x); if (!Number.isFinite(p) || !(p > 0)) { if (pts.length && Number.isFinite(p)) { const [xa] = pts[pts.length - 1], pa = pAt(xa); pts.push([xa + (x - xa) * pa / (pa - p), 0]); } break; } pts.push([x, U.toMain(p)]); } return { name, pts }; };   // газ етмаса — чизиқ нол нуқтасида тугайди
   const F = R.fit && !R.fit.same ? R.fit : null;
   return { tab: 'mfy', title: `«${String(R.input.name || '').trim()}» — МФЙ / кўча локал ҳисоби`,
-    method: 'ШНҚ 2.04.08-22: паст босим — (4), ўрта — (3) формула, λ — (5)–(11), йўл-йўлакай сарф — 38-банд; Ksim — 5-илова; тезлик (47-банд) ва 120 даПа (34-банд) текширилади',
+    method: 'ШНҚ 2.04.08-22: паст босим — (4), ўрта ' + (R.P.mode === 'high' ? 'ва юқори ' : '') + '— (3) формула, λ — (5)–(11), йўл-йўлакай сарф — 38-банд; Ksim — 5-илова; тезлик (47-банд) ва 120 даПа (34-банд) текширилади',
     unit: U.main, head: mfySegHead(R), rows: mfySegRows(R), after: F ? { head: mfySegHead(R), rows: mfySegRows(R, F.H), name: 'Минимал техник ечим (қисман алмаштириш)' } : null,
     lines: [prof(R.hyd, 'Мавжуд ҳолат'), ...(F ? [prof(F.H, 'Минимал техник ечим')] : [])], verify: lphVer(R.verify), verdict: { level: V.level, head: V.head, text: `${V.text}${R.validity && !R.validity.confirmed ? ` ${mfyValidityHead(R)} (сабаблар — бўлимдаги «Ҳисоб ҳолати» блокида).` : ''}` } };
 }
@@ -82335,19 +82437,19 @@ const __m_mfy_draw_js = (() => {
 
 
 const mdE = escHtml, mdPos = v => { const x = mfyNum(v); return x > 0 ? x : 0; };
-const MD_IN = { mid: 'Pin1', shrp: 'PshrpOut', low: 'Pin3' }, MD_OUT = { mid: 'Preq1', shrp: 'Preq2', low: 'Preq3' }, MD_TICKS = 60;
+const MD_TICKS = 60;
 
 /** Чизма маълумоти: F — шакл, pipes — сортамент, R — натижа (бўлмаса null). */
 function mfyDrawModel(F, pipes, R = null) {
   const L = (F.segs || []).map(s => mdPos(s.L)), total = L.reduce((a, b) => a + b, 0), nL = L.filter(Boolean).length, avg = nL ? total / nL : 1;
   const P = (F.segs || []).map(s => pipes.find(p => p.key === s.size) || null), dMax = Math.max(1, ...P.map(p => p?.Dn || 0));
-  const N = Math.floor(mdPos(F.N)), per = Math.max(1, Math.ceil(N / MD_TICKS)), m = F.mode, H = R?.hyd, um = R ? mfyPressUnits(R.P.mode) : null;
-  const val = k => { const v = m ? mdPos(F[k]) : 0; return v ? fmt(v, v < 10 ? 2 : 0) : '—'; }, uF = !m ? '' : m === 'mid' ? 'кгс/см²' : 'мм сув уст.';
+  const N = Math.floor(mdPos(F.N)), per = Math.max(1, Math.ceil(N / MD_TICKS)), m = F.mode, MD = MFY_MODE_DEF[m] || {}, atEnd = m === 'high' && !(F.segs || []).some(s => mdPos(s.homes)), H = R?.hyd, um = R ? mfyPressUnits(R.P.mode) : null;
+  const val = k => { const v = m ? mdPos(F[k]) : 0; return v ? fmt(v, v < 10 ? 2 : 0) : '—'; }, uF = !m ? '' : MD.unit === 'kgf' ? 'кгс/см²' : 'мм сув уст.';
   return {
-    name: String(F.name || '').trim(), N, total, per, ticks: Math.ceil(N / per),
+    name: String(F.name || '').trim(), N, total, per, ticks: atEnd ? 0 : Math.ceil(N / per), ...(atEnd ? { atEnd } : {}),   // юқори босим: хонадонлар қувурга уланмайди, сарф охирида
     segs: L.map((l, i) => ({ g: l || avg, has: l > 0, h: P[i] ? Math.max(7, 42 * P[i].Dn / dMax) : 7, d: P[i] ? `Ø${P[i].size}` : 'диаметр —', len: l ? `${fmt(l, l % 1 ? 1 : 0)} м` : '— м', st: H?.segs?.[i] ? (H.segs[i].H && H.segs[i].ok ? 'ok' : 'bad') : '' })),
-    pin: val(MD_IN[m]), uIn: uF, pout: H ? (H.reach ? fmt(um.toMain(H.Pend), um.dMain) : 'йўқ') : val(MD_OUT[m]), uOut: H ? um.main : uF,
-    outNote: H ? `охирги нуқтада; талаб ${val(MD_OUT[m])}` : 'охирги нуқтада талаб', src: m === 'shrp' ? `ШРП чиқиши; ШРП га кириш ${val('PshrpIn')} кгс/см²` : 'кириш босими', done: !!H, outOk: !!R?.enough?.okP,
+    pin: val(MD.start), uIn: uF, pout: H ? (H.reach ? fmt(um.toMain(H.Pend), um.dMain) : 'йўқ') : val(MD.req), uOut: H ? um.main : uF,
+    outNote: H ? `охирги нуқтада; талаб ${val(MD.req)}` : 'охирги нуқтада талаб', src: MD.reg ? `ШРП чиқиши; ШРП га кириш ${val(MD.reg)} кгс/см²` : 'кириш босими', done: !!H, outOk: !!R?.enough?.okP,
   };
 }
 const mdSeg = (s, i) => `<div class="md-seg" data-md="${i}" style="flex-grow:${s.g.toFixed(3)}"><span class="md-d"></span><span class="md-bar"><i style="height:${s.h.toFixed(1)}px"></i></span><span class="md-dim"></span><span class="md-len"></span></div>`;
@@ -82366,7 +82468,8 @@ function mfyDrawSync(el, D, prev = null) {
   }
   D.segs.forEach((s, i) => { const n = box.children[i]; n.style.flexGrow = s.g.toFixed(3); n.querySelector('.md-bar i').style.height = `${s.h.toFixed(1)}px`; n.querySelector('.md-d').textContent = s.d; n.querySelector('.md-len').textContent = s.len; n.classList.toggle('md-no', !s.has); n.classList.toggle('md-ok', s.st === 'ok'); n.classList.toggle('md-bad', s.st === 'bad'); n.style.setProperty('--i', i); });
   const hm = q('.md-homes'), was = Math.min(hm.children.length || prev?.ticks || 0, D.ticks);
-  if (hm.children.length !== D.ticks) hm.innerHTML = Array.from({ length: D.ticks }, (_, i) => `<i${i < was ? '' : ` class="md-new" style="--i:${i - was}"`}></i>`).join('');
+  if (D.atEnd) { if (!hm.querySelector('span')) hm.innerHTML = '<span>бутун сарф участка охирида — ШРП/ГРП га</span>'; }
+  else if (hm.querySelector('span') || hm.children.length !== D.ticks) hm.innerHTML = Array.from({ length: D.ticks }, (_, i) => `<i${i < was ? '' : ` class="md-new" style="--i:${i - was}"`}></i>`).join('');
   hm.title = D.per > 1 ? `1 белги = ${D.per} хонадон` : '';
   for (const [c, v, u, n] of [['.md-in', D.pin, D.uIn, D.src], ['.md-out', D.pout, D.uOut, D.outNote]]) { set(`${c} b`, v); q(`${c} em`).textContent = u; q(`${c} small`).textContent = n; }
   el.classList.toggle('md-done', D.done); q('.md-out').classList.toggle('md-ok', D.done && D.outOk); q('.md-out').classList.toggle('md-bad', D.done && !D.outOk);
@@ -82375,12 +82478,13 @@ function mfyDrawSync(el, D, prev = null) {
 /** Қайси майдон устида турилган бўлса, чизмада ўша жой ажратилади. */
 function mfyDrawFocus(el, k) {
   if (!el) return; el.querySelectorAll('.md-on').forEach(n => n.classList.remove('md-on'));
-  const m = /^seg\.(\d+)\./.exec(k || ''), s = m ? `[data-md="${m[1]}"]` : /^(Pin1|PshrpIn|PshrpOut|Pin3)$/.test(k) ? '.md-in' : /^Preq/.test(k) ? '.md-out' : k === 'N' ? '.md-homes' : k === 'name' ? '.md-t' : '';
+  const m = /^seg\.(\d+)\./.exec(k || ''), s = m ? `[data-md="${m[1]}"]` : /^(Pin1|PshrpIn|PshrpOut|Pin3|Pin4|PgmIn|PgmOut|PglIn|PglOut)$/.test(k) ? '.md-in' : /^Preq/.test(k) ? '.md-out' : k === 'N' ? '.md-homes' : k === 'name' ? '.md-t' : '';
   if (s) el.querySelector(s)?.classList.add('md-on');
 }
 /** Босим тури — учта катак (кичик схема билан). Рўйхат (select) ҳам қолади: клавиатура ва синов учун. */
 function mfyModeTiles(modes, cur) {
-  const p = { mid: '<path d="M4 20h64" stroke-width="5"/><path d="M68 12v16"/>', shrp: '<path d="M4 20h22" stroke-width="5"/><path d="M26 12h14v16H26zM26 28L40 12"/><path d="M40 20h28" stroke-width="2.5"/><path d="M68 12v16"/>', low: '<path d="M4 20h64" stroke-width="2.5"/><path d="M68 12v16"/>' };
+  const p = { mid: '<path d="M4 20h64" stroke-width="5"/><path d="M68 12v16"/>', shrp: '<path d="M4 20h22" stroke-width="5"/><path d="M26 12h14v16H26zM26 28L40 12"/><path d="M40 20h28" stroke-width="2.5"/><path d="M68 12v16"/>', low: '<path d="M4 20h64" stroke-width="2.5"/><path d="M68 12v16"/>',
+    high: '<path d="M4 20h64" stroke-width="9"/><path d="M68 10v20"/>', hmid: '<path d="M4 20h22" stroke-width="9"/><path d="M26 12h14v16H26zM26 28L40 12"/><path d="M40 20h28" stroke-width="5"/><path d="M68 12v16"/>', hlow: '<path d="M4 20h22" stroke-width="9"/><path d="M26 12h14v16H26zM26 28L40 12"/><path d="M40 20h28" stroke-width="2.5"/><path d="M68 12v16"/>' };
   return `<div class="md-modes" role="group" aria-label="Босим тури">${modes.map(([k, t]) => `<button type="button" data-act="mfyMode:${k}" aria-pressed="${k === cur}"><svg viewBox="0 0 72 40" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">${p[k] || ''}</svg><span>${mdE(t)}</span></button>`).join('')}</div>`;
 }
 
@@ -82392,7 +82496,7 @@ const MFY_FORM_CSS = `#mfyWin{--panel:#0d1b33;--panel2:#152a4d;--ink:#f2f6ff;--i
 #mfyWin .md dl{display:flex;margin:0;flex:none}#mfyWin .md dl div{padding:0 0 0 22px;margin-left:22px;border-left:1px solid var(--line)}#mfyWin .md dl div:first-child{border:0}#mfyWin .md dt{font-size:12px;color:var(--muted)}#mfyWin .md dd{margin:0;font-size:26px;line-height:1.15;font-weight:600;font-variant-numeric:tabular-nums;color:#fff}
 #mfyWin .md-line{display:grid;grid-template-columns:128px minmax(0,1fr) 128px;gap:18px;align-items:center}#mfyWin .md-end{border-left:3px solid #4a6496;padding:4px 0 4px 12px;transition:border-color .25s}#mfyWin .md-end b{display:block;font-size:24px;line-height:1.1;font-weight:650;font-variant-numeric:tabular-nums}#mfyWin .md-end em{display:block;font-style:normal;font-size:12px;color:var(--ink2);min-height:16px}#mfyWin .md-end small{display:block;font-size:11.5px;line-height:1.3;color:var(--muted)}
 #mfyWin .md-end.md-ok{border-color:var(--ok)}#mfyWin .md-end.md-bad{border-color:var(--bad)}#mfyWin .md-end.md-bad b{color:var(--bad)}#mfyWin .md-end.md-on{border-color:var(--accent)}
-#mfyWin .md-mid{min-width:0;overflow-x:auto;overflow-y:hidden}#mfyWin .md-homes{margin-bottom:4px;display:flex;justify-content:space-between;align-items:flex-end;height:13px;padding:0 3px}#mfyWin .md-homes i{width:7px;height:9px;background:#7f97c4;clip-path:polygon(50% 0,100% 45%,100% 100%,0 100%,0 45%);transition:background .2s}#mfyWin .md-homes.md-on i{background:var(--accent)}
+#mfyWin .md-mid{min-width:0;overflow-x:auto;overflow-y:hidden}#mfyWin .md-homes{margin-bottom:4px;display:flex;justify-content:space-between;align-items:flex-end;height:13px;padding:0 3px}#mfyWin .md-homes span{margin-left:auto;font-size:11.5px;line-height:13px;color:var(--ink2);white-space:nowrap}#mfyWin .md-homes i{width:7px;height:9px;background:#7f97c4;clip-path:polygon(50% 0,100% 45%,100% 100%,0 100%,0 45%);transition:background .2s}#mfyWin .md-homes.md-on i{background:var(--accent)}
 #mfyWin .md-segs{display:flex}#mfyWin .md-seg{flex:1 1 0;min-width:74px;display:grid;grid-template-rows:18px 46px 9px 18px;text-align:center;font-size:12px;overflow:hidden;transition:flex-grow .5s cubic-bezier(.2,.7,.2,1)}
 #mfyWin .md-d,#mfyWin .md-len{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink2);font-variant-numeric:tabular-nums}#mfyWin .md-len{font-weight:600;color:#fff}#mfyWin .md-bar{display:flex;align-items:center}#mfyWin .md-bar i{position:relative;display:block;width:100%;background:#8fa6d0;box-sizing:border-box;transition:height .4s cubic-bezier(.2,.7,.2,1),background .2s}
 #mfyWin .md-no .md-bar i{background:repeating-linear-gradient(90deg,#4a6496 0 10px,transparent 10px 16px)}#mfyWin .md-no .md-len{color:var(--muted)}#mfyWin .md-dim{position:relative;border:solid #5b74a3;border-width:0 1px}#mfyWin .md-dim::before{content:"";position:absolute;left:0;right:0;top:4px;height:1px;background:#5b74a3}#mfyWin .md-seg.md-on .md-bar i{background-color:var(--accent)}#mfyWin .md-seg.md-on .md-len,#mfyWin .md-seg.md-on .md-d{color:var(--accent)}
@@ -82478,6 +82582,7 @@ function fromDraft(d) {
   if (d.schema === 'mfy-uchastka/3' || d.schema === 'mfy-uchastka/4') {
     if (MFY_MATS.some(([k]) => k === d.mat)) B.mat = d.mat;
     if (MFY_MODES.some(([k]) => k === d.mode)) { B.mode = d.mode; for (const k of [...MFY_MODE_FIELDS[d.mode], ...Object.values(MFY_REG_FIELDS).flat()]) B[k] = String(d[k] ?? ''); }
+    if (typeof d.preqAuto === 'string') B.preqAuto = d.preqAuto;
     if (Array.isArray(d.segs) && d.segs.length) B.segs = d.segs.map(r => ({ size: String(r?.size ?? ''), L: String(r?.L ?? ''), fresh: r?.fresh === true, homes: String(r?.homes ?? ''), place: MFY_PLACES.some(([v]) => v === r?.place) ? r.place : '', ...(r?.placeAuto === true ? { placeAuto: true } : {}) }));
     if (d.dz !== undefined && d.dz !== null) B.dz = String(d.dz);
     if (Array.isArray(d.homePos) && d.homePos.every(x => Number.isFinite(Number(x)))) B.homePos = d.homePos.map(Number);
@@ -82524,11 +82629,15 @@ function segMoreHTML() {
     ${U.F.segs.flatMap((_, i) => ['place', 'homes'].map(f => errOf(`seg.${i}.${f}`)).filter(Boolean)).map(e => `<em class="mfy-em">${esc(e.msg)}</em>`).join('')}
     <small>Ётқизилиш тезлик чегарасини белгилайди (ШНҚ 47-банд). «Хонадон» бўш бўлса — хонадонлар бутун участкада тенг тақсимланади.</small></div>`;
 }
+/** Танланган режим чегаралари; юқори босимда тоифа (I / II) — киритилган кириш босимидан. */
+const modeLim = m => mfyModeLimits(m, projectNorms(), mfyFieldToKpa(MFY_MODE_DEF[m].start, mfyNum(U.F[MFY_MODE_DEF[m].start])));
+/** Юқори босим: охирги талаб изоҳи — тоифа пастки чегараси. */
+const highReqHint = () => { const L = modeLim('high'), kg = x => fmt(mfyKpaToKgf(x), 3); return mfyNum(U.F.Pin4) > 0 ? `ортиқча; камида ${kg(L.pEndMin)} — ${mfyStageName(L.stage)} пастки чегараси (ШНҚ 33-банд)` : 'кириш босими киритилса, тоифа бўйича ўзи тўлади (ШНҚ 33-банд)'; };
 /** Танланган режим майдонлари (бошқа режим майдонлари кўрсатилмайди). Ёнида — конфигдаги рухсат этилган оралиқ. */
 function modeHTML() {
   const m = U.F.mode;
   if (!m) return '<p class="mfy-note">Босим турини танланг — шу режим майдонлари пайдо бўлади. Тур танланмагунча «Ҳисоблаш» ёпиқ.</p>';
-  const L = mfyModeLimits(m, projectNorms()), kg = x => fmt(mfyKpaToKgf(x), 3), mm = x => fmt(mfyKpaToMmW(x), 0);
+  const L = modeLim(m), kg = x => fmt(mfyKpaToKgf(x), 3), mm = x => fmt(mfyKpaToMmW(x), 0);
   const H = {
     Pin1: [`ортиқча; ${kg(L.pInMin)} дан юқори, ${kg(L.pInMax)} гача (ўрта босим)`, 'ГРП чиқиш созламаси ёки участка бошидаги манометр'],
     Preq1: [`ортиқча; камида ${kg(L.pEndMin)}, кириш босимидан кичик`, 'кейинги ГРП/ШРП ёки истеъмолчи талаби'],
@@ -82537,21 +82646,24 @@ function modeHTML() {
     Preq2: [`камида ${mm(L.pEndMin)}, ШРП чиқишидан кичик`, 'газ асбоблари талаби (номинал 130 мм)'],
     Pin3: [`0 дан юқори, ${mm(L.pInMax)} гача (паст босим)`, 'ГРП/ШРП чиқиш созламаси ёки манометр'],
     Preq3: [`камида ${mm(L.pEndMin)}, кириш босимидан кичик`, 'газ асбоблари талаби (номинал 130 мм)'],
+    Pin4: [`ортиқча; ${kg(L.pInMin)} дан юқори, ${kg(L.pInMax)} гача (0,3 … 1,2 МПа, ШНҚ 12-банд)`], Preq4: [highReqHint()],
+    PgmIn: [`ортиқча; ${kg(L.shrp?.inMin ?? 0)} дан юқори, ${kg(L.shrp?.inMax ?? 0)} гача (0,3 … 1,2 МПа)`], PgmOut: [`ортиқча; ${kg(L.pInMax)} гача (ўрта босим), ШРП киришидан кичик`], Preq5: [`ортиқча; камида ${kg(L.pEndMin)}, ШРП чиқишидан кичик`],
+    PglIn: [`ортиқча; ${kg(L.shrp?.inMin ?? 0)} дан юқори, ${kg(L.shrp?.inMax ?? 0)} гача (0,3 … 1,2 МПа)`], PglOut: [`${mm(L.shrp?.outMin ?? 0)} … ${mm(L.shrp?.outMax ?? 0)}; ШРП киришидан кичик`], Preq6: [`камида ${mm(L.pEndMin)}, ШРП чиқишидан кичик`],
   };
   return MFY_MODE_FIELDS[m].map(k => row(k, mfyFieldTitle(k), inp(k), H[k][0])).join('');
 }
 /** Режимнинг ихтиёрий қисми: ШРП паспорти, баландлик фарқи, нормал ва минимал қишки режимлар. */
 function modeMoreHTML() {
   const m = U.F.mode; if (!m) return '';
-  const dz = m === 'mid' ? '' : row('dz', mfyFieldTitle('dz'), inp('dz', { ph: '0' }), 'ихтиёрий: юқорига «+», пастга «−»; бўш — 0 (текис жой). Паст босимда ΔP_h = g·(ρ_ҳаво − ρ₀)·Δz қўшилади (ШНҚ 45-банд)', 'бош план ёки топографик съёмка (участка боши ва охири белгилари)');
-  const qmax = m === 'shrp' ? `<div class="mfy-reg" data-f="shrpPass"><div class="mfy-ph"><b>ШРП паспорти</b> — киритилмаса ҳисоб «шартли»</div>${['shrpQmax', 'shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax'].map(k => row(k, mfyFieldTitle(k), inp(k, { ph: 'паспортдан' }), '', 'ШРП (регулятор) паспорти')).join('')}${row('shrpSrc', mfyFieldTitle('shrpSrc'), inp('shrpSrc', { num: false, ph: 'регулятор модели, паспорт' }), 'оралиқлар киритилса — мажбурий', '')}</div>` : '';
-  return qmax + dz + regHTML(m, mfyModeLimits(m, projectNorms()));
+  const dz = modeLim(m).stage !== 'low' ? '' : row('dz', mfyFieldTitle('dz'), inp('dz', { ph: '0' }), 'ихтиёрий: юқорига «+», пастга «−»; бўш — 0 (текис жой). Паст босимда ΔP_h = g·(ρ_ҳаво − ρ₀)·Δz қўшилади (ШНҚ 45-банд)', 'бош план ёки топографик съёмка (участка боши ва охири белгилари)');
+  const qmax = mfyIsReg(m) ? `<div class="mfy-reg" data-f="shrpPass"><div class="mfy-ph"><b>ШРП паспорти</b> — киритилмаса ҳисоб «шартли»</div>${['shrpQmax', 'shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax'].map(k => row(k, mfyFieldTitle(k, m), inp(k, { ph: 'паспортдан' }), '', 'ШРП (регулятор) паспорти')).join('')}${row('shrpSrc', mfyFieldTitle('shrpSrc'), inp('shrpSrc', { num: false, ph: 'регулятор модели, паспорт' }), 'оралиқлар киритилса — мажбурий', '')}</div>` : '';
+  return qmax + dz + regHTML(m, modeLim(m));
 }
 /** Амалдаги қишки режимлар: максимал — шаклдан (k = 1); нормал ва минимал — ихтиёрий (k ва режим босими). */
 function regHTML(m, L) {
   const kg = x => fmt(mfyKpaToKgf(x), 3), mm = x => fmt(mfyKpaToMmW(x), 0);
-  const range = m === 'mid' ? `${kg(L.pInMin)} дан юқори, ${kg(L.pInMax)} гача` : m === 'low' ? `0 дан юқори, ${mm(L.pInMax)} гача` : `ШРП кириши; рухсат этилган ${kg(L.shrp?.inMin ?? 0)} … ${kg(L.shrp?.inMax ?? 0)}`;
-  const base = { mid: 'Pin1', shrp: 'PshrpIn', low: 'Pin3' }[m];
+  const range = m === 'mid' || m === 'high' ? `${kg(L.pInMin)} дан юқори, ${kg(L.pInMax)} гача` : m === 'low' ? `0 дан юқори, ${mm(L.pInMax)} гача` : `ШРП кириши; рухсат этилган ${kg(L.shrp?.inMin ?? 0)} … ${kg(L.shrp?.inMax ?? 0)}`;
+  const base = mfyRegBase(m);
   let wm = null; try { wm = S?.M ? winterMinScenario(S.M) : null; } catch { wm = null; }
   const kSrc = `ойлик газ қабули: ойнинг ўртача суткалик сарфи / энг катта ойнинг ўртача суткалик сарфи${wm ? `; асосий лойиҳада минимал қишки режим k = ${fmt(wm.dem, 3)} (${wm.basis})` : ''}`;
   return `<div class="mfy-reg" data-f="regimes"><div class="mfy-ph"><b>Амалдаги қишки режимлар — бир вақтда ҳисобланади</b></div>
@@ -82612,16 +82724,26 @@ function pricesHTML() {
 }
 
 // Асосий шаклда фақат ҳисоб учун ҳал қилувчи майдонлар; қолганлари стандарт қиймат билан йиғиқ қисмда (хато бўлса — ўзи очилади)
-const MFY_MAIN = /^(name|N|set|mat|mode|kOver|kOverSrc|Pin1|Preq1|PshrpIn|PshrpOut|Preq2|Pin3|Preq3|seg\.\d+\.(size|L))$/;
-const MFY_ATM_LAST = 'gaz_mfy_atm_v1', MFY_PREQ = { mid: 'Preq1', shrp: 'Preq2', low: 'Preq3' };
+const MFY_MAIN = /^(name|N|set|mat|mode|kOver|kOverSrc|Pin1|Preq1|PshrpIn|PshrpOut|Preq2|Pin3|Preq3|Pin4|Preq4|PgmIn|PgmOut|Preq5|PglIn|PglOut|Preq6|seg\.\d+\.(size|L))$/;
+const MFY_ATM_LAST = 'gaz_mfy_atm_v1';
 /** Стандарт қийматлар: ётқизилиш — ер усти (тезлик чегараси қатъийроқ), объект жойи — лойиҳа ёки охирги танлов. Шаклда кўриниб туради. */
 function mfyDefaults() {
-  for (const r of U.F.segs) if (!r.place) { r.place = 'above'; r.placeAuto = true; }
+  // юқори босим режимларида полиэтилен — фақат ер ости (ШНҚ 190-банд): стандарт қиймат ҳам шу
+  const place0 = mfyIsHigh(U.F.mode) && /^pe/.test(U.F.mat) ? 'under' : 'above';
+  for (const r of U.F.segs) if (!r.place || (r.placeAuto && r.place !== place0)) { r.place = place0; r.placeAuto = true; }
   if (!U.F.atmPoint || U.F.atmAuto) {                             // фойдаланувчи ўзи танламагунча — очиқ лойиҳа бўйича қайта аниқланади
     let a = null; try { a = S?.M ? resolveAtmLocal(S.M) : null; } catch { a = null; }
     if (a && !a.fallback && MFY_ATM_POINTS.includes(a.point)) { U.F.atmPoint = a.point; U.F.atmAuto = 'loyiha'; } else { const l = lsGetK(MFY_ATM_LAST); U.F.atmPoint = MFY_ATM_POINTS.includes(l) ? l : 'Тошкент'; U.F.atmAuto = 'std'; }
   }
-  const q = MFY_PREQ[U.F.mode]; if (q && !U.F[q] && !errOf(q)) U.F[q] = q === 'Preq1' ? fmt(mfyKpaToKgf(mfyModeLimits('mid', projectNorms()).pEndMin), 3) : fmt(consts().PnomMm, 0);
+  const MD = MFY_MODE_DEF[U.F.mode], q = MD?.req; if (U.F.mode === 'high') { preqSync(); return; }
+  if (q && !U.F[q] && !errOf(q)) U.F[q] = MD.unit === 'kgf' ? fmt(mfyKpaToKgf(modeLim(U.F.mode).pEndMin), 3) : fmt(consts().PnomMm, 0);
+}
+/** Юқори босим: охирги талаб кириш босими тоифасидан (I — 0,6 МПа, II — 0,3 МПа); ҳисобчи ўзи ёзган бўлса тегилмайди. */
+function preqSync() {
+  const F = U.F, own = String(F.Preq4 ?? '').trim() !== '' && F.Preq4 !== F.preqAuto;
+  if (own || errOf('Preq4')) return;
+  // юқорига яхлитлаш: 3,0591… → 3,060 (3,059 = 299,99 кПа — тоифа чегарасидан паст бўлиб қолади)
+  F.Preq4 = F.preqAuto = mfyNum(F.Pin4) > 0 ? fmt(Math.ceil(mfyKpaToKgf(modeLim('high').pEndMin) * 1000) / 1000, 3) : '';
 }
 function assumedHTML() {
   const C = consts(), pl = [...new Set(U.F.segs.map(r => MFY_PLACES.find(([v]) => v === r.place)?.[1]).filter(Boolean))].join(', ');
@@ -82632,11 +82754,11 @@ function formHTML() {
   const over = mfyNum(U.F.N) > MFY_KSIM_MAX_N || errOf('kOver') || errOf('kOverSrc') || String(U.F.kOver ?? '').trim() !== '', open = U.more || U.errs.some(e => !MFY_MAIN.test(e.field));
   return sec(1, 'Истеъмолчилар', `
     ${row('name', 'МФЙ / кўча номи', inp('name', { ph: 'масалан: Навбаҳор МФЙ, Гулзор кўчаси', num: false }))}
-    ${row('N', 'Хонадонлар сони, та', inp('N', { ph: '40' }))}
+    ${row('N', 'Хонадонлар сони, та', inp('N', { ph: '40' }), U.F.mode === 'high' ? 'қувур фақат ШРП/ГРП га ишласа — 0, сарфни пастдаги «Қўшимча истеъмолчилар» га ёзинг' : '')}
     ${row('set', 'Ҳар хонадондаги газ асбоблари', sel('set', MFY_SETS))}
     ${over ? koverHTML() : ''}`)
   + sec(2, 'Қувур', `
-    ${row('mat', 'Қувур материали', sel('mat', MFY_MATS))}
+    ${row('mat', 'Қувур материали', sel('mat', MFY_MATS), U.F.mode === 'high' || U.F.mode === 'hmid' ? (U.F.mat === 'st3262' ? 'бу босимда ГОСТ 3262-75 мумкин эмас (ШНҚ 735-банд) — ГОСТ 10704-91 ни танланг' : /^pe/.test(U.F.mat) ? 'полиэтилен: 0,6 МПа гача ва фақат ер остида (ШНҚ 190, 193, 194-бандлар)' : '') : '')}
     ${segsHTML()}`)
   + sec(3, 'Босим', `
     <div class="mfy-moderow${errOf('mode') ? ' mfy-moderr' : ''}">${row('mode', 'Босим тури', sel('mode', MFY_MODES, '— танланг —'))}${mfyModeTiles(MFY_MODES, U.F.mode)}${errOf('mode') ? `<em class="mfy-em">${esc(errOf('mode').msg)}</em>` : ''}</div>
@@ -82645,7 +82767,7 @@ function formHTML() {
   + `<details class="mfy-adv" id="mfyMore"${open ? ' open' : ''}><summary>Қўшимча маълумот — стандарт қийматларни ўзгартириш</summary>
     <div class="mfy-grid">${confirmHTML()}
     ${devHTML()}
-    ${row('qExtra', 'Қўшимча истеъмолчилар газ сарфи, м³/соат', inp('qExtra', { ph: '0' }), '≥ 0; мактаб, боғча, дўкон ва б. — йиғинди (участка охирида)', 'асбоблар паспорти ёки техник шартлар (ТУ)')}
+    ${row('qExtra', 'Қўшимча истеъмолчилар газ сарфи, м³/соат', inp('qExtra', { ph: '0' }), U.F.mode === 'high' ? 'ШРП/ГРП ва корхоналар сарфи — йиғинди (участка охирида)' : '≥ 0; мактаб, боғча, дўкон ва б. — йиғинди (участка охирида)', 'асбоблар паспорти ёки техник шартлар (ТУ)')}
     ${segMoreHTML()}
     ${modeMoreHTML()}
     ${row('PnomMm', mfyFieldTitle('PnomMm'), inp('PnomMm', { ph: fmt(C.PnomMm, 0) }), `бўш — лойиҳа параметри (${fmt(C.PnomMm, 0)} мм); ортиқча сарф δ = 1 − √(P/P_ном)`, 'асбоб паспорти; Паркент таҳлили, 7.1-банд')}
@@ -82671,7 +82793,7 @@ function resultHTML() {
   const kpis = `<div class="mfy-kpis">${kpi('Ҳисобий сарф Q (1-бўлак)', fmt(R.flow.Q, 2), R.validity?.confirmed ? 'м³/соат' : 'м³/соат — шартли', R.validity?.confirmed ? 'ok' : 'warn')}
     ${kpi('Қолдиқ босим (охирида)', H.reach ? pm(H.Pend) : 'йўқ', H.reach ? Um.main : `ҳисоб ${H.stopAt + 1}-бўлакда тўхтади`, V.level === 'ok' ? 'ok' : 'bad')}
     ${kpi(E.okP ? 'Запас' : 'Етишмовчилик', E.okP ? pm(E.reserve) : E.short !== null ? pm(E.short) : '—', Um.main, E.okP ? 'ok' : 'bad')}
-    ${kpi(R.P.mode === 'shrp' ? 'ШРП чиқишида керакли босим' : 'Киришда керакли босим', mfyNeedCard(R).v, mfyNeedCard(R).unit, mfyNeedOk(R) ? 'ok' : mfyNeedInfo(R) ? '' : 'bad')}
+    ${kpi(mfyIsReg(R.P.mode) ? 'ШРП чиқишида керакли босим' : 'Киришда керакли босим', mfyNeedCard(R).v, mfyNeedCard(R).unit, mfyNeedOk(R) ? 'ok' : mfyNeedInfo(R) ? '' : 'bad')}
     ${kpi('Энг катта тезлик', H.vMax !== null ? fmt(H.vMax, 2) : '—', `м/с (меъёр ≤ ${fmt(R.P.LM.vmax, 0)})`, R.checks.some(c => c.key === 'v' && c.level === 'bad') ? 'bad' : 'ok')}</div>`;
   const segT = `<table class="mfy-t mfy-segs"><caption>Бўлаклар бўйича кириш ва чиқиш босими (${esc(Um.main)} | ${esc(Um.si)})</caption><thead><tr>${mfySegHead(R).map(t => `<th>${esc(t)}</th>`).join('')}</tr></thead>
     <tbody>${mfySegRows(R).map((r, i) => `<tr class="${H.segs[i].H && !H.segs[i].ok ? 'mfy-bad' : ''}">${r.map((v, j) => `<td${j > 1 ? ' class="mfy-n"' : ''}>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -82875,6 +82997,7 @@ function mfyOpen({ host = null, onClose = null, onTransfer = null, onResult = nu
     const dm = /^m(P4|P2|Col|Boil)$/.exec(t.dataset.mf);
     if (dm) { const k = { P4: 'p4', P2: 'p2', Col: 'col', Boil: 'boil' }[dm[1]], q = devCat()[k]?.[String(t.value).trim()]; if (q > 0) { putF(`q${dm[1]}`, String(q).replace('.', ',')); const qi = root.querySelector(`#${fid(`q${dm[1]}`)}`); if (qi) qi.value = String(q).replace('.', ','); lsSet(U.F); } }
     if (/^seg\.\d+\.L$/.test(t.dataset.mf)) { const o = root.querySelector('#mfyTot'); if (o) o.textContent = fmt(totalL(), 1); }
+    if (t.dataset.mf === 'Pin4') { preqSync(); lsSet(U.F); const q = root.querySelector('#mfy_Preq4'), h = root.querySelector('[data-f="Preq4"] small'); if (q) q.value = U.F.Preq4; if (h) h.textContent = highReqHint(); }
     t.classList.remove('mfy-bad'); t.removeAttribute('aria-invalid'); t.parentElement?.querySelector(':scope > .mfy-em')?.remove();
     stale();
   });
@@ -83093,9 +83216,10 @@ function lphChart(V) {
   if (V.ring) return '<p class="lph-note">Ҳалқали тармоқ: тугун босимлари ва участкалар — PDF баённомада (график битта қувур ҳисобида чизилади).</p>';
   if (!lines.length) return '<p class="lph-note">График учун маълумот йўқ (газ биринчи бўлакдаёқ етмайди).</p>';
   const W = 640, H = 230, ml = 56, mr = 14, mt = 22, mb = 34, all = lines.flatMap(l => l.pts);
-  const x1 = Math.max(...all.map(p => p[0])) || 1, yLo = Math.min(...all.map(p => p[1])), yHi = Math.max(...all.map(p => p[1])), pad = (yHi - yLo) * 0.08 || Math.abs(yHi) * 0.05 || 1;
+  const x1 = Math.max(...all.map(p => p[0])) || 1, yLo = Math.min(...all.map(p => p[1])), yHi = Math.max(...all.map(p => p[1])), pad = Math.max((yHi - yLo) * 0.08, Math.abs(yHi) * 0.005) || 1;   // босим деярли ўзгармаса — ўқ оралиғи камида 1 %
   const y0 = yLo >= 0 ? Math.max(0, yLo - pad) : yLo - pad, y1 = yHi + pad, X = x => ml + (W - ml - mr) * x / x1, Y = y => mt + (H - mt - mb) * (1 - (y - y0) / (y1 - y0));
-  const fx = v => (v === 0 ? '0' : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4)).replace('.', ',');
+  const dStep = Math.min(6, Math.max(0, Math.ceil(-Math.log10((y1 - y0) / 4))));   // босим деярли ўзгармаса ҳам ёрлиқлар такрорланмасин
+  const fx = v => (v === 0 ? '0' : v.toFixed(Math.max(dStep, Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 1 ? 2 : 4))).replace('.', ',');
   const ticks = k => Array.from({ length: k + 1 }, (_, i) => i / k);
   const col = ['var(--lph-c1)', 'var(--lph-c2)'];
   return `<svg class="lph-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Босим профили: участка бўйлаб босим, ${lphEsc(V.unit)}">
