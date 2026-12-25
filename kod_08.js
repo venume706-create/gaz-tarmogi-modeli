@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.25 18:58';
+const BUILD = '2026.12.25 20:22';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -30592,6 +30592,7 @@ const STYLE = {
   lead: [3, 6, 1, 0, 1, 'top'], note: [0, 0, 0, 0, 1, 'top'],
   head: [1, 2, 1, 0, 1, 'center'], cell: [0, 0, 1, 0, 1, 'top'], num0: [0, 0, 1, 1, 0, 'top'], num1: [0, 0, 1, 164, 0, 'top'],
   ok: [4, 3, 1, 0, 0, 'top'], warn: [5, 4, 1, 0, 0, 'top'], bad: [6, 5, 1, 0, 0, 'top'],
+  input: [0, 6, 1, 49, 0, 'top'],   // тўлдириладиган катак: матн формати (@) — Excel «1.5» ни санага айлантирмайди
 };
 const SKEYS = Object.keys(STYLE);
 
@@ -30615,7 +30616,7 @@ function stylesXml() {
 
 /**
  * Варақ: { name, rows: [[cell]], cols: [кенглик], merges: ['A1:E1'], freeze: N (шунча қатор қотирилади), heights: {row:
- * pt}, filter: 'A3:H40' (автофильтр) }. Катак { f: 'SUM(…)', v } — формула (Excel ўзи қайта ҳисоблайди).
+ * pt}, filter: 'A3:H40' (автофильтр), valid: [{ ref: 'C5', list: 'Royxat!$A$2:$A$9' }] (рўйхатдан танлаш) }. Катак { f: 'SUM(…)', v } — формула (Excel ўзи қайта ҳисоблайди).
  */
 function sheetXml(sh) {
   const rows = sh.rows.map((row, r) => {
@@ -30636,10 +30637,11 @@ function sheetXml(sh) {
   const cols = (sh.cols || []).map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
   const merges = sh.merges?.length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
   const filter = sh.filter ? `<autoFilter ref="${xe(sh.filter)}"/>` : '';   // фильтр (сарлавҳа қатори диапазони, масалан A3:H40)
+  const valid = sh.valid?.length ? `<dataValidations count="${sh.valid.length}">${sh.valid.map(v => `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" sqref="${v.ref}"><formula1>${xe(v.list)}</formula1></dataValidation>`).join('')}</dataValidations>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>
-<sheetFormatPr defaultRowHeight="16"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows}</sheetData>${filter}${merges}
+<sheetFormatPr defaultRowHeight="16"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows}</sheetData>${filter}${merges}${valid}
 <pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>
 <pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
 }
@@ -30673,6 +30675,274 @@ ${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" Co
 return { STYLE, writeXlsx };
 })();
 const { STYLE, writeXlsx } = __m_xlsxw_js;
+
+// ===== lph_xl.js =====
+const __m_lph_xl_js = (() => {
+// Excel шаблонлари — «Гидравлик ҳисоб» нинг тўрт бўлими учун (МФЙ / кўча, янги қувур, реконструкция, ҳалқали тармоқ).
+// Ҳар бўлимнинг ўз шаблони ва ўз белгиси бор (gaz-shablon/<бўлим>/<версия>): бошқа бўлим файли рад этилади. Файл ёрлиқ ёки
+// катак манзили бўйича эмас, «Код» устуни (жадвалда — код қатори) бўйича ўқилади. Бу ерда ҳисоб ва меъёр йўқ: ўқилган
+// қиймат шаклга қандай ёзилса, шундай берилади, уни бўлимнинг ўз текшируви (mfyValidate, glValidate) текширади.
+// Ўқиб бўлмаган, номаълум ёки ортиқча қиймат жимгина ташланмайди ва алмаштирилмайди — катак манзили билан хато чиқади.
+
+
+
+
+
+
+const XL_VER = 1, XL_MARK = /^gaz-shablon\/([a-z]+)\/(\d+)$/;
+/** Бўлимлар: калит → [рақам, номи, файл номи]. */
+const XL_KINDS = Object.freeze({
+  mfy: [1, 'МФЙ / кўча локал ҳисоби', 'Shablon_1_MFY_kocha.xlsx'],
+  new: [2, 'Янги газ қувури', 'Shablon_2_Yangi_gaz_quvuri.xlsx'],
+  recon: [3, 'Реконструкция қилинадиган газ қувури', 'Shablon_3_Rekonstruksiya.xlsx'],
+  ring: [4, 'Ҳалқали газ тармоғи', 'Shablon_4_Halqali_tarmoq.xlsx'],
+});
+const XL_YES = Object.freeze([['1', 'Ҳа'], ['', 'Йўқ']]);
+const XL_REQ = 'ҳа', XL_OPT = 'ихтиёрий';
+
+/* ═══ шаблон тузилиши ═══ */
+// майдон: [код, номи, мажбурийлиги, изоҳ, рўйхат калити]; гуруҳ: { g: сарлавҳа }
+const mfyForm = () => [
+  { g: '1. Истеъмолчилар' },
+  ['name', 'МФЙ / кўча номи', XL_REQ, 'масалан: Навбаҳор МФЙ, Гулзор кўчаси'],
+  ['N', 'Хонадонлар сони, та', XL_REQ, 'бутун сон; юқори босимли қувур фақат ШРП/ГРП га ишласа — 0'],
+  ['set', 'Ҳар хонадондаги газ асбоблари', XL_REQ, 'рўйхатдан танланг; пастда асбоблар сони алоҳида ёзилса, бўш қолиши мумкин', 'set'],
+  { g: '2. Қувур (бўлаклари «Quvur» варағида)' },
+  ['mat', 'Қувур материали', XL_REQ, 'рўйхатдан танланг; диаметрлар рўйхати шунга боғлиқ', 'mat'],
+  { g: '3. Босим' },
+  ['mode', 'Босим тури', XL_REQ, 'рўйхатдан танланг, кейин пастда ФАҚАТ шу турнинг қаторларини тўлдиринг', 'mode'],
+  ...MFY_MODES.flatMap(([m, t]) => [{ g: `Фақат «${t}» танланганда` }, ...MFY_MODE_FIELDS[m].map(k => [k, mfyFieldTitle(k, m), k === MFY_MODE_DEF[m].req ? 'бўш — меъёр бўйича' : XL_REQ,
+    k === MFY_MODE_DEF[m].req ? 'бўш қолса, дастур шу босим турининг стандарт қийматини қўяди' : 'ортиқча (манометр) босим; бирлиги — номида'])]),
+  { g: '4. Қўшимча маълумот (ихтиёрий; бўш қолса — дастурнинг стандарт қиймати)' },
+  ['qExtra', 'Қўшимча истеъмолчилар газ сарфи, м³/соат', XL_OPT, 'мактаб, боғча, дўкон, ШРП/ГРП ва корхоналар — йиғинди, участка охирида'],
+  ['atmPoint', mfyFieldTitle('atmPoint'), XL_OPT, 'рўйхатдан танланг', 'atm'],
+  ...['gasRho', 'gasNu', 'gasSrc'].map(k => [k, mfyFieldTitle(k), XL_OPT, 'учаласи бирга киритилади']),
+  ['normDoc', mfyFieldTitle('normDoc'), XL_OPT, ''],
+  ...MFY_DEV.map(([, , nk]) => [nk, mfyFieldTitle(nk), XL_OPT, 'абонентлар базасидан; бирортаси ёзилса, бўш қолгани 0 ҳисобланади']),
+  ...MFY_DEV.map(([, , , qk]) => [qk, mfyFieldTitle(qk), XL_OPT, 'асбоб паспортидан']),
+  ['kOver', mfyFieldTitle('kOver'), XL_OPT, '400 дан кўп хонадонда мажбурий; 0 дан катта, 1 гача'],
+  ['kOverSrc', mfyFieldTitle('kOverSrc'), XL_OPT, 'Ksim киритилса — мажбурий'],
+  ...['shrpQmax', 'shrpInMin', 'shrpInMax'].map(k => [k, mfyFieldTitle(k), XL_OPT, 'фақат ШРП/ГРП орқали турларда, паспортдан']),
+  ...[['shrpOutMin', 'энг кам'], ['shrpOutMax', 'энг кўп']].map(([k, t]) => [k, `ШРП паспорти: чиқиш — ${t}`, XL_OPT, 'фақат ШРП/ГРП орқали турларда; бирлиги: «юқори → ўрта» да кгс/см², «→ паст» да мм сув уст.']),
+  ['shrpSrc', mfyFieldTitle('shrpSrc'), XL_OPT, 'паспорт оралиқлари киритилса — мажбурий'],
+  ['dz', mfyFieldTitle('dz'), XL_OPT, 'фақат паст босимли участкада; юқорига «+», пастга «−»'],
+  ['kNorm', mfyFieldTitle('kNorm'), XL_OPT, '0 дан катта, 1 гача'], ['pNorm', 'Нормал қишки режим: босим', XL_OPT, 'бирлиги — танланган босим турининг кириш босими бирлиги'],
+  ['kMin', mfyFieldTitle('kMin'), XL_OPT, '0 дан катта, 1 гача'], ['pMin', 'Минимал қишки режим: босим', XL_OPT, 'бирлиги — танланган босим турининг кириш босими бирлиги'],
+  ...['PnomMm', 'hDay', 'days'].map(k => [k, mfyFieldTitle(k), XL_OPT, '']),
+];
+const pipeForm = () => [{ g: '1. Қувур' }, ...GL_PIPE_FIELDS.map(f => [f.key, f.name, XL_REQ, f.hint, f.type === 'list' ? 'place' : undefined])];
+const ringFormX = () => [
+  { g: '1. Тармоқ ҳақида' },
+  ['work', 'Иш тури', XL_REQ, 'рўйхатдан танланг', 'work'], ['name', 'Объект номи', XL_REQ, 'PDF сарлавҳасига тушади'],
+  ['pSource', 'Манба тугунидаги босим, кгс/см²', XL_REQ, 'ортиқча; 0 дан катта, 12 гача'], ['place', 'Ётқизиш усули', XL_REQ, 'рўйхатдан танланг', 'place'],
+  ['pMin', 'Энг кичик талаб қилинган босим, кгс/см²', XL_REQ, 'истеъмолчи тугунда рухсат этилган паст чегара; 0 ёки катта'],
+  ['emergOn', 'Авария текшируви (N−1)', XL_OPT, 'Ҳа ёки Йўқ; бўш — йўқ', 'yes'], ['emergPct', 'Авария режимида сарф, %', XL_OPT, 'фақат авария текшируви «Ҳа» бўлса, шунда мажбурий'],
+  { g: '2. Фақат иш тури «Янги уланиш» бўлса' },
+  ['cNode', 'Уланиш нуқтаси — тугун', XL_OPT, 'тугун ёки участка: иккаласидан биттаси тўлдирилади', 'nodes'],
+  ['cPipe', 'Уланиш нуқтаси — участка №', XL_OPT, '«Uchastkalar» варағидаги № '], ['cDist', 'Участка бошидан масофа, м', XL_OPT, 'фақат участка № ёзилганда, шунда мажбурий'],
+  ['cQ', 'Янги сарф, м³/соат', XL_OPT, 'янги уланишда мажбурий; 0 дан катта'], ['cL', 'Уланиш қувурининг узунлиги, м', XL_OPT, 'янги уланишда мажбурий; 0 дан катта'],
+  ['cD', 'Уланиш қувури диаметри', XL_OPT, 'бўш — дастур танлайди', 'sort'],
+];
+// жадвал устуни: [код, номи, кенглик, рўйхат калити]
+const TAPS = { name: 'Ulanishlar', key: 'taps', title: 'Оралиқ уланишлар (бўлмаса, бўш қолдиринг)', hint: 'Йўлда газ оладиган жойлар. Масофа қувур бошидан ўлчанади ва қатордан қаторга ўсиб боради.', rows: 50,
+  cols: [['name', 'Номи', 34], ['x', 'Масофа, м', 16], ['q', 'Газ олиш, м³/соат', 20]] };
+const PARTS = { name: 'Qismlar', key: 'parts', title: 'Мавжуд қувур қисмлари (камида битта қатор)', hint: 'Биринчи қисм 0 м дан бошланади, охиргиси қувур охирида тугайди, орада бўшлиқ қолмайди.', rows: 50,
+  cols: [['x0', 'Бошланиш, м', 16], ['x1', 'Тугаш, м', 16], ['D', 'Ташқи D, мм', 16], ['s', 'Девор s, мм', 16], ['state', 'Қувур ҳолати', 28, 'state'], ['kMeas', 'Ўлчанган k, мм (ихтиёрий)', 20]] };
+const SEGS = { name: 'Quvur', key: 'segs', title: 'Қувур бўлаклари (газ йўналиши бўйича, каттадан кичикка)', hint: 'Аввал «Malumot» варағида қувур материалини танланг: диаметрлар рўйхати шунга қараб чиқади. Ётқизилиш, хонадонлар ва «янги» — ихтиёрий.', rows: 30,
+  cols: [['size', 'Диаметр (рўйхатдан)', 44, 'size'], ['L', 'Узунлиги, м', 16], ['place', 'Ётқизилиши', 30, 'mplace'], ['homes', 'Хонадонлар, та', 16], ['fresh', 'Янги қувур', 14, 'yes']] };
+const NODES = { name: 'Tugunlar', key: 'nodes', title: 'Тугунлар', hint: 'Аниқ битта манба бўлади. Сарф фақат истеъмолчи тугунга ёзилади. X, Y — ихтиёрий.', rows: 200,
+  cols: [['name', 'Номи', 26], ['type', 'Тури', 20, 'ntype'], ['Q', 'Сарф, м³/соат', 18], ['X', 'X, м', 14], ['Y', 'Y, м', 14]] };
+const PIPES = { name: 'Uchastkalar', key: 'pipes', title: 'Участкалар', hint: 'Участка иккита тугунни боғлайди. Оқим йўналишини ҳисоб ўзи топади. «Реконструкцияда» устуни фақат иш тури «Реконструкция» бўлса тўлдирилади.', rows: 300,
+  cols: [['from', 'Бошланиш (тугун)', 22, 'nodes'], ['to', 'Охири (тугун)', 22, 'nodes'], ['L', 'Узунлик, м', 14], ['D', 'D, мм', 12], ['s', 's, мм', 12], ['state', 'Ҳолат', 26, 'rstate'], ['role', 'Реконструкцияда', 28, 'role']] };
+const XL_DEF = { mfy: [mfyForm, [SEGS]], new: [pipeForm, [TAPS]], recon: [pipeForm, [TAPS, PARTS]], ring: [ringFormX, [NODES, PIPES]] };
+/** Рўйхатлар: калит → [[қиймат, ёрлиқ]]; диаметрлар ('size') материалга боғлиқ, тугун номлари ('nodes') — файлнинг ўзидан. */
+const XL_LISTS = {
+  set: MFY_SETS, mat: MFY_MATS, mode: MFY_MODES, atm: MFY_ATM_POINTS.map(p => [p, p]), mplace: MFY_PLACES, yes: XL_YES,
+  place: GL_PLACE, state: GL_STATE, work: GL_RING_WORK, ntype: GL_NODE_TYPE, rstate: GL_RING_STATE, role: GL_RING_ROLE.slice(1),
+  sort: GL_CONFIG.sortament.map(([D, s]) => [`${D}×${s}`, `Ø${D}×${s}`]),
+};
+const colA = i => String.fromCharCode(65 + i);   // рўйхатлар ва жадваллар 26 устундан ошмайди
+
+/** Шаблон варақлари (writeXlsx учун). */
+function xlSheets(kind) {
+  const [mkForm, tables] = XL_DEF[kind], [no, title] = XL_KINDS[kind], mark = `gaz-shablon/${kind}/${XL_VER}`, form = mkForm();
+  const used = [...new Set([...form.filter(f => !f.g).map(f => f[4]), ...tables.flatMap(t => t.cols.map(c => c[3]))])].filter(k => XL_LISTS[k]);
+  const L = used.map(k => ({ k, head: k, items: XL_LISTS[k].map(x => x[1]) }));
+  const sz0 = L.length;
+  if (kind === 'mfy') for (const [m, t] of MFY_MATS) L.push({ k: `size:${m}`, head: t, items: mfyPipes(m).map(p => p.label) });
+  let matCell = '';
+  const listRef = k => {
+    if (k === 'nodes') return `Tugunlar!$B$6:$B$${5 + NODES.rows}`;
+    if (k === 'size') {
+      const a = colA(sz0), z = colA(L.length - 1), n = Math.max(...L.slice(sz0).map(x => x.items.length)), m = `MATCH(${matCell},Royxat!$${a}$1:$${z}$1,0)-1`;
+      return `OFFSET(Royxat!$${a}$2,0,${m},COUNTA(OFFSET(Royxat!$${a}$2,0,${m},${n},1)),1)`;
+    }
+    const i = L.findIndex(x => x.k === k); return `Royxat!$${colA(i)}$2:$${colA(i)}$${L[i].items.length + 1}`;
+  };
+  const valid = [], rows = [[{ v: `${no}. ${title} — Excel шаблони`, s: 'title' }], [{ v: 'Фақат сариқ катакларни тўлдиринг. «Код» устунини ва варақ номларини ўзгартирманг. Ўнлик сон вергул ёки нуқта билан ёзилади. Тўлдирилган файлни дастурнинг шу бўлимига юкланг — ҳисоб ўзи бажарилади.', s: 'note' }], [mark],
+    ['№', 'Кўрсаткич', 'Қиймат', 'Мажбурийми', 'Қандай тўлдирилади', 'Код'].map(v => ({ v, s: 'head' }))];
+  let n = 0;
+  for (const f of form) {
+    if (f.g) { rows.push([{ v: '', s: 'head' }, ...[f.g, '', '', '', ''].map(v => ({ v, s: 'head' }))]); continue; }
+    const [k, t, req, hint, list] = f, r = rows.length + 1;
+    rows.push([{ v: ++n, s: 'cell' }, { v: t, s: 'cell' }, { v: '', s: 'input' }, { v: req, s: 'cell' }, { v: hint, s: 'cell' }, { v: k, s: 'cell' }]);
+    if (k === 'mat') matCell = `Malumot!$C$${r}`;
+    if (list) valid.push({ ref: `C${r}`, list: listRef(list) });
+  }
+  const sheets = [{ name: 'Malumot', rows, cols: [6, 52, 40, 18, 62, 12], merges: ['A1:F1', 'A2:F2', 'A3:F3'], heights: { 1: 26, 2: 50 }, freeze: 4, valid }];
+  for (const T of tables) {
+    const last = colA(T.cols.length), v2 = [], end = 5 + T.rows;
+    T.cols.forEach((c, i) => { if (c[3]) v2.push({ ref: `${colA(i + 1)}6:${colA(i + 1)}${end}`, list: listRef(c[3]) }); });
+    sheets.push({ name: T.name, rows: [[{ v: T.title, s: 'title' }], [{ v: T.hint, s: 'note' }], [mark], [{ v: '№', s: 'head' }, ...T.cols.map(c => ({ v: c[1], s: 'head' }))], [{ v: 'no', s: 'cell' }, ...T.cols.map(c => ({ v: c[0], s: 'cell' }))],
+      ...Array.from({ length: T.rows }, (_, i) => [{ v: i + 1, s: 'cell' }, ...T.cols.map(() => ({ v: '', s: 'input' }))])],
+    cols: [6, ...T.cols.map(c => c[2])], merges: [`A1:${last}1`, `A2:${last}2`, `A3:${last}3`], heights: { 1: 26, 2: 50 }, freeze: 5, valid: v2 });
+  }
+  const H = Math.max(...L.map(x => x.items.length));
+  sheets.push({ name: 'Royxat', rows: [L.map(x => ({ v: x.head, s: 'head' })), ...Array.from({ length: H }, (_, i) => L.map(x => x.items[i] ?? ''))], cols: L.map(() => 36) });
+  return sheets;
+}
+/** Бўш шаблон: { name, bytes }. */
+const xlTemplate = kind => ({ name: XL_KINDS[kind][2], bytes: writeXlsx(xlSheets(kind)) });
+
+/* ═══ тўлдирилган файлни ўқиш ═══ */
+const xlNorm = s => idKey(s).toLowerCase().replace(/[ʻʼ‘’'`´]/g, '').replace(/\s+/g, ' ').trim();
+/** Ёрлиқ → қиймат: кирилл ва лотин ёзувида ҳам (шаблон лотинда чиқади). Топилмаса — undefined. */
+const xlPick = (list, s) => { const q = xlNorm(s), hit = list.find(([, t]) => [t, lat(t), latinOf(t)].some(x => xlNorm(x) === q)); return hit ? hit[0] : undefined; };
+/** Диаметр: рўйхат ёрлиғи, «159×4,5» ёки битта сон (ГОСТ 3262 — DN, қолганлари — ташқи диаметр). */
+function xlSize(mat, s) {
+  const P = mfyPipes(mat), k = xlPick(P.map(p => [p.key, p.label]), s); if (k) return k;
+  const q = String(s).toLowerCase().replace(/[\s ø]/g, '').replace(/мм|mm/g, '').replace(/[xх*]/g, '×').replace(/\./g, ','), z = q.replace(/,0(?=×|$)/g, '');
+  return P.find(p => p.key === `${mat}:${z.replace(/^(dn|ду)/, '')}` || p.size.replace(/,0(?=×|$)/g, '') === z)?.key;
+}
+
+/**
+ * Тўлдирилган шаблонни ўқиш. Қайтаради { ok, errors: [матн], notes: [матн], data }. data: mfy — шакл (mfyBlank тузилиши);
+ * new — { pipe, taps }; recon — { pipe, taps, parts }; ring — { ring, nodes, pipes, connect }. Хато бўлса data = null.
+ */
+function xlRead(kind, wb) {
+  const errors = [], notes = [], fail = t => ({ ok: false, errors: [t], notes: [], data: null });
+  const names = wb?.SheetNames || [], sheet = n => { const k = names.find(x => String(x).trim().toLowerCase() === n.toLowerCase()); return k ? wb.Sheets[k] : null; };
+  const grid = ws => {                                                     // қатор → устун → катак (фақат тўлдирилганлари)
+    const G = new Map();
+    for (const a of Object.keys(ws)) { const m = /^([A-Z]+)(\d+)$/.exec(a); if (!m) continue; const r = +m[2]; if (!G.has(r)) G.set(r, {}); G.get(r)[m[1]] = ws[a]; }
+    return new Map([...G.entries()].sort((a, b) => a[0] - b[0]));
+  };
+  const raw = c => (c && c.v !== undefined && c.v !== null ? String(c.v).trim() : '');
+  // 1) белги: дастур шаблони ва айнан шу бўлим
+  let mark = null;
+  for (const n of names) for (const cols of grid(wb.Sheets[n] || {}).values()) for (const c of Object.values(cols)) mark = mark || XL_MARK.exec(raw(c));
+  const [no, title] = XL_KINDS[kind];
+  if (!mark || !Object.prototype.hasOwnProperty.call(XL_KINDS, mark[1])) return fail(`Бу файл дастур шаблони эмас. «${title}» учун шаблонни шу ердан юклаб олиб тўлдиринг.`);
+  if (mark[1] !== kind) return fail(`Бу файл ${XL_KINDS[mark[1]][0]}-бўлим — «${XL_KINDS[mark[1]][1]}» шаблони. Уни ўша бўлимга юкланг. Бу ерга ${no}-бўлим шаблони керак.`);
+  if (+mark[2] !== XL_VER) return fail('Шаблон версияси мос эмас: янги шаблонни юклаб олинг.');
+  const [mkForm, tables] = XL_DEF[kind];
+  for (const s of ['Malumot', ...tables.map(t => t.name)]) if (!sheet(s)) return fail(`Файлда «${s}» варағи йўқ. Варақ номларини ўзгартирманг ёки янги шаблон олинг.`);
+
+  const at = (sh, a) => `«${sh}» варағи, ${a} катак`;
+  /** Катак матни: сон — ортиқча рақамларсиз, вергул билан; хато, сана ва мантиқий катак — хато рўйхатига. */
+  const text = (c, sh, a) => {
+    if (!c || c.v === undefined || c.v === null) return '';
+    if (c.t === 'e') { errors.push(`${at(sh, a)}: формула хатоси (${c.w || c.v}).`); return ''; }
+    if (c.t === 'd' || (c.t === 'n' && (c.w === undefined || /\d[./-]\d+[./-]\d|\d:\d|[a-z]{3}/i.test(String(c.w))))) { errors.push(`${at(sh, a)}: Excel сонни санага айлантирган («${c.w ?? c.v}»). Катак форматини «Текст» қилиб, сонни қайта ёзинг.`); return ''; }
+    if (c.t === 'b') { errors.push(`${at(sh, a)}: TRUE / FALSE эмас, қиймат ёзилиши керак.`); return ''; }
+    if (c.t === 'n') { const v = Number(Number(c.v).toPrecision(12)); return (/e/i.test(String(v)) ? v.toFixed(12).replace(/\.?0+$/, '') : String(v)).replace('.', ','); }
+    const s = String(c.v).replace(/ /g, ' ').trim(); if (s.length > 300) { errors.push(`${at(sh, a)}: матн 300 белгидан узун.`); return ''; } return s;
+  };
+  const pick = (list, s, where) => { if (!s) return ''; const v = xlPick(XL_LISTS[list], s); if (v === undefined) { errors.push(`${where}: «${s}» рўйхатда йўқ, рўйхатдан танланг.`); return ''; } return v; };
+
+  // 2) «Malumot» — код устуни бўйича
+  const F = {}, W = {}, form = mkForm().filter(f => !f.g), known = new Map(form.map(f => [f[0], f]));
+  for (const [r, cols] of grid(sheet('Malumot'))) {
+    const k = raw(cols.F), f = known.get(k); if (!f) continue;
+    if (k in F) { errors.push(`${at('Malumot', `F${r}`)}: «${k}» коди такрорланган.`); continue; }
+    W[k] = at('Malumot', `C${r}`); const s = text(cols.C, 'Malumot', `C${r}`);
+    F[k] = f[4] && XL_LISTS[f[4]] ? pick(f[4], s, W[k]) : s;
+    if (f[4] === 'yes' && s === '') F[k] = '';
+  }
+  const lost = form.filter(f => !(f[0] in F)).map(f => f[0]);
+  if (lost.length) return fail(`«Malumot» варағида қаторлар етишмайди (код: ${lost.join(', ')}). Янги шаблон олиб тўлдиринг.`);
+
+  // 3) жадваллар — код қатори бўйича; бўш қаторлар ташланади
+  const T = {};
+  for (const D of tables) {
+    const G = grid(sheet(D.name)), out = T[D.key] = []; let map = null, gap = false;
+    for (const [r, cols] of G) {
+      if (!map) { if (raw(cols.A) === 'no') { map = {}; for (const [c, x] of Object.entries(cols)) map[raw(x)] = c; const no2 = D.cols.filter(c => !map[c[0]]).map(c => c[0]); if (no2.length) return fail(`«${D.name}» варағида устунлар етишмайди (код: ${no2.join(', ')}). Янги шаблон олиб тўлдиринг.`); } continue; }
+      const row = { _r: r, _no: raw(cols.A) }; let any = false;
+      for (const [k, , , list] of D.cols) { const a = `${map[k]}${r}`, n0 = errors.length, s = text(cols[map[k]], D.name, a); row[k] = list && XL_LISTS[list] ? pick(list, s, at(D.name, a)) : s; if (s || errors.length > n0) any = true; }
+      if (any) { if (gap) out.gap = true; out.push(row); } else gap = true;
+    }
+    if (!map) return fail(`«${D.name}» варағида код қатори топилмади. Янги шаблон олиб тўлдиринг.`);
+    if (out.gap) notes.push(`«${D.name}» варағидаги бўш қаторлар ташланди, қаторлар қайта рақамланди.`);
+  }
+  const strip = (rows, keys) => rows.map(r => Object.fromEntries(keys.map(k => [k, r[k] ?? ''])));
+  const extra = (keys, why) => { for (const k of keys) if (String(F[k]).trim() !== '') errors.push(`${W[k]}: ${why}. Катакни тозаланг.`); };
+
+  // 4) бўлим маълумоти
+  let data = null;
+  if (kind === 'mfy') {
+    if (!F.mat) errors.push(`${W.mat}: қувур материали танланмаган.`);
+    if (!F.set && !/^0+$/.test(F.N) && MFY_DEV.every(([, , nk]) => !F[nk])) errors.push(`${W.set}: газ асбоблари танланмаган (ёки пастда асбоблар сонини ёзинг).`);
+    if (F.mode) {
+      for (const [m, t] of MFY_MODES) if (m !== F.mode) extra(MFY_MODE_FIELDS[m], `«${t}» қатори тўлдирилган, лекин бошқа босим тури танланган`);
+      if (!mfyIsReg(F.mode)) extra(['shrpQmax', 'shrpInMin', 'shrpInMax', 'shrpOutMin', 'shrpOutMax', 'shrpSrc'], 'ШРП паспорти фақат ШРП/ГРП орқали турларда киритилади');
+      if (MFY_MODE_DEF[F.mode].unit !== 'mm') extra(['dz'], 'баландлик фарқи фақат паст босимли участкада ҳисобга олинади');
+    }
+    data = mfySetMode(mfyBlank(), F.mode || '');
+    for (const [k, v] of Object.entries(F)) if (v !== '' && k !== 'mode') data[k] = v;
+    const segs = T.segs.map(r => {
+      const size = r.size && F.mat ? xlSize(F.mat, r.size) : '';
+      if (r.size && F.mat && !size) errors.push(`«Quvur» варағи, ${r._r}-қатор: «${r.size}» диаметри танланган материал сортаментида йўқ.`);
+      return { size: size || '', L: r.L, fresh: r.fresh === '1', homes: r.homes, place: r.place };
+    });
+    if (segs.length) data.segs = segs;
+  } else if (kind === 'ring') {
+    const nodes = T.nodes.map(n => {
+      if (n.type !== 'consumer' && !/^0*(,0*)?$/.test(n.Q)) errors.push(`«Tugunlar» варағи, ${n._r}-қатор: сарф фақат «Истеъмолчи» тугунга ёзилади.`);
+      return { name: n.name, type: n.type, Q: n.type === 'consumer' ? n.Q : '', X: n.X, Y: n.Y };
+    });
+    if (F.work !== 'recon') for (const p of T.pipes) if (p.role) errors.push(`«Uchastkalar» варағи, ${p._r}-қатор: «Реконструкцияда» устуни фақат иш тури «Реконструкция» бўлса тўлдирилади.`);
+    if (F.emergOn !== '1') extra(['emergPct'], 'авария текшируви «Ҳа» эмас');
+    const C = ['cNode', 'cPipe', 'cDist', 'cQ', 'cL', 'cD'], connect = { at: '', dist: '', Q: F.cQ, L: F.cL, D: F.cD };
+    if (F.work && F.work !== 'connect') extra(C, 'иш тури «Янги уланиш» эмас');
+    else if (F.cNode && F.cPipe) errors.push(`${W.cPipe}: уланиш нуқтаси битта бўлади — тугун ёки участка.`);
+    else if (F.cNode) { connect.at = `node:${F.cNode}`; extra(['cDist'], 'масофа фақат участкага уланганда ёзилади'); }
+    else if (F.cPipe) {
+      const hit = T.pipes.map((p, i) => [p._no, i]).filter(([x]) => x === F.cPipe);
+      if (hit.length !== 1) errors.push(`${W.cPipe}: «Uchastkalar» варағида № ${F.cPipe} ${hit.length ? 'такрорланган' : 'тўлдирилмаган'}.`); else { connect.at = `pipe:${hit[0][1]}`; connect.dist = F.cDist; }
+    }
+    data = { ring: { name: F.name, pSource: F.pSource, place: F.place, pMin: F.pMin, emergOn: F.emergOn === '1', emergPct: F.emergPct, work: F.work }, nodes, pipes: strip(T.pipes, PIPES.cols.map(c => c[0])), connect };
+  } else {
+    data = { pipe: Object.fromEntries(GL_PIPE_FIELDS.map(f => [f.key, F[f.key]])), taps: strip(T.taps, TAPS.cols.map(c => c[0])), ...(kind === 'recon' ? { parts: strip(T.parts, PARTS.cols.map(c => c[0])) } : {}) };   // янги қувур файли реконструкция қисмларига тегмайди
+  }
+  return errors.length ? { ok: false, errors, notes, data: null } : { ok: true, errors, notes, data };
+}
+
+/** Қувур / тармоқ лойиҳасига қўйиш: фақат шу бўлим маълумоти алмашади, МФЙ дан ўтган сортамент ва доимийлар олиб ташланади. */
+function xlToGl(P, kind, data) {
+  const out = { ...P, cat: kind, ...data };
+  if (kind !== 'ring') for (const k of ['sortament', 'sortSrc', 'stepX', 'constants', 'constantsSrc']) delete out[k];
+  return out;
+}
+
+/* ═══ шаклдаги блок (тўрт бўлимда бир хил) ═══ */
+/** st: { file, level: 'ok' | 'bad' | '', msg, errs: [матн] } ёки null. */
+function xlBarHTML(kind, st = null, busy = false) {
+  const off = busy ? ' disabled' : '';
+  return `<section class="xl-bar" data-xlkind="${kind}" aria-label="Excel орқали ҳисоблаш"><div class="xl-t"><b>Excel орқали ҳисоблаш</b><span>Шаблонни юклаб олинг, тўлдиринг ва шу ерга юкланг. Ҳисоб ўзи бажарилади.</span></div>
+    <div class="xl-b"><button type="button" data-act="xlTpl"${off} title="${escHtml(XL_KINDS[kind][2])}">⬇ Excel шаблон</button><button type="button" class="xl-up" data-act="xlUp"${off} title="Тўлдирилган шаблонни танлаш">⬆ Тўлдирилган шаблонни юклаш</button><input type="file" accept=".xlsx" data-xlfile="${kind}" aria-label="Тўлдирилган Excel шаблон" hidden></div>
+    ${st ? `<div class="xl-m xl-${st.level || 'ok'}" role="status">${escHtml(st.msg)}${st.errs?.length ? `<ul>${st.errs.slice(0, 200).map(e => `<li>${escHtml(e)}</li>`).join('')}</ul>` : ''}</div>` : ''}</section>`;
+}
+const XL_CSS = `.xl-bar{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:center;margin:24px 0 0;padding:18px 22px;background:#152a4d;border-left:6px solid #f39222;color:#f2f6ff}
+.xl-bar .xl-t{flex:1 1 320px;min-width:0}.xl-bar .xl-t b{display:block;font-size:20px;line-height:1.25;font-weight:700;color:#fff}.xl-bar .xl-t span{display:block;margin-top:4px;font-size:15px;line-height:1.45;color:#d5e0f5}
+.xl-bar .xl-b{display:flex;flex-wrap:wrap;gap:12px}.xl-bar .xl-b button{min-height:46px;padding:10px 18px;border:1px solid #f39222;border-radius:4px;background:none;color:#ffb964;font:600 16px/1.2 "Segoe UI",system-ui,sans-serif;cursor:pointer;white-space:normal}
+.xl-bar .xl-b .xl-up{background:#f39222;color:#14100a}.xl-bar .xl-b button:hover{background:#ffab45;border-color:#ffab45;color:#14100a}.xl-bar .xl-b button:disabled{opacity:.6;cursor:default}
+.xl-bar .xl-m{flex:1 1 100%;max-height:38vh;overflow:auto;font-size:16px;line-height:1.5;font-weight:600}.xl-bar .xl-ok{color:#5fd59a}.xl-bar .xl-bad{color:#ff9a92}.xl-bar ul{margin:6px 0 0;padding-left:20px;font-weight:400;color:#fff}
+@media (max-width:640px){.xl-bar{padding:16px}.xl-bar .xl-b,.xl-bar .xl-b button{width:100%}}`;
+
+return { XL_KINDS, xlSheets, xlTemplate, xlRead, xlToGl, xlBarHTML, XL_CSS };
+})();
+const { XL_KINDS, xlSheets, xlTemplate, xlRead, xlToGl, xlBarHTML, XL_CSS } = __m_lph_xl_js;
 
 // ===== docx.js =====
 const __m_docx_js = (() => {
@@ -64313,13 +64583,16 @@ const __m_gl_ui_js = (() => {
 
 
 
+
+
+
 const LS = 'gaz_gasline_draft_v1';
 // (пентест, 4-давра): ёпиқ нусхада қоралама — фақат шу вкладка хотирасида (бошқа маҳаллий HTML ўқий олмасин).
 const lsStore = () => (globalThis.__GAZ_CLOSED === true ? sessionStorage : localStorage);
 const lsGet = () => { try { if (globalThis.__GAZ_CLOSED === true) localStorage.removeItem(LS); const v = lsStore().getItem(LS); return v ? JSON.parse(v) : null; } catch { return null; } };
 const lsSet = v => { try { lsStore().setItem(LS, JSON.stringify(v)); } catch { /* сақлаш ёпиқ */ } };
 const esc = escHtml;
-const U = { root: null, P: null, errs: [], busy: false, out: null, url: null, msg: '', embed: false, onClose: null, onResult: null, onMfy: null, onView: null, keep: null, shut: new Set() };
+const U = { root: null, P: null, errs: [], busy: false, out: null, url: null, msg: '', embed: false, onClose: null, onResult: null, onMfy: null, onView: null, keep: null, shut: new Set(), xl: null };
 const SORT = GL_CONFIG.sortament.map(([D, s]) => `${D}×${s}`);
 
 const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
@@ -64443,11 +64716,11 @@ function render() {
   if (!U.root) return;
   const cat = GL_CATS.find(([k]) => k === U.P.cat);
   const body = !cat ? hubHTML()
-    : `<header class="gl-fh"><h1>${esc(cat[1])}</h1><p>${esc(CAT_HUB[U.P.cat][0])}. ${esc(CAT_OUT[U.P.cat])}</p></header>${errBox()}${U.P.cat === 'ring' ? ringForm() : `${sortNote()}${pipeCells()}${tapsTable()}${U.P.cat === 'recon' ? partsTable() : ''}`}
+    : `<header class="gl-fh"><h1>${esc(cat[1])}</h1><p>${esc(CAT_HUB[U.P.cat][0])}. ${esc(CAT_OUT[U.P.cat])}</p></header>${xlBarHTML(U.P.cat, U.xl?.kind === U.P.cat ? U.xl : null, U.busy)}${errBox()}${U.P.cat === 'ring' ? ringForm() : `${sortNote()}${pipeCells()}${tapsTable()}${U.P.cat === 'recon' ? partsTable() : ''}`}
       ${resultBox()}
       <div class="gl-bar"><button type="button" data-act="back" title="Бош экранга қайтиш, маълумот сақланади">Орқага</button><button type="button" data-act="clear" title="Шу бўлимдаги маълумотни ўчириш">Тозалаш</button>
       <button type="button" class="primary gl-big" data-act="calc"${U.busy ? ' disabled' : ''}>${U.busy ? 'Ҳисобланмоқда…' : 'Ҳисоблаш'}</button></div>`;
-  U.root.innerHTML = `<style>${CSS}${GZ_EMBLEM_CSS}</style><div class="gl-top"><img class="gl-blogo" src="${HGT_LOGO}" alt="${esc(HGT_NAME)}" draggable="false"><i class="gl-bsep" aria-hidden="true"></i>${gzEmblem(42)}<h2>Газ қувури гидравлик ҳисоби<small>реконструкция ва янги қувур — алоҳида ҳисоб</small></h2><span class="gl-status"><i class="gl-dot"></i>Офлайн · ядро ишга тайёр</span><button type="button" data-act="close">✕ Ёпиш</button></div><div class="gl-main${cat ? '' : ' gl-main-hub'}">${body}</div>`;
+  U.root.innerHTML = `<style>${CSS}${XL_CSS}${GZ_EMBLEM_CSS}</style><div class="gl-top"><img class="gl-blogo" src="${HGT_LOGO}" alt="${esc(HGT_NAME)}" draggable="false"><i class="gl-bsep" aria-hidden="true"></i>${gzEmblem(42)}<h2>Газ қувури гидравлик ҳисоби<small>реконструкция ва янги қувур — алоҳида ҳисоб</small></h2><span class="gl-status"><i class="gl-dot"></i>Офлайн · ядро ишга тайёр</span><button type="button" data-act="close">✕ Ёпиш</button></div><div class="gl-main${cat ? '' : ' gl-main-hub'}">${body}</div>`;
   markErrors(); markNums();
   if (!cat) { hubStats(); }
   try { U.onView?.(cat ? cat[0] : ''); } catch (e) { console.warn(e); }
@@ -64496,6 +64769,30 @@ async function calc() {
   try { U.onResult?.(U.out?.R || null); } catch (e) { console.warn(e); }
 }
 
+/* ═══ Excel шаблон ═══ */
+async function xlDownload() {
+  const kind = U.P.cat;
+  try { const t = xlTemplate(kind); await saveFile(t.name, new Blob([t.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+  catch (e) { U.xl = { kind, level: 'bad', msg: `Шаблон сақланмади: ${e?.message || e}` }; render(); }
+}
+/** Шу бўлимда киритилган маълумот борми (алмаштиришдан олдин сўраш учун). */
+const xlHasOwn = () => { const P = U.P, has = o => Object.values(o || {}).some(v => v !== false && String(v ?? '').trim() !== ''); return P.cat === 'ring' ? has(P.ring) || P.nodes.length > 0 || P.pipes.length > 0 : has(P.pipe) || P.taps.length > 0 || (P.cat === 'recon' && P.parts.length > 0); };
+/** Тўлдирилган шаблон: ўқиш → фақат шу бўлим маълумотини алмаштириш → ҳисоб. Хато файлда шакл ўзгармайди. */
+async function xlLoad(file) {
+  const kind = U.P.cat; if (U.busy || !file) return;
+  let R; try { R = xlRead(kind, await readWorkbookFile(file)); } catch (e) { R = { ok: false, errors: [String(e?.message || e)], notes: [], data: null }; }
+  if (!U.root || U.P.cat !== kind || U.busy) return;
+  if (!R.ok) { U.xl = { kind, level: 'bad', msg: `«${file.name}» юкланмади, шаклдаги маълумот ўзгармади.`, errs: R.errors }; render(); U.root.querySelector('.xl-bar')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (xlHasOwn() && window.confirm && !window.confirm(lat('Шу бўлимда киритилган маълумот файлдагиси билан алмаштирилади. Давом этилсинми?'))) return;
+  U.P = xlToGl(U.P, kind, R.data); U.errs = []; U.out = null; U.msg = ''; U.keep = null; lsSet(U.P);
+  U.xl = { kind, level: 'ok', msg: `«${file.name}» юкланди.` };
+  await calc();
+  if (!U.root) return;
+  const n = U.errs.length, ok = !n && !!U.out?.R && !U.out.R.error;
+  U.xl = { kind, level: ok ? 'ok' : 'bad', msg: `«${file.name}» юкланди${ok ? ', ҳисоб бажарилди.' : n ? `, лекин ҳисоб бошланмади: ${n} та хато, рўйхати пастда.` : ', лекин ҳисоб бажарилмади, сабаби пастда.'} ${R.notes.join(' ')}`.trim() };
+  const y = U.root.querySelector('.gl-main')?.scrollTop ?? 0; render(); const m = U.root.querySelector('.gl-main'); if (m) m.scrollTop = y;
+}
+
 function act(a) {
   const P = U.P, [cmd, arg] = a.split(':');
   switch (cmd) {
@@ -64503,7 +64800,7 @@ function act(a) {
     case 'stdSort': delete P.sortament; delete P.sortSrc; delete P.stepX; U.out = null; break;
     case 'cat': { const k = U.keep?.cat === arg ? U.keep : null; P.cat = arg; U.errs = k ? k.errs : []; U.out = k ? k.out : null; U.msg = k ? k.msg : ''; U.keep = null; break; }   // шу тоифага қайтилса — натижа жойида
     case 'back': U.keep = U.embed ? { cat: P.cat, out: U.out, errs: U.errs, msg: U.msg } : null; P.cat = ''; U.errs = []; U.out = null; U.msg = ''; break;
-    case 'clear': if (!window.confirm || window.confirm('Киритилган маълумотлар ўчирилади. Давом этилсинми?')) { const c = P.cat; U.P = glBlank(); U.P.cat = c; U.errs = []; U.out = null; } break;
+    case 'clear': if (!window.confirm || window.confirm(lat('Киритилган маълумотлар ўчирилади. Давом этилсинми?'))) { const c = P.cat; U.P = glBlank(); U.P.cat = c; U.errs = []; U.out = null; U.xl = null; } break;
     case 'addTap': P.taps.push({ name: '', x: '', q: '' }); break;
     case 'delTap': P.taps.splice(+arg, 1); break;
     case 'addPart': P.parts.push({ x0: P.parts[P.parts.length - 1]?.x1 ?? '', x1: '', D: '', s: '', state: '', kMeas: '' }); break;
@@ -64512,7 +64809,9 @@ function act(a) {
     case 'delNode': P.nodes.splice(+arg, 1); break;
     case 'addPipe': P.pipes.push({ from: '', to: '', L: '', D: '', s: '', state: '', role: '' }); break;
     case 'delPipe': P.pipes.splice(+arg, 1); break;
-    case 'calc': calc(); return;
+    case 'calc': U.xl = null; calc(); return;
+    case 'xlTpl': xlDownload(); return;
+    case 'xlUp': U.root.querySelector('[data-xlfile]')?.click(); return;
     case 'mfy': U.onMfy?.(); return;
     case 'gdem': gdemOpen(arg || 'project'); return;
     case 'gdemOn': settingsSet({ enabled: true }); break;
@@ -64536,7 +64835,8 @@ function glOpen({ host = null, onClose = null, onResult = null, onMfy = null, on
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && !document.getElementById('gdemWin')) { e.preventDefault(); e.stopPropagation(); act(GL_CATS.some(([k]) => k === U.P.cat) ? 'back' : 'close'); } });
   root.addEventListener('input', e => { const t = e.target; if (!t.dataset.gl || t.type === 'checkbox' || t.tagName !== 'INPUT') return; set(U.P, t.dataset.gl, t.value); U.out = null; lsSet(U.P); if (t.dataset.num) markNums(); });
   root.addEventListener('change', e => {
-    const t = e.target; if (!t.dataset.gl) return;
+    const t = e.target; if (t.dataset.xlfile) { const f = t.files?.[0]; t.value = ''; xlLoad(f); return; }
+    if (!t.dataset.gl) return;
     set(U.P, t.dataset.gl, t.type === 'checkbox' ? t.checked : t.value); U.out = null; lsSet(U.P);
     if (t.tagName === 'SELECT' || t.type === 'checkbox' || /^nodes\.\d+\.name$/.test(t.dataset.gl)) { const y = root.querySelector('.gl-main')?.scrollTop ?? 0; render(); const m = root.querySelector('.gl-main'); if (m) m.scrollTop = y; }
   });
@@ -82554,6 +82854,8 @@ const __m_app_mfy_js = (() => {
 
 
 
+
+
 const LS = 'gaz_mfy_draft_v1', LS_PRICE = 'gaz_mfy_prices_v1', LS_DEVCAT = 'gaz_mfy_devcat_v1';   // асбоблар каталоги: { p4: { модел: q } }
 // расмий ҳисобот услуби (rep_official) — PDF учун mfyReportHTML га берилади
 const FORMAL = { formalRefs, pdfLines, pdfDonut, offTocHTML, offNumberHTML, OFF_ANNEX_CSS, HGT_LOGO, HGT_NAME };
@@ -82562,7 +82864,7 @@ const lsGetK = k => { try { if (globalThis.__GAZ_CLOSED === true) localStorage.r
 const lsSetK = (k, v) => { try { lsStore().setItem(k, JSON.stringify(v)); } catch { /* сақлаш ёпиқ */ } };
 const lsSet = v => lsSetK(LS, v);
 const esc = escHtml;
-const U = { root: null, F: null, R: null, errs: [], busy: '', files: [], opener: null, prices: {}, more: false, embed: false, onClose: null, onTransfer: null, onResult: null, draw: null, fx: '', told: null };
+const U = { root: null, F: null, R: null, errs: [], busy: '', files: [], opener: null, prices: {}, more: false, embed: false, onClose: null, onTransfer: null, onResult: null, draw: null, fx: '', told: null, xl: null };
 
 /** Лойиҳадаги босим меъёрлари (сон бўлмаса — дастурнинг одатий қийматлари). */
 function projectNorms() {
@@ -82845,7 +83147,7 @@ function render() {
   U.root.innerHTML = `<div class="mfy-box"${U.embed ? ' role="region"' : ' role="dialog" aria-modal="true"'} aria-labelledby="mfyTitle">
     <div class="mfy-head"><h2 id="mfyTitle">Кичик участка (МФЙ / кўча) гидравлик ҳисоби</h2><button type="button" class="mfy-x" data-act="mfyClose" aria-label="Ёпиш" title="Ёпиш (Esc)">✕</button></div>
     <div class="mfy-body${U.R || U.errs.length ? ' mfy-has' : ''}${U.fx === 'mode' ? ' mfy-modein' : ''}">${mfyDrawHTML()}
-      ${formHTML()}<div id="mfyRes">${resultHTML()}</div></div>
+      ${xlBarHTML('mfy', U.xl, !!U.busy)}${formHTML()}<div id="mfyRes">${resultHTML()}</div></div>
     <div class="mfy-bar"><button type="button" data-act="mfyClear">Тозалаш</button>
       <span class="mfy-prog" role="status"><i></i><span></span></span><span class="mfy-sp"></span>${filesHTML()}
       <button type="button" data-act="mfyPdf"${ready ? '' : ' disabled'} title="${ready ? 'Натижани PDF га чоп этиш' : 'Аввал «Ҳисоблаш» ни босинг'}">PDF</button>
@@ -82911,12 +83213,35 @@ function setField(k, v) {
 /** Босим тури: бошқа режим майдонлари тозаланади. */
 function mfyPickMode(v) { U.F = mfySetMode(U.F, v); U.R = null; U.files = []; U.errs = []; U.fx = 'mode'; lsSet(U.F); render(); }
 
+/** Excel шаблон (бўш). */
+async function xlDownload() {
+  try { const t = xlTemplate('mfy'); await saveFile(t.name, new Blob([t.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); }
+  catch (e) { toast(`Шаблон сақланмади: ${e?.message || e}`, 8000); }
+}
+/** Тўлдирилган шаблон: ўқиш → шаклни алмаштириш → ҳисоб. Хато файлда шакл ўзгармайди. */
+async function xlLoad(file) {
+  if (!file || U.busy) return;
+  let X; try { X = xlRead('mfy', await readWorkbookFile(file)); } catch (e) { X = { ok: false, errors: [String(e?.message || e)], notes: [], data: null }; }
+  if (!U.root || U.busy) return;
+  const top = () => { const b = U.root.querySelector('.mfy-body'); if (b) b.scrollTop = 0; };
+  if (!X.ok) { U.xl = { level: 'bad', msg: `«${file.name}» юкланмади, шаклдаги маълумот ўзгармади.`, errs: X.errors }; render(); top(); return; }
+  const F0 = U.F, B = mfyBlank(), own = F0.segs.some(r => r.size || String(r.L ?? '').trim()) || Object.keys(B).some(k => !['schema', 'segs', 'set', 'mat', 'mode', 'atmPoint'].includes(k) && String(F0[k] ?? '').trim() !== String(B[k]));
+  if (own && window.confirm && !window.confirm(lat('Шу бўлимда киритилган маълумот файлдагиси билан алмаштирилади. Давом этилсинми?'))) return;
+  U.F = { ...X.data, ...(F0.strict ? { strict: true } : {}) }; U.R = null; U.files = []; U.errs = []; U.xl = null; render();   // render — ётқизилиш, жой ва охирги босимнинг стандарт қийматларини ҳам қўяди
+  lsSet(U.F); calc();
+  const n = U.errs.length;
+  U.xl = { level: U.R ? 'ok' : 'bad', msg: `«${file.name}» юкланди${U.R ? ', ҳисоб бажарилди.' : `, лекин ҳисоб бошланмади: ${n} та хато.`} ${X.notes.join(' ')}`.trim(), errs: U.R ? [] : U.errs.map(e => e.msg) };
+  render(); if (U.R) U.root.querySelector('#mfyRes')?.scrollIntoView({ block: 'nearest' }); else top();
+}
+
 async function act(a) {
   const [cmd, arg] = a.split(':');
   switch (cmd) {
     case 'mfyClose': return mfyClose();
-    case 'mfyCalc': return calc();
-    case 'mfyClear': U.F = mfyBlank(); U.R = null; U.errs = []; U.files = []; lsSet(U.F); render(); U.root.querySelector('#mfy_name')?.focus(); return;
+    case 'mfyCalc': U.xl = null; return calc();
+    case 'xlTpl': return xlDownload();
+    case 'xlUp': U.root.querySelector('[data-xlfile]')?.click(); return;
+    case 'mfyClear': U.xl = null; U.F = mfyBlank(); U.R = null; U.errs = []; U.files = []; lsSet(U.F); render(); U.root.querySelector('#mfy_name')?.focus(); return;
     case 'mfyApply': {
       const F = U.R?.fit; if (!F?.ok) return;
       // ётқизилиш (мажбурий) — асл бўлакдан; хонадонлар — асл жойлашувдан (P.pos): ҳар қисмдаги сони ва аниқ жойлари
@@ -83003,7 +83328,8 @@ function mfyOpen({ host = null, onClose = null, onTransfer = null, onResult = nu
   });
   root.addEventListener('focusin', e => mfyDrawFocus(root.querySelector('.md'), e.target.dataset?.mf));
   root.addEventListener('change', e => {
-    const t = e.target; if (!t.dataset?.mf || t.tagName !== 'SELECT') return;
+    const t = e.target; if (t.dataset?.xlfile) { const f = t.files?.[0]; t.value = ''; xlLoad(f); return; }
+    if (!t.dataset?.mf || t.tagName !== 'SELECT') return;
     const k = t.dataset.mf;
     if (k === 'mode') { mfyPickMode(t.value); U.root.querySelector(`#${fid(k)}`)?.focus(); return; }
     if (k === 'mat') { setField(k, t.value); U.F.segs.forEach(r => { r.size = ''; }); lsSet(U.F); }     // бошқа сортамент — диаметрлар қайта танланади
@@ -83027,7 +83353,7 @@ const mfyExport = kind => exportAs(kind === 'xlsx' ? 'xlsx' : 'pdf');
 
 function injectCss() {
   if (document.getElementById('mfyCss')) return;
-  const s = document.createElement('style'); s.id = 'mfyCss'; s.textContent = CSS + MFY_FORM_CSS; document.head.appendChild(s);
+  const s = document.createElement('style'); s.id = 'mfyCss'; s.textContent = CSS + MFY_FORM_CSS + XL_CSS; document.head.appendChild(s);
 }
 const CSS = `#mfyWin{position:fixed;inset:0;z-index:9600;background:rgba(5,9,18,.62);display:flex;align-items:center;justify-content:center;padding:16px}
 #mfyWin .mfy-box{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.5);width:min(1040px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column}
@@ -83103,6 +83429,7 @@ const __m_app_lph_js = (() => {
 // ҳам (✕, бош экранда Esc) у фақат яширилади. Бўлим ичида Esc — «Иш маркази» га қайтади.
 // «Реконструкцияга ўтказиш» — МФЙ натижасидан реконструкция лойиҳаси (lph_core.mfyToGasline). Пастда — умумий натижа
 // панели (бош экранда яширин): фаол бўлим натижалари жадвали, босим йўқотиши графиги, хулоса ва PDF / Excel.
+
 
 
 
@@ -83197,7 +83524,7 @@ function lphTransferCurrent() { const R = L.mounted.mfy ? mfyState().R : null; i
 function lphTransfer(R) {
   const X = mfyToGasline(R);
   if (!X.ok) { toast(X.why, 9000); return; }
-  if (glHasData() && window.confirm && !window.confirm('«Тармоқ реконструкцияси» бўлимида киритилган маълумот бор — у МФЙ участкаси билан алмаштирилади. Давом этилсинми?')) return;
+  if (glHasData() && window.confirm && !window.confirm(lat('«Тармоқ реконструкцияси» бўлимида киритилган маълумот бор — у МФЙ участкаси билан алмаштирилади. Давом этилсинми?'))) return;
   glLoad(X.P);
   lphShow('gl');
   toast(`Участка ўтказилди. ${X.notes.join(' ')}`, 12000);
