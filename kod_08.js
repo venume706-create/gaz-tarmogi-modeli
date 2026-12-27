@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.27 20:39';
+const BUILD = '2026.12.27 20:58';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -45738,13 +45738,8 @@ const __m_fullscreen_js = (() => {
 // ва манзил сатрини яшира олмайди. Шунинг учун икки қатлам:
 //   1) ишга тушириш ёрлиғи — Chrome «илова» режимида (--app, манзил сатри умуман йўқ) ва --start-fullscreen
 //   (scripts/ishga_tushirish);
-//   2) дастурнинг ўзида — ҳар қандай биринчи босиш ёки тугмадан бутун экран; Esc билан чиқилса, кейинги босишда яна;
-//   «⛶» тугмаси
-//      билан ўчирилса — шу сессия давомида қайта ёқилмайди.
-
-const KEY = 'gzFsOff';
-const off = () => { try { return sessionStorage.getItem(KEY) === '1'; } catch { return false; } };
-const setOff = v => { try { if (v) sessionStorage.setItem(KEY, '1'); else sessionStorage.removeItem(KEY); } catch { /* сессия хотираси йўқ */ } };
+//   2) дастурнинг ўзида — фақат «⛶» тугмаси: босилса бутун экран, яна босилса ойна (27.12.2026: биринчи босишда
+//      ўзи ёқилиши буюртмачи талаби билан олиб ташланди).
 
 /** Ҳозир бутун экранми. */
 const fsIsFull = (doc = document) => !!doc.fullscreenElement;
@@ -45754,9 +45749,9 @@ function fsEnter(doc = document) {
   if (!el?.requestFullscreen || doc.fullscreenElement) return;
   try { const p = el.requestFullscreen({ navigationUI: 'hide' }); p?.catch?.(() => {}); } catch { /* рухсат йўқ */ }
 }
-/** Тугма: бутун экран ↔ ойна (ўчирилса — шу сессияда автоматик қайта ёқилмайди). */
+/** Тугма: бутун экран ↔ ойна. */
 function fsToggle(doc = document) {
-  if (doc.fullscreenElement) { setOff(true); doc.exitFullscreen?.().catch?.(() => {}); } else { setOff(false); fsEnter(doc); }
+  if (doc.fullscreenElement) { doc.exitFullscreen?.().catch?.(() => {}); } else { fsEnter(doc); }
 }
 /** Тугма ҳолати (⛶ / ⤡). */
 function fsSync(doc) {
@@ -45764,18 +45759,11 @@ function fsSync(doc) {
   doc.querySelectorAll('[data-act="fullscreen"]').forEach(b => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.title = lat(on ? 'Ойнага қайтиш (Esc)' : 'Бутун экран'); });   // lat — лотин интерфейсида кирилл қолмасин
 }
 /**
- * Дастур очилганда бир марта: биринчи босиш/тугмадан бутун экран, «⛶» тугмалари (data-act="fullscreen"). Esc ва F11 бундан мустасно
- * (браузернинг ўз тугмалари). Тугма босилиши шу ерда ушланади — app.js амалларига етмайди.
+ * Дастур очилганда бир марта: «⛶» тугмалари (data-act="fullscreen"). Тугма босилиши шу ерда ушланади — app.js амалларига етмайди.
  */
 function fullscreenInit(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.documentElement?.requestFullscreen || fullscreenInit.done) return;
   fullscreenInit.done = true;
-  const auto = e => {
-    if (e.type === 'keydown' && (e.key === 'Escape' || e.key === 'F11' || e.repeat)) return;
-    if (e.target?.closest?.('[data-act="fullscreen"]')) return;          // тугманинг ўзи — fsToggle
-    if (!off()) fsEnter(doc);
-  };
-  for (const t of ['pointerdown', 'keydown']) doc.addEventListener(t, auto, { capture: true });
   doc.addEventListener('click', e => { const b = e.target?.closest?.('[data-act="fullscreen"]'); if (!b) return; e.preventDefault(); e.stopPropagation(); fsToggle(doc); }, { capture: true });
   doc.addEventListener('fullscreenchange', () => fsSync(doc));
   // тугмалар кейин чизилади (обзор, қобиқ) — ҳолат ҳар қайта чизилганда ҳам тўғри
@@ -45783,9 +45771,9 @@ function fullscreenInit(doc = typeof document !== 'undefined' ? document : null)
   fsSync(doc);
 }
 
-return { fsIsFull, fsEnter, fsToggle, fullscreenInit };
+return { fsIsFull, fsToggle, fullscreenInit };
 })();
-const { fsIsFull, fsEnter, fsToggle, fullscreenInit } = __m_fullscreen_js;
+const { fsIsFull, fsToggle, fullscreenInit } = __m_fullscreen_js;
 
 // ===== tblfold.js =====
 const __m_tblfold_js = (() => {
@@ -45964,7 +45952,7 @@ function liteToggle(toast = () => {}) {
 /** Дастур очилганда бир марта. toast — автоматик ёқилганда хабар учун. */
 function perfInit(toast = () => {}) {
   if (typeof document === 'undefined') return;
-  fullscreenInit();                                    // биринчи ҳаракатдан бутун экран, «⛶» тугмаси (fullscreen.js)
+  fullscreenInit();                                    // «⛶» тугмаси — бутун экран (fullscreen.js)
   tblFoldInit();                                       // катта жадваллар йиғиқ, «▾ Ҳаммасини кўрсатиш» (tblfold.js)
   const onAuto = why => toast(`Енгил режим автоматик ёқилди (${why}): анимациялар ўчирилди. ⚡ тугма билан ўзгартириш мумкин`, 7000);
   const v = saved();
@@ -46035,14 +46023,16 @@ const { doorButton, doorCard, doorSeen, doorReveal } = __m_lph_door_js;
 
 // ===== zona_door.js =====
 const __m_zona_door_js = (() => {
-// «AI-yordamchi: hudud bosimi va otsos tahlili» — юқори панелдаги бешинчи тугма. Услуб — shell.html (.aidoor).
+// «AI-yordamchi: hudud bosimi va otsos tahlili» — бошланғич экрандаги тугма, тармоқ юкланганда — чап менюдаги «Амаллар»да. Услуб — shell.html (.aidoor).
 const AI_ICON = '<svg viewBox="0 0 34 30" fill="none" aria-hidden="true"><path d="M3 3v24h28" stroke="#7f95bd" stroke-width="2" stroke-linecap="round"/><path d="M4 19h27" stroke="#ff8a7a" stroke-width="1.6" stroke-dasharray="3 3"/><path d="M6 8c6 0 6 15 11 15s5-13 14-13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
-/** Тугма: ном икки қаторда, шунинг учун 1280 px да ҳам панелга сиғади. */
+/** Чап меню учун: тармоқ юкланган, бошланғич экран йўқ. */
+const aiMenuButton = () => '<button class="btn" style="grid-column:1/-1" data-act="zonaOpen" title="Hudud bosimi va otsos tahlili: tarmoqdan koʻcha tanlanadi">AI-yordamchi: bosim va otsos</button>';
+/** Бошланғич экран тугмаси: ном икки қаторда. */
 const aiDoorButton = () => `<button type="button" class="aidoor" data-act="zonaOpen" title="AI-yordamchi: hudud bosimi va otsos tahlili — 5 ta maydon, grafiklar va PDF hisobot">${AI_ICON}<span><b>AI-yordamchi:</b> <small>hudud bosimi va otsos tahlili</small></span></button>`;
 
-return { aiDoorButton };
+return { aiMenuButton, aiDoorButton };
 })();
-const { aiDoorButton } = __m_zona_door_js;
+const { aiMenuButton, aiDoorButton } = __m_zona_door_js;
 
 // ===== netviz_cut.js =====
 const __m_netviz_cut_js = (() => {
@@ -46777,9 +46767,6 @@ const VIZ_CSS_RAW = `
 .gzviz .top .mid .ttl small{margin-top:4px;letter-spacing:1.6px;color:#e98a45;font-weight:600}
 .gzviz .top .rt{display:flex;align-items:center;gap:14px;justify-content:flex-end;min-width:0}
 @media (max-width:1100px){.gzviz .top{grid-template-columns:auto minmax(0,1fr)}.gzviz .top .mid{justify-content:flex-start;max-width:none}.gzviz .top .rt{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap}}
-@media (max-width:1460px) and (min-width:1241px){.gzviz .top .mid .gzemb{display:none}}
-@media (max-width:1380px) and (min-width:1241px){.gzviz .top{gap:10px;padding-left:14px;padding-right:14px}.gzviz .top .blogo{height:38px}.gzviz .top .gzdoor .gd-go{display:none}}
-@media (max-width:1240px){.gzviz .top{grid-template-columns:auto minmax(0,1fr)}.gzviz .top .mid{justify-content:flex-start}.gzviz .top .rt{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap}.gzviz .top .rt .grp{flex-wrap:wrap}}
 @media (max-width:640px){.gzviz .top .blogo{height:34px}.gzviz .top .mid .gzemb{display:none}}
 .gzviz .sp{flex:1}.gzviz .clock{font-size:22px;font-weight:700;color:#e8f1ff}.gzviz .clock small{display:block;font-size:11px;color:#7f9bd1;font-weight:400}
 .gzviz .btn{border:1px solid #2b4f92;background:linear-gradient(180deg,#10265a,#0a1a40);color:#dbe7ff;border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer}
@@ -47693,10 +47680,10 @@ function vizHTML(D, opts = {}) {
   const top = `<div class="top"><div class="brand"><img class="blogo" src="${HGT_LOGO}" alt="${esc(HGT_NAME)}" title="${esc(HGT_NAME)}" draggable="false"></div><div class="mid">${gzEmblem(48)}<div class="ttl"><b><span class="nm">Газ тармоғи</span><span class="obj" title="${esc(D?.obj || opts.obj || 'ГТС')}">${esc(D?.obj || opts.obj || 'ГТС')}</span></b><small>гидравлик модель — ҳудуд кўриниши</small></div></div>
     <div class="rt"><div class="clock">${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}<small>${p2(now.getDate())}.${p2(now.getMonth() + 1)}.${now.getFullYear()}</small></div>
     ${opts.nav ? '' : acts /* чап меню йўқ бўлса (меню берилмаган чақирув) — ҳисобот тугмаси шу ерда қолади, функция йўқолмайди */}
-    <span class="grp"><button class="btn lite-btn${liteOn() ? ' on' : ''}" data-act="lite" aria-pressed="${liteOn()}" title="Енгил режим (секин компьютер учун): анимациялар ўчади, оғир таҳлил фақат керак бўлганда">⚡ Енгил</button><button class="btn fs-btn" data-act="fullscreen" aria-pressed="false" title="Бутун экран">⛶</button><button class="btn" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button>${doorButton()}${aiDoorButton()}</span></div></div>`;
+    <span class="grp"><button class="btn lite-btn${liteOn() ? ' on' : ''}" data-act="lite" aria-pressed="${liteOn()}" title="Енгил режим (секин компьютер учун): анимациялар ўчади, оғир таҳлил фақат керак бўлганда">⚡ Енгил</button><button class="btn fs-btn" data-act="fullscreen" aria-pressed="false" title="Бутун экран">⛶</button><button class="btn" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button>${doorButton()}</span></div></div>`;
   const ractsHTML = `<div class="racts" role="group" aria-label="Амаллар">${acts}
     <button class="btn" data-act="vizFile" title="Янги Excel файлни юклаш">⬆ Excel юклаш</button>
-    <button class="btn" data-act="open" title="Сақланган лойиҳани (.json) очиш">Очиш</button><button class="btn" data-act="save" title="Лойиҳани .json файлга сақлаш">Сақлаш</button></div>`;
+    <button class="btn" data-act="open" title="Сақланган лойиҳани (.json) очиш">Очиш</button><button class="btn" data-act="save" title="Лойиҳани .json файлга сақлаш">Сақлаш</button>${opts.start ? '' : aiMenuButton() /* тармоқ юкланса бошланғич экран йўқ — кириш шу ерда */}</div>`;
   // чап меню: иш тартиби (қадамлар) ва барча бўлимлар (app.js NAV — бир манба)
   const SP = opts.steps || {};
   const st = (cls, n, t, sub) => `<div class="wst ${cls}"><i>${cls === 'ok' ? '✓' : cls === 'bad' ? '!' : n}</i><div><b>${t}</b>${sub ? `<br>${sub}` : ''}</div></div>`;
@@ -47784,7 +47771,7 @@ function vizHTML(D, opts = {}) {
       <circle cx="300" cy="300" r="34" fill="#0b2a5c" stroke="#19e3ff" stroke-width="4"/><text x="300" y="307" text-anchor="middle" fill="#9ff3ff" font-size="20" font-weight="700">ГТС</text></svg></div>
       <div class="stx"><div class="sk">Гидравлик модель · газ тақсимлаш тармоғи</div><h1>Тармоқ Excel файлини юкланг&nbsp;—<br><span>тармоқ схемаси жонланади</span></h1>
       <p>Дастур ҳар бир кўчадаги босим ва сарфни ҳисоблайди: яшил — газ яхши етади, сариқ — меъёр чегарасида, қизил — газ етмайди. Ҳисобот — PDF ва Excel.</p>
-      <div class="sacts"><button class="btn pri big" data-act="vizFile">⬆ Excel юклаш</button><button class="btn big" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button><button class="btn big" data-act="open">Сақланган лойиҳани очиш</button><button class="btn big" data-act="sampleTour">▶ Намуна тармоқ билан танишиш</button>${opts.draft ? `<button class="btn big" data-act="restoreDraft">Аввалги лойиҳани тиклаш: ${esc(opts.draft)}</button>` : ''}</div>${doorCard()}${warn}</div></div>`);
+      <div class="sacts"><button class="btn pri big" data-act="vizFile">⬆ Excel юклаш</button><button class="btn big" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button><button class="btn big" data-act="open">Сақланган лойиҳани очиш</button><button class="btn big" data-act="sampleTour">▶ Намуна тармоқ билан танишиш</button>${aiDoorButton()}${opts.draft ? `<button class="btn big" data-act="restoreDraft">Аввалги лойиҳани тиклаш: ${esc(opts.draft)}</button>` : ''}</div>${doorCard()}${warn}</div></div>`);
   }
   if (!D) return '';
   // мониторинг панели — марказда тармоқ схемаси, ўнгда асосий кўрсаткичлар, хонадонлар ҳолати ва босим профили, пастда
