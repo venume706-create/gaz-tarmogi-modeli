@@ -150,6 +150,10 @@ button.gzdoor.gzdoor-card:hover{border-color:#ffb04d;background:linear-gradient(
 @media (max-height:820px){.gzviz .start .stbg .wm{display:none}}
 @media (max-height:720px) and (min-width:641px){button.gzdoor.gzdoor-card{padding:9px 14px 9px 10px;margin-top:12px}.gzdoor-card .gd-ic{width:50px;height:46px}button.gzdoor-card .gd-ic svg{width:42px;height:38px}.gzdoor-card .gd-tx b{font-size:15.5px}}
 @media (max-width:640px){.gzviz .top button.gzdoor{flex:1 1 100%}.gzviz .top .gzdoor .gd-tx{flex:1}.gzviz .top .rt .grp{flex-wrap:wrap}.gzdoor-card .gd-ic{display:none}}
+/* 27.12.2026: «AI-yordamchi: hudud bosimi va otsos tahlili» (zona_door.js) — текис тугма, ном икки қаторда */
+button.aidoor{flex:0 0 auto;gap:9px;padding:5px 12px 5px 8px;border:1px solid #6b8cc4;border-radius:12px;background:#17305c;color:#fff;text-align:left;box-shadow:none}button.aidoor:hover{background:#1f3e75;border-color:#fff}
+button.aidoor svg{width:30px;height:27px}.aidoor span{display:grid}.aidoor b{font-size:14px;font-weight:800;line-height:1.2}.aidoor small{font-size:11.5px;font-weight:600;line-height:1.25;color:#d5e0f5}
+@media (max-width:640px){.gzviz .top button.aidoor{flex:1 1 100%}}
 /* ---------- банерлар ---------- */
 .banner{padding:11px 14px;margin:0 0 14px;font-size:13.5px;border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:var(--r2);background:var(--panel)}
 .banner.red{background:var(--bad-bg);border-left-color:var(--bad)}
@@ -585,6 +589,7 @@ ul.plain,ol.plain{margin:6px 0;padding-left:22px}ul.plain li,ol.plain li{margin:
   .navgrp{display:none}
   .app-body{padding:14px 14px 50px}
 }
+@media (max-width:1240px){.app-top{flex-wrap:wrap;row-gap:8px}.top-acts{flex:0 1 auto;flex-wrap:wrap}}
 @media (max-width:900px){
   .app-top{flex-wrap:wrap;row-gap:8px}
   /* мутахассис: режимлар + статус иккинчи қаторда, бўш жой қолдирмай */
@@ -630,6 +635,7 @@ td.chain{min-width:420px;line-height:1.9}
   <div class="top-acts">
     <button type="button" data-act="vizOpen" title="Ҳудуд кўриниши: ГТС → МФЙ → кўчалар схемаси, рангли зоналар ва барча бўлимлар">🗺 Ҳудуд кўриниши</button>
     <button type="button" class="gzdoor" data-act="lphOpen" title="Алоҳида бўлим: қувур, кўча ва лойиҳа ҳисоби — Excel файлсиз"><span class="gd-ic" aria-hidden="true"><svg viewBox="0 0 48 44" fill="none"><path class="gd-pipe" d="M2 36H24a7 7 0 0 0 7-7V27"/><path class="gd-flow" d="M2 36H24a7 7 0 0 0 7-7V27"/><path class="gd-joint" d="M12 30v12M25.5 27h11"/><path class="gd-flame" d="M31.4 1c.7 5-1.7 7.8-3.9 10.2-2 2.2-3.5 4-3.5 6.8a7 7 0 0 0 14 0c0-3.3-1.5-5.6-3.1-7.6-.3 1.3-1 2.3-2 2.9.4-4.6-.1-9-1.5-12.3Z"/></svg></span><span class="gd-tx"><b>Лойиҳа ва участка ҳисоби</b><small>Қувур · кўча · экспертиза</small></span><em class="gd-new">Янги</em><span class="gd-go" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></button>
+    <button type="button" class="aidoor" data-act="zonaOpen" title="AI-yordamchi: hudud bosimi va otsos tahlili — 5 ta maydon, grafiklar va PDF hisobot"><svg viewBox="0 0 34 30" fill="none" aria-hidden="true"><path d="M3 3v24h28" stroke="#7f95bd" stroke-width="2" stroke-linecap="round"/><path d="M4 19h27" stroke="#ff8a7a" stroke-width="1.6" stroke-dasharray="3 3"/><path d="M6 8c6 0 6 15 11 15s5-13 14-13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg><span><b>AI-yordamchi:</b> <small>hudud bosimi va otsos tahlili</small></span></button>
     <button type="button" data-act="save" title="Лойиҳани .json файлга сақлаш"><svg class="act-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4.5h10.5L19 8v11.5a1.5 1.5 0 0 1-1.5 1.5h-12A1.5 1.5 0 0 1 4 19.5v-13A2 2 0 0 1 5 4.5Z"/><path d="M8 4.5V9h7.5V4.5M8 17.5h8"/></svg>Сақлаш</button>
     <button type="button" data-act="open" title="Сақланган лойиҳани очиш"><svg class="act-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3.5 8.5V6.2A1.7 1.7 0 0 1 5.2 4.5h4.1l2 2h7.5A1.7 1.7 0 0 1 20.5 8.2v2.3"/><path d="M3.8 10.5h16.4l-1.5 8.2a1.5 1.5 0 0 1-1.5 1.2H6.8a1.5 1.5 0 0 1-1.5-1.2L3.8 10.5Z"/></svg>Очиш</button>
     <button type="button" id="modeBtn" data-act="mode"></button>

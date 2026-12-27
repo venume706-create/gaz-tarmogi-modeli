@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.26 06:13';
+const BUILD = '2026.12.27 20:39';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -30592,9 +30592,9 @@ const xe = escXml;
 const colName = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
 
 // шрифтлар: 0 оддий 12, 1 қалин 12, 2 сарлавҳа 16, 3 хулоса 14, 4 яшил, 5 сариқ, 6 қизил, 7 ҳавола кўк (қалин 12)
-const FONTS = [['', 12], ['b', 12], ['b', 16], ['b', 14], ['b', 12, '006100'], ['b', 12, '7A4F00'], ['b', 12, '9C0006'], ['b', 12, '0563C1']];
+const FONTS = [['', 12], ['b', 12], ['b', 16], ['b', 14], ['b', 12, '006100'], ['b', 12, '7A4F00'], ['b', 12, '9C0006'], ['b', 12, '0563C1'], ['b', 12, 'FFFFFF'], ['', 10, '7F7F7F'], ['b', 18, '14294D']];
 // бўёқлар: 0,1 — мажбурий; 2 сарлавҳа кулранг, 3 яшил, 4 сариқ, 5 қизил, 6 хулоса оч сариқ
-const FILLS = ['none', 'gray125', 'D9D9D9', 'C6EFCE', 'FFEB9C', 'FFC7CE', 'FFF4CE'];
+const FILLS = ['none', 'gray125', 'D9D9D9', 'C6EFCE', 'FFEB9C', 'FFC7CE', 'FFF4CE', '14294D', 'DCE6F5'];
 // стиль: [font, fill, border, numFmt, wrap, align]
 const STYLE = {
   base: [0, 0, 0, 0, 0, ''], title: [2, 0, 0, 0, 0, ''], bold: [1, 0, 0, 0, 0, ''],
@@ -30603,6 +30603,8 @@ const STYLE = {
   ok: [4, 3, 1, 0, 0, 'top'], warn: [5, 4, 1, 0, 0, 'top'], bad: [6, 5, 1, 0, 0, 'top'],
   input: [0, 6, 1, 49, 0, 'top'],   // тўлдириладиган катак: матн формати (@) — Excel «1.5» ни санага айлантирмайди
   link: [7, 0, 1, 0, 1, 'top'],     // бошқа вараққа ҳавола
+  num3: [1, 0, 1, 165, 0, 'top'],   // уч хонали сон (0.000)
+  dark: [8, 7, 1, 0, 1, 'center'], group: [1, 8, 1, 0, 0, 'top'], mark: [9, 0, 0, 0, 0, 'top'], big: [10, 0, 0, 0, 0, ''], mid: [0, 0, 1, 0, 1, 'center'],   // «Ҳудуд таҳлили» шаблони: тўқ сарлавҳа, гуруҳ, хизмат белгиси
 };
 // шартли бўёқ (варақ `cond`): 0 — тўғри (яшил), 1 — хато (қизил), 2 — тўлиқ эмас (сариқ)
 const DXF = [['006100', 'C6EFCE'], ['9C0006', 'FFC7CE'], ['7A4F00', 'FFEB9C']].map(([c, f]) => `<dxf><font><color rgb="FF${c}"/></font><fill><patternFill patternType="solid"><fgColor rgb="FF${f}"/><bgColor rgb="FF${f}"/></patternFill></fill></dxf>`).join('');
@@ -30619,7 +30621,7 @@ function stylesXml(cond = false) {
     return `<xf numFmtId="${nf}" fontId="${f}" fillId="${fl}" borderId="${b}" xfId="0"${nf ? ' applyNumberFormat="1"' : ''} applyFont="1"${fl ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''}${align ? ' applyAlignment="1"' : ''}>${align}</xf>`;
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0"/></numFmts>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.000"/></numFmts>
 <fonts count="${FONTS.length}">${fonts}</fonts><fills count="${FILLS.length}">${fills}</fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${thin}<diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
@@ -30629,7 +30631,7 @@ function stylesXml(cond = false) {
 /**
  * Варақ: { name, rows: [[cell]], cols: [кенглик], merges: ['A1:E1'], freeze: N (шунча қатор қотирилади), heights: {row:
  * pt}, filter: 'A3:H40' (автофильтр), valid: [{ ref: 'C5', list: 'Royxat!$A$2:$A$9' }] (рўйхатдан танлаш; title, prompt — катак танланганда чиқадиган изоҳ, list бўлмаса — фақат изоҳ),
- * cond: [{ ref: 'C5:C9', f: 'LEFT($G5,1)="✔"', d: 0 }] (шартли бўёқ), links: [{ ref: 'B5', to: 'Malumot' }] (варақ ҳаволаси) }. Катак { f: 'SUM(…)', v } — формула (Excel ўзи қайта ҳисоблайди).
+ * cond: [{ ref: 'C5:C9', f: 'LEFT($G5,1)="✔"', d: 0 }] (шартли бўёқ), landscape: true (ётиқ саҳифа), links: [{ ref: 'B5', to: 'Malumot' }] (варақ ҳаволаси) }. Катак { f: 'SUM(…)', v } — формула (Excel ўзи қайта ҳисоблайди).
  */
 function sheetXml(sh) {
   const rows = sh.rows.map((row, r) => {
@@ -30659,7 +30661,7 @@ function sheetXml(sh) {
 <sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>
 <sheetFormatPr defaultRowHeight="16"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${rows}</sheetData>${filter}${merges}${cond}${valid}${links}
 <pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>
-<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+<pageSetup paperSize="9" orientation="${sh.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
 }
 
 /** Бир неча варақли китоб → Uint8Array (.xlsx). */
@@ -46031,6 +46033,17 @@ return { doorButton, doorCard, doorSeen, doorReveal };
 })();
 const { doorButton, doorCard, doorSeen, doorReveal } = __m_lph_door_js;
 
+// ===== zona_door.js =====
+const __m_zona_door_js = (() => {
+// «AI-yordamchi: hudud bosimi va otsos tahlili» — юқори панелдаги бешинчи тугма. Услуб — shell.html (.aidoor).
+const AI_ICON = '<svg viewBox="0 0 34 30" fill="none" aria-hidden="true"><path d="M3 3v24h28" stroke="#7f95bd" stroke-width="2" stroke-linecap="round"/><path d="M4 19h27" stroke="#ff8a7a" stroke-width="1.6" stroke-dasharray="3 3"/><path d="M6 8c6 0 6 15 11 15s5-13 14-13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
+/** Тугма: ном икки қаторда, шунинг учун 1280 px да ҳам панелга сиғади. */
+const aiDoorButton = () => `<button type="button" class="aidoor" data-act="zonaOpen" title="AI-yordamchi: hudud bosimi va otsos tahlili — 5 ta maydon, grafiklar va PDF hisobot">${AI_ICON}<span><b>AI-yordamchi:</b> <small>hudud bosimi va otsos tahlili</small></span></button>`;
+
+return { aiDoorButton };
+})();
+const { aiDoorButton } = __m_zona_door_js;
+
 // ===== netviz_cut.js =====
 const __m_netviz_cut_js = (() => {
 // netviz_cut.js — «Участкалар 2D» схемасида узиш белгилари. Узиш фаол бўлганда: узилган қатор — қизил штрих ва «газсиз
@@ -46441,6 +46454,7 @@ const __m_netviz_js = (() => {
 
 
 
+
 const esc = escHtml;
 const f0 = x => (Number.isFinite(x) ? Math.round(x).toLocaleString('ru-RU') : '—');
 const f1 = x => (Number.isFinite(x) ? (Math.round(x * 10) / 10).toLocaleString('ru-RU') : '—');
@@ -46763,6 +46777,9 @@ const VIZ_CSS_RAW = `
 .gzviz .top .mid .ttl small{margin-top:4px;letter-spacing:1.6px;color:#e98a45;font-weight:600}
 .gzviz .top .rt{display:flex;align-items:center;gap:14px;justify-content:flex-end;min-width:0}
 @media (max-width:1100px){.gzviz .top{grid-template-columns:auto minmax(0,1fr)}.gzviz .top .mid{justify-content:flex-start;max-width:none}.gzviz .top .rt{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap}}
+@media (max-width:1460px) and (min-width:1241px){.gzviz .top .mid .gzemb{display:none}}
+@media (max-width:1380px) and (min-width:1241px){.gzviz .top{gap:10px;padding-left:14px;padding-right:14px}.gzviz .top .blogo{height:38px}.gzviz .top .gzdoor .gd-go{display:none}}
+@media (max-width:1240px){.gzviz .top{grid-template-columns:auto minmax(0,1fr)}.gzviz .top .mid{justify-content:flex-start}.gzviz .top .rt{grid-column:1/-1;justify-content:flex-start;flex-wrap:wrap}.gzviz .top .rt .grp{flex-wrap:wrap}}
 @media (max-width:640px){.gzviz .top .blogo{height:34px}.gzviz .top .mid .gzemb{display:none}}
 .gzviz .sp{flex:1}.gzviz .clock{font-size:22px;font-weight:700;color:#e8f1ff}.gzviz .clock small{display:block;font-size:11px;color:#7f9bd1;font-weight:400}
 .gzviz .btn{border:1px solid #2b4f92;background:linear-gradient(180deg,#10265a,#0a1a40);color:#dbe7ff;border-radius:10px;padding:9px 14px;font-weight:600;cursor:pointer}
@@ -47676,7 +47693,7 @@ function vizHTML(D, opts = {}) {
   const top = `<div class="top"><div class="brand"><img class="blogo" src="${HGT_LOGO}" alt="${esc(HGT_NAME)}" title="${esc(HGT_NAME)}" draggable="false"></div><div class="mid">${gzEmblem(48)}<div class="ttl"><b><span class="nm">Газ тармоғи</span><span class="obj" title="${esc(D?.obj || opts.obj || 'ГТС')}">${esc(D?.obj || opts.obj || 'ГТС')}</span></b><small>гидравлик модель — ҳудуд кўриниши</small></div></div>
     <div class="rt"><div class="clock">${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}<small>${p2(now.getDate())}.${p2(now.getMonth() + 1)}.${now.getFullYear()}</small></div>
     ${opts.nav ? '' : acts /* чап меню йўқ бўлса (меню берилмаган чақирув) — ҳисобот тугмаси шу ерда қолади, функция йўқолмайди */}
-    <span class="grp"><button class="btn lite-btn${liteOn() ? ' on' : ''}" data-act="lite" aria-pressed="${liteOn()}" title="Енгил режим (секин компьютер учун): анимациялар ўчади, оғир таҳлил фақат керак бўлганда">⚡ Енгил</button><button class="btn fs-btn" data-act="fullscreen" aria-pressed="false" title="Бутун экран">⛶</button><button class="btn" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button>${doorButton()}</span></div></div>`;
+    <span class="grp"><button class="btn lite-btn${liteOn() ? ' on' : ''}" data-act="lite" aria-pressed="${liteOn()}" title="Енгил режим (секин компьютер учун): анимациялар ўчади, оғир таҳлил фақат керак бўлганда">⚡ Енгил</button><button class="btn fs-btn" data-act="fullscreen" aria-pressed="false" title="Бутун экран">⛶</button><button class="btn" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button>${doorButton()}${aiDoorButton()}</span></div></div>`;
   const ractsHTML = `<div class="racts" role="group" aria-label="Амаллар">${acts}
     <button class="btn" data-act="vizFile" title="Янги Excel файлни юклаш">⬆ Excel юклаш</button>
     <button class="btn" data-act="open" title="Сақланган лойиҳани (.json) очиш">Очиш</button><button class="btn" data-act="save" title="Лойиҳани .json файлга сақлаш">Сақлаш</button></div>`;
@@ -84089,6 +84106,1167 @@ return { lphOpen, lphClose, lphState, lphTransferCurrent };
 })();
 const { lphOpen, lphClose, lphState, lphTransferCurrent } = __m_app_lph_js;
 
+// ===== eng_zona.js =====
+const __m_eng_zona_js = (() => {
+// «AI-yordamchi: hudud bosimi va otsos tahlili» — битта ҳудуд ҳисоби (ТЗ-2026/ГАЗ-ИИ-МИНИМАЛ, 3-бўлим). Соф функциялар:
+// ойна, PDF ва асосий тармоқ моделига боғлиқ эмас. Босимлар — ортиқча, кгс/см²; сарф — нм³/соат.
+// ТЗ да йўқ қийматлар (λ, K, хонадон сарфи, профиль, η_low, қиздириш, ҳисоблагич, τ_end) — ZN_ASSUMED рўйхатида «taxminiy».
+
+
+
+/** Ташқи диаметрлар рўйхати 57…325 мм ва ГОСТ 10704-91 бўйича девор, мм. */
+const ZN_PIPES = Object.freeze(Object.entries(STEEL_10704).map(([d, r]) => [Number(d), r.S]).filter(([d]) => d >= 57 && d <= 325).sort((a, b) => a[0] - b[0]));
+/** Созламаларнинг бошланғич қийматлари. */
+const ZN_DEFAULTS = Object.freeze({
+  Patm: 1.013, rho0: 0.73, T: 20, Pmin: 0.3, etaNom: 85,                 // ТЗ 2.2
+  PminLow: 100,                                                          // паст босим охирида рухсат этилган энг кам, мм сув уст. (асосий дастурда norms.low.sat)
+  keCm: 0.1,                                                             // амалдаги пўлат қувур (асосий дастур params.nSteel, буюртмачи қарори 18.10.2026)
+  nu: 14.3, K: 1.708, qHome: 850 / 650, etaLow: 70, reheatPct: 20, reheatH: 2, meterPct: 7, days: 30,
+  profile: Object.freeze([...HOURLY]),
+});
+/** ТЗ да берилмаган, вақтинча қабул қилинган қийматлар. */
+const ZN_ASSUMED = Object.freeze(['PminLow', 'keCm', 'nu', 'K', 'qHome', 'etaLow', 'reheatPct', 'reheatH', 'meterPct', 'days', 'profile', 'tau']);
+const T0 = 293.15, KEL = 273.15;
+const pos = x => typeof x === 'number' && Number.isFinite(x) && x > 0;
+
+const wallOf = D => ZN_PIPES.find(([x]) => x === D)?.[1] || 0;
+
+/** Киритилган маълумотни текшириш: { майдон: сабаб }; бўш объект — хато йўқ. */
+function znValidate(d, c = ZN_DEFAULTS) {
+  const e = {};
+  if (!String(d.name || '').trim()) e.name = 'Hudud nomini kiriting';
+  if (d.secs) {                                                             // оралиқ — бир неча бўлак: калит «L:бўлим:бўлак»
+    if (!d.secs.some(s => s.segs.length)) e.route = 'Bu oraliqda quvur yoʻq, boshqa oraliqni tanlang';
+    d.secs.forEach((s, i) => {
+      if (s.need && !s.segs.length) e.route = e.route || `${s.toName} gacha boʻlgan boʻlimda quvur kiritilmagan`; // тармоқда ростлагичлар ёнма-ён туриши мумкин, қўлда — йўқ
+      s.segs.forEach((g, j) => { if (!pos(g.L)) e[`L:${i}:${j}`] = 'Uzunlik musbat son boʻlishi kerak'; if (!pos(g.din) && !wallOf(g.D)) e[`D:${i}:${j}`] = 'Diametrni roʻyxatdan tanlang'; if (g.Q !== undefined && !pos(g.Q)) e[`q:${i}:${j}`] = 'Sarf musbat son boʻlishi kerak'; });
+      if (i && !pos(s.Pset)) e[`Pset:${i}`] = 'Chiqish bosimi musbat son boʻlishi kerak';
+      if (s.lim !== undefined && !pos(s.lim)) e[`lim:${i}`] = 'Chegara musbat son boʻlishi kerak';
+    });
+  } else {
+    if (!pos(d.L)) e.L = 'Uzunlik musbat son boʻlishi kerak';
+    if (!wallOf(d.D)) e.D = 'Diametrni roʻyxatdan tanlang';
+  }
+  if (!pos(d.P1)) e.P1 = 'P1 musbat son boʻlishi kerak';
+  if (!pos(d.P2)) e.P2 = 'P2 musbat son boʻlishi kerak';
+  else if (pos(d.P1) && d.P2 >= d.P1) e.P2 = 'P2 qiymati P1 dan kichik boʻlishi kerak';
+  if (d.mode === 'Q') { if (!pos(d.Q)) e.Q = 'Sarf musbat son boʻlishi kerak'; }
+  else if (!pos(d.N) || !Number.isInteger(d.N)) e.N = 'Xonadonlar soni musbat butun son boʻlishi kerak';
+  for (const k of ['Patm', 'rho0', 'keCm', 'nu', 'K', 'qHome', 'Pmin', 'PminLow']) if (!pos(c[k])) e[k] = 'Musbat son kiriting';
+  if (!Number.isFinite(c.T) || c.T <= -KEL) e.T = 'Harorat notoʻgʻri';
+  if (!pos(c.etaNom) || c.etaNom > 100) e.etaNom = '0 dan 100 gacha';
+  if (!pos(c.etaLow) || !(c.etaLow <= c.etaNom)) e.etaLow = 'Nominal FIK dan oshmasligi kerak';
+  for (const k of ['reheatPct', 'meterPct']) if (!Number.isFinite(c[k]) || c[k] < 0 || c[k] > 100) e[k] = '0 dan 100 gacha';
+  if (!Number.isInteger(c.reheatH) || c.reheatH < 0 || c.reheatH > 6) e.reheatH = '0 dan 6 gacha butun son';
+  if (!Number.isInteger(c.days) || c.days < 1 || c.days > 31) e.days = '1 dan 31 gacha butun son';
+  if (!Array.isArray(c.profile) || c.profile.length !== 24 || !c.profile.every(x => Number.isFinite(x) && x >= 0) || !(Math.max(...c.profile) > 0)) e.profile = '24 ta manfiy boʻlmagan son kerak';
+  return e;
+}
+
+/** λ — Альтшуль: 0,11·(kэ/d + 68/Re)^0,25. Q — нм³/соат, d — м. */
+function znLambda(Q, d, c) {
+  if (!(Q > 0)) return 0;
+  const Re = 4 * Q / 3600 / (Math.PI * d * c.nu * 1e-6);
+  return 0.11 * Math.pow(c.keCm / 100 / d + 68 / Re, 0.25);
+}
+/** Босим квадратлари фарқи, (кгс/см²)²: λ·L·Q²·ρ0·(273,15+T)/(d⁵·293,15)·K, Q — м³/с. */
+function znDrop(Q, L, d, c) {
+  const q = Q / 3600;
+  return znLambda(Q, d, c) * L * q * q * c.rho0 * (KEL + c.T) / (Math.pow(d, 5) * T0) * c.K * 1e-5;
+}
+/** Охирги нуқта босими; илдиз остида манфий сон — null (тўлиқ отсос). */
+function znPend(P, Q, L, d, c) {
+  const r = (P + c.Patm) ** 2 - znDrop(Q, L, d, c);
+  return r < 0 ? null : Math.sqrt(r) - c.Patm;
+}
+/**
+ * Буфер тугаш вақти, дақиқа (таклиф қилинган формула, ТЗ да йўқ): биринчи отсос соатидан бошлаб V − Vmin захираси
+ * (Q(t) − Qcap) тезликда камаяди; ҳар соат ўз сарфи билан. Отсос йўқ ёки захира тугашидан олдин отсос тугаса — null.
+ */
+function tauEnd(q, otsos, V, Vmin, Qcap) {
+  if (!otsos.some(Boolean)) return { tau: null, start: null };
+  const start = Math.max(0, otsos.findIndex((x, h) => x && !otsos[(h + 23) % 24]));
+  let left = V - Vmin, min = 0;
+  if (left <= 0) return { tau: 0, start };
+  for (let i = 0; i < 24; i++) {
+    const h = (start + i) % 24, need = q[h] - Qcap;
+    if (!otsos[h]) break;
+    if (need >= left) return { tau: min + 60 * left / need, start };
+    left -= Math.max(0, need); min += 60;
+  }
+  return { tau: null, start };
+}
+
+/**
+ * Оралиқ бўлимлари (ростлагичдан ростлагичгача). Бўлим: { st, to: 'GRP'|'SHRP'|'END', toName, lim, Pset (олдидаги
+ * ГРП/ШРП чиқиш босими), pipes: [{ D, wall, din (м), L, k }], Vgeom }. k — бўлак сарфининг (Q) ҳудуд сарфига нисбати: бўлакдан
+ * бошқа ҳудудлар гази ҳам ўтса — 1 дан катта (транзит); Q берилмаса — 1. Соатлик профиль ҳамма бўлакка бир хил.
+ * lim — бўлим охиридаги чегара: ГРП/ШРП киришида Pmin (ёки паспортдаги), паст босим охирида PminLow.
+ */
+function sections(d, c, Qmax) {
+  return (d.secs || [{ segs: [{ D: d.D, L: d.L }], to: '' }]).map(s => {
+    const pipes = s.segs.map(g => { const wall = wallOf(g.D), din = pos(g.din) ? g.din / 1000 : (g.D - 2 * wall) / 1000; return { D: g.D, wall: pos(g.din) ? (g.D - g.din) / 2 : wall, din, L: g.L, k: pos(g.Q) ? g.Q / Qmax : 1, pe: !!g.pe }; });
+    return { st: s.st || '', to: s.to || '', toName: s.toName || '', Pset: s.Pset, lim: pos(s.lim) ? s.lim : s.st === 'low' && s.to === 'END' ? c.PminLow / 1e4 : c.Pmin, pipes, Vgeom: pipes.reduce((a, p) => a + Math.PI * p.din * p.din / 4 * p.L, 0) };
+  });
+}
+const dropOf = (s, Q, c) => s.pipes.reduce((a, p) => a + znDrop(Q * p.k, p.L, p.din, p.pe ? { ...c, keCm: ROUGHNESS_CM.pe } : c), 0);
+/** Ҳар бўлим охиридаги босим: ростлагичдан кейин — min(уставка, кириш босими); тўлиқ отсосдан кейин — null. */
+function znEnds(P, Q, S, c) {
+  let p = P; const out = [];
+  S.forEach((s, i) => { if (p !== null) { if (i) p = Math.min(s.Pset, p); const r = (p + c.Patm) ** 2 - dropOf(s, Q, c); p = r < 0 ? null : Math.sqrt(r) - c.Patm; } out.push(p); });
+  return out;
+}
+const failed = (E, S) => E.some((p, i) => p === null || p <= S[i].lim);
+/** Отсос бошланадиган сарф, нм³/соат (оралиқ бўйича). */
+function capacityOf(P, S, c) {
+  if (failed(znEnds(P, 0, S, c), S)) return 0;
+  let lo = 0, hi = 1;
+  while (!failed(znEnds(P, hi, S, c), S) && hi < 1e12) hi *= 2;
+  for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (failed(znEnds(P, m, S, c), S)) hi = m; else lo = m; }
+  return lo;
+}
+/**
+ * Тескари масала: охиридан бошига. Ростлагич уставкаси етмаса — block: { i, need } (кириш босимини ошириш ёрдам бермайди).
+ * safe — юқорига яхлитланган (паст босимда 1 мм сув уст., қолганида 0,01 кгс/см²).
+ */
+function znOptimum(S, Q, c) {
+  let need = 0, block = null;
+  for (let i = S.length - 1; i >= 0; i--) {
+    need = Math.sqrt((Math.max(S[i].lim, need) + c.Patm) ** 2 + dropOf(S[i], Q, c)) - c.Patm;
+    if (i && S[i].Pset <= need) { block = { i, need }; need = 0; }
+  }
+  const k = S[0].st === 'low' ? 1e4 : 100; let safe = Math.ceil(need * k - 1e-9) / k;
+  if (failed(znEnds(safe, Q, S, c).slice(0, block ? block.i : S.length), S)) safe = Math.round((safe + 1 / k) * k) / k;
+  return { exact: need, safe, block };
+}
+
+/** Битта кириш босими учун суткалик ҳисоб. crit — кўрсатиладиган нуқта (бўлим рақами); берилмаса — энг заиф бўлим. */
+function regime(P, q, S, c, crit0) {
+  const tK = T0 / (KEL + c.T), ends = q.map(x => znEnds(P, x, S, c)), otsos = ends.map(E => failed(E, S)), sum = a => a.reduce((s, x) => s + x, 0);
+  // энг заиф бўлим: отсос соати энг кўп (тенг бўлса — газ йўлида биринчиси); отсос йўқ бўлса — чегарага энг яқини
+  const hrs = S.map((s, i) => ends.filter(E => E[i] === null || E[i] <= s.lim).length), top = Math.max(...hrs), near = S.map((s, i) => Math.min(...ends.map(E => E[i] ?? -1)) / s.lim);
+  const crit = crit0 ?? (top ? hrs.indexOf(top) : near.indexOf(Math.min(...near)));
+  // захира: ҳар бўлим ўз бошланғич босимида; Vmin — чегара босимида. Ростлагич уставкани ушлаб турса, ундан олдинги газ
+  // заиф нуқтага ёрдам бермайди: буферга фақат охирги ишлаб турган ростлагичдан кейинги бўлимлар киради (j0)
+  let p = P, j0 = 0; const vol = S.map((s, i) => { if (i) { if (i <= crit && s.Pset <= p) j0 = i; p = Math.min(s.Pset, p); } return [s.Vgeom * (p + c.Patm) / c.Patm * tK, s.Vgeom * (Math.min(s.lim, p) + c.Patm) / c.Patm * tK]; });
+  const V = sum(vol.map(x => x[0])), Vbuf = sum(vol.slice(j0, crit + 1).map(x => x[0])), Vmin = sum(vol.slice(j0, crit + 1).map(x => x[1]));
+  const dP2 = (P + c.Patm) ** 2 - (S[0].lim + c.Patm) ** 2, pend = ends.map(E => E[crit]);
+  const reheat = otsos.map((x, h) => { if (x) return false; for (let k = 1; k <= c.reheatH; k++) if (otsos[(h - k + 24) % 24]) return true; return false; });
+  const burn = q.map((x, h) => (otsos[h] ? x * (c.etaNom / c.etaLow - 1) : 0));      // Q_eff − Q_nom
+  const heat = q.map((x, h) => (reheat[h] ? x * c.reheatPct / 100 : 0));
+  const meter = q.map((x, h) => (otsos[h] ? x * c.meterPct / 100 : 0));               // пульсация — отсос соатларида
+  const real = q.map((x, h) => x + burn[h] + heat[h] + meter[h]);
+  const day = sum(q), dayReal = sum(real), extra = dayReal - day;
+  const full = pend.filter(x => x === null).length;
+  const known = pend.map((x, h) => [x, h]).filter(([x]) => x !== null).sort((a, b) => a[0] - b[0]);
+  const qi = q.indexOf(Math.max(...q));                                                // тўлиқ отсосда энг оғир соат — пик сарф
+  const Qcap = capacityOf(P, S, c), t = tauEnd(q, otsos, Vbuf, Vmin, Qcap);
+  return {
+    P, V, Vmin, dP2, pend, otsos, reheat, burn, heat, meter, real, hours: otsos.filter(Boolean).length, full, crit, low: S[crit].st === 'low', ends,
+    minP: full ? null : known[0][0], minHour: full ? qi : known[0][1], Qcap, tau: t.tau, tauStart: t.start,
+    secMin: S.map((s, i) => (ends.some(E => E[i] === null) ? null : Math.min(...ends.map(E => E[i])))), secHours: hrs,
+    day, dayReal, extra, extraPct: extra / day * 100, burnDay: sum(burn), heatDay: sum(heat), meterDay: sum(meter),
+    month: dayReal * c.days, monthExtra: extra * c.days,
+  };
+}
+
+/**
+ * Тўлиқ ҳисоб. d: { name, P1, P2, mode: 'N'|'Q', N, Q } ва қувур: битта — { L, D } ёки оралиқ — { from, secs } (sections
+ * изоҳига қаранг; secs[i].segs: [{ D, L, din?, k? }]). c — созламалар.
+ */
+function znCalc(d, c = ZN_DEFAULTS) {
+  const errors = znValidate(d, c);
+  if (Object.keys(errors).length) return { ok: false, errors };
+  const Qmax = d.mode === 'Q' ? d.Q : d.N * c.qHome, S = sections(d, c, Qmax), all = S.flatMap(s => s.pipes);
+  const top = Math.max(...c.profile), q = c.profile.map(x => Qmax * x / top);
+  const r2 = regime(d.P2, q, S, c), r1 = regime(d.P1, q, S, c, r2.crit), dV = r1.V - r2.V;
+  return {
+    ok: true, d: { ...d }, c: { ...c, profile: [...c.profile] }, S, wall: all[0].wall, din: all[0].din, L: all.reduce((a, p) => a + p.L, 0), Vgeom: S.reduce((a, s) => a + s.Vgeom, 0), Qmax, q, r1, r2, dV, dVpct: dV / r1.V * 100,
+    low: S[0].st === 'low', crit: S[r2.crit], ratio: r2.dP2 > 0 ? r1.dP2 / r2.dP2 : null, peakHour: q.indexOf(Math.max(...q)), lambdaPeak: znLambda(Qmax * all[0].k, all[0].din, c),
+    opt: znOptimum(S, Qmax, c),
+    dDay: r2.dayReal - r1.dayReal, dMonth: r2.month - r1.month, dPct: (r2.dayReal - r1.dayReal) / r1.dayReal * 100,
+  };
+}
+
+return { ZN_PIPES, ZN_DEFAULTS, ZN_ASSUMED, znValidate, znLambda, znDrop, znPend, znEnds, znOptimum, znCalc };
+})();
+const { ZN_PIPES, ZN_DEFAULTS, ZN_ASSUMED, znValidate, znLambda, znDrop, znPend, znEnds, znOptimum, znCalc } = __m_eng_zona_js;
+
+// ===== zona_matn.js =====
+const __m_zona_matn_js = (() => {
+// Ҳудуд таҳлили матнлари (ўзбек лотин): хулоса ва чат жавоблари — ҳисоб натижасидан шаблон бўйича. Ташқи хизмат йўқ.
+
+
+/** Сон: ўнлик вергул, минглик — ажралмас бўшлиқ. */
+function znF(x, d = 2) {
+  if (x === null || x === undefined || !Number.isFinite(x)) return '—';
+  const [i, f] = Math.abs(x).toFixed(d).split('.');
+  return (x < 0 && Number(x.toFixed(d)) !== 0 ? '−' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + (f ? `,${f}` : '');
+}
+/** Ортиқча нолларсиз: 4 → «4», 2,50 → «2,5». */
+const znS = x => znF(x, 3).replace(/,?0+$/, m => (m.startsWith(',') ? '' : m)).replace(/(,\d*?)0+$/, '$1');
+/** Босим бирлиги: паст босим — мм сув уст., қолганида — кгс/см². */
+const znUnit = low => (low ? 'mm suv ust.' : 'kgs/sm²');
+const znP = (x, low, d) => (low ? znF(x * 1e4, d ?? (Math.abs(x * 1e4) < 10 ? 1 : 0)) : znF(x, d ?? 3));
+/** Кириш босими киритилган кўринишда (паст босимда мм). */
+const znIn = (R, x) => (R.low ? znS(Math.round(x * 1e7) / 1e3) : znS(x));
+/** Кўрсатиладиган (энг заиф) нуқта номи. */
+const znPlace = R => (R.crit.to ? (R.crit.to === 'END' ? 'oxirgi xonadon' : `${R.crit.toName} kirishi`) : '');
+/** Ростлагич босимни ушлаб турса, P1 ва P2 чизиқлари устма-уст тушади. */
+const znSame = R => R.r1.pend.every((v, i) => v === R.r2.pend[i] || (v !== null && R.r2.pend[i] !== null && Math.abs(v - R.r2.pend[i]) < 1e-9));
+const ZN_SAME = 'P1 va P2 da bir xil: chiqish bosimini GRP/SHRP ushlab turadi';
+const znPTitle = R => (!R ? 'Quvur oxiridagi bosim' : R.S.length > 1 ? `Eng zaif nuqtadagi bosim: ${znPlace(R)}` : `Quvur oxiridagi bosim${R.crit.to ? `: ${znPlace(R)}` : ''}`);
+/** Оралиқ ёзуви: «GTS → SHRP, 1 918,8 m, 3 ta uchastka». */
+const znRoute = R => `${R.d.iv ? `${R.d.iv}, ` : ''}${znS(Math.round(R.L * 10) / 10)} m, ${R.S.reduce((a, s) => a + s.pipes.length, 0)} ta uchastka`;
+const znPipe = p => `Ø${znS(p.D)}${p.wall > 0 ? ` × ${znS(Math.round(p.wall * 100) / 100)}` : ''}`;
+const hh = h => `${String(h).padStart(2, '0')}:00`;
+/** Отсос соатлари оралиқлар билан: «07:00–10:00, 18:00–21:00» (сутка айланма). */
+function znSpans(flags) {
+  if (flags.every(Boolean)) return '00:00–24:00';
+  const out = [];
+  flags.forEach((x, h) => { if (!x || flags[(h + 23) % 24]) return; let n = 1; while (flags[(h + n) % 24]) n++; out.push(`${hh(h)}–${hh((h + n) % 24 || 24)}`); });
+  return out.join(', ');
+}
+const znMinTxt = r => (r.full ? `toʻliq otsos (${hh(r.minHour)})` : `${znP(r.minP, r.low)} (${hh(r.minHour)})`);
+/** Энг паст босим бирлиги билан: «42 mm suv ust. (08:00)». */
+const znMinU = r => (r.full ? znMinTxt(r) : `${znP(r.minP, r.low)} ${znUnit(r.low)} (${hh(r.minHour)})`);
+const dot = s => s.replace(/ust\.\./g, 'ust.');
+const below = r => (r.minP < 0 ? ', atmosfera bosimidan past' : '');
+const znTauTxt = r => (!r.hours ? '—' : r.tau === null ? 'otsos davrida tugamaydi' : r.tau === 0 ? 'boshidan yoʻq' : `${znF(r.tau, r.tau < 10 ? 1 : 0)} daqiqa`);
+
+/** Ростлагич уставкаси етишмаса — изоҳ (кириш босимини ошириш ёрдам бермайди). */
+function blockTxt(R) {
+  const b = R.opt.block; if (!b) return '';
+  const low = R.S[b.i].st === 'low';
+  return `${R.S[b.i - 1].toName} chiqish bosimi ${znP(R.S[b.i].Pset, low)} ${znUnit(low)} keyingi uchastkaga yetmaydi: kamida ${znP(low ? Math.ceil(b.need * 1e4) / 1e4 : Math.ceil(b.need * 1e3) / 1e3, low)} ${znUnit(low)} kerak yoki quvur oʻtkazuvchanligini koʻpaytirish kerak. Kirish bosimini oshirishning oʻzi yordam bermaydi.`;
+}
+/** Расмий хулоса: [сарлавҳа, матн] бандлари. */
+function znConclusion(R) {
+  const { d, r1, r2, opt } = R, U = znUnit(R.low), UE = znUnit(r2.low), p1 = znIn(R, d.P1), p2 = znIn(R, d.P2), lim = R.crit.lim, multi = R.S.length > 1, safe = znP(opt.safe, R.low, R.low ? 0 : 2);
+  const cause = `${d.iv ? `Hisob oraligʻi: ${znRoute(R)}. ` : ''}Kirish bosimi ${p1} dan ${p2} ${U} ga tushirilganda quvurdagi gaz zaxirasi ${znF(r1.V)} dan ${znF(r2.V)} nm³ ga, yaʼni ${znF(R.dV)} nm³ (${znF(R.dVpct, 1)} %) kamayadi. `
+    + (R.ratio === null ? `Bosim P2 chegaraviy ${znP(R.S[0].lim, R.low, R.low ? 0 : undefined)} ${U} dan yuqori emas, shu sababli oʻtkazuvchanlik potensiali qolmaydi.` : `Oʻtkazuvchanlik potensiali Δ(P²) ${znF(R.ratio, 2)} marta pasayadi.`);
+  let effect; const at = multi ? `Eng zaif nuqta: ${znPlace(R)}. ` : '';
+  if (!r2.hours) {
+    effect = `${at}Otsos aniqlanmadi. Eng yuklangan soatda (${hh(r2.minHour)}) ${multi ? 'bu nuqtadagi' : 'quvur oxiridagi'} bosim ${znP(r2.minP, r2.low)} ${UE}, chegara ${znP(lim, r2.low)} ${UE}. FIK pasayishi va ortiqcha gaz sarfi hisoblanmadi: sutkalik sarf ${znF(r2.day, 0)} nm³ boʻlib qoladi.`;
+  } else {
+    effect = `${at}Sutkada ${r2.hours} soat (${znSpans(r2.otsos)}) otsos kuzatiladi. ${r2.full ? `Shundan ${r2.full} soatda quvur talab qilingan sarfni umuman oʻtkaza olmaydi (toʻliq otsos).` : `Eng past bosim ${znP(r2.minP, r2.low)} ${UE} (${hh(r2.minHour)}${below(r2)}).`} `
+      + (r2.tau === null ? 'Bufer zaxirasi otsos davrida toʻliq tugamaydi. ' : r2.tau === 0 ? 'Bosim chegaradan past boʻlgani uchun foydalanish mumkin boʻlgan bufer zaxirasi yoʻq. ' : `Bufer zaxirasi ${hh(r2.tauStart)} dan boshlab taxminan ${znTauTxt(r2)} ichida tugaydi. `)
+      + `Chala yonish, qayta isitish va hisoblagich ogʻishi hisobiga gaz sarfi nominalga nisbatan sutkasiga ${znF(r2.extra, 0)} nm³ (${znF(r2.extraPct, 1)} %), oyiga ${znF(r2.monthExtra, 0)} nm³ ortadi.`
+      + (r1.hours ? ` Boshlangʻich ${p1} ${U} bosimda ham ${r1.hours} soat otsos bor.` : '');
+  }
+  const ok = d.P2 >= opt.safe;
+  const advice = opt.block ? `${blockTxt(R)}${ok ? '' : ` Bundan tashqari, kirish bosimi kamida ${safe} ${U} boʻlishi kerak.`}` : `Otsos boʻlmasligi uchun kirish bosimi kamida ${safe} ${U} boʻlishi kerak (hisobiy chegara ${znP(opt.exact, R.low, R.low ? 1 : 3)} ${U}, zaxira koeffitsientisiz). `
+    + (ok ? `Tanlangan ${p2} ${U} bu talabga javob beradi.` : `Tanlangan ${p2} ${U} yetarli emas. ${d.P1 >= opt.safe ? `Bosimni ${safe} ${U} dan pastga tushirmaslik tavsiya etiladi.` : `Boshlangʻich ${p1} ${U} ham yetarli emas: bosimni oshirish yoki quvur oʻtkazuvchanligini koʻpaytirish kerak.`}`);
+  return [['Sabab', dot(cause)], ['Oqibat', dot(effect)], ['Tavsiya etilgan bosim', dot(advice)]];
+}
+
+const ZN_QUESTIONS = Object.freeze(['Otsos boʻlmasligi uchun minimal bosim necha boʻlishi kerak?', 'Otsos qaysi soatlarda boʻladi?', 'Gaz sarfi qancha ortadi?', 'Kirish bosimi 1,5 boʻlsa nima boʻladi?']);
+const znQuestions = R => ZN_QUESTIONS.map((q, i) => (i === 3 && R?.low ? 'Kirish bosimi 200 mm boʻlsa nima boʻladi?' : q));
+
+/** Чат: савол матнидан калит сўзлар бўйича жавоб. Кирилл ва лотин ёзуви қабул қилинади. */
+const znAnswer = (text, R) => dot(answer(text, R));
+function answer(text, R) {
+  if (!R?.ok) return 'Avval 5 ta maydonni toʻldirib, «Hisoblash» tugmasini bosing.';
+  const s = String(uzLatinOf(String(text || ''))).toLowerCase().replace(/[ʻʼ'‘’`]/g, ''), U = znUnit(R.low), { r2, opt, c, d } = R, UE = znUnit(r2.low), p2 = znIn(R, d.P2);
+  const num = /(\d+(?:[.,]\d+)?)/.exec(s);
+  if (/minim|\bmin\b|kamida|eng kam|eng past.*kirish|necha bol|optimal|tavsiya|bolmasligi/.test(s) && !(num && /bolsa/.test(s))) {
+    if (opt.block) return blockTxt(R);
+    const pe = znEnds(opt.safe, R.Qmax, R.S, c)[r2.crit], safe = znP(opt.safe, R.low, R.low ? 0 : 2);
+    return `Otsos boʻlmasligi uchun kirish bosimi kamida ${safe} ${U} boʻlishi kerak. Pik soatda (${hh(R.peakHour)}, ${znF(R.Qmax, 0)} nm³/soat) ${R.S.length > 1 ? `eng zaif nuqtada (${znPlace(R)})` : 'quvur oxirida'} ${znP(pe, r2.low)} ${UE} qoladi, chegara ${znP(R.crit.lim, r2.low)} ${UE}. ${d.P2 >= opt.safe ? `Hozirgi P2 = ${p2} ${U} yetarli.` : `Hozirgi P2 = ${p2} ${U} yetarli emas.`}`;
+  }
+  if (num && /bosim|davlen|bolsa|kgs|p2/.test(s)) {
+    const P = Number(num[1].replace(',', '.')) / (R.low ? 1e4 : 1);
+    if (!(P > 0) || P > 100) return `Bosimni ${U} da musbat son bilan yozing, masalan: «${znQuestions(R)[3]}»`;
+    const X = znCalc({ ...d, P1: P + 1, P2: P }, c).r2;
+    return `Kirish bosimi ${znIn(R, P)} ${U} boʻlsa: ${X.hours ? `sutkada ${X.hours} soat otsos (${znSpans(X.otsos)}), sutkalik ortiqcha sarf ${znF(X.extra, 0)} nm³ (${znF(X.extraPct, 1)} %).` : `otsos aniqlanmadi, eng past bosim ${znMinU(X)}.`} Quvurdagi gaz zaxirasi ${znF(X.V)} nm³.`;
+  }
+  if (/tugash|tugay|daqiqa|qancha vaqt|necha minut/.test(s)) return r2.hours ? `Bufer zaxirasi: ${r2.tau === null ? 'otsos davrida toʻliq tugamaydi' : r2.tau === 0 ? 'boshidan yoʻq' : `${hh(r2.tauStart)} dan boshlab taxminan ${znTauTxt(r2)} ichida tugaydi`} (taxminiy formula).` : 'Otsos aniqlanmadi, shuning uchun bufer zaxirasi sarflanmaydi.';
+  if (/sarf|isrof|ortiq|ortad|rasxod|istemol/.test(s)) return r2.hours ? `Sarf nominalga nisbatan sutkasiga ${znF(r2.extra, 0)} nm³ (${znF(r2.extraPct, 1)} %), oyiga ${znF(r2.monthExtra, 0)} nm³ ortadi. Shundan chala yonish ${znF(r2.burnDay, 0)}, qayta isitish ${znF(r2.heatDay, 0)}, hisoblagich ogʻishi ${znF(r2.meterDay, 0)} nm³/sutka.` : `Otsos aniqlanmadi, ortiqcha sarf yoʻq. Sutkalik sarf ${znF(r2.day, 0)} nm³.`;
+  if (/akkumul|bufer|zaxira|zapas/.test(s)) return `Quvurdagi gaz zaxirasi ${znF(R.r1.V)} dan ${znF(r2.V)} nm³ ga tushadi: ${znF(R.dV)} nm³ (${znF(R.dVpct, 1)} %) yoʻqoladi.`;
+  if (/otsos|soat|qachon/.test(s)) return r2.hours ? `P2 = ${p2} ${U} da otsos: ${znSpans(r2.otsos)}, jami ${r2.hours} soat/sutka.${R.S.length > 1 ? ` Eng zaif nuqta: ${znPlace(R)}.` : ''} Eng past bosim: ${znMinU(r2)}.` : `Otsos aniqlanmadi. Eng past bosim ${znMinU(r2)}, chegara ${znP(R.crit.lim, r2.low)} ${UE}.`;
+  return 'Bu savolga tayyor javob yoʻq. Minimal bosim, otsos soatlari, ortiqcha sarf, gaz zaxirasi yoki boshqa kirish bosimi haqida soʻrang.';
+}
+
+/** Солиштириш жадвали (ойна ва PDF учун бир хил): [кўрсаткич, P1, P2, ўзгариш]. */
+function znTable(R) {
+  const { r1, r2, d, c } = R, sg = (x, k) => (x > 0 ? '+' : '') + znF(x, k);
+  return {
+    head: ['Koʻrsatkich', `P1 = ${znIn(R, d.P1)}`, `P2 = ${znIn(R, d.P2)}`, 'Oʻzgarish'],
+    rows: [
+      ['Quvur akkumulyatsiyasi, nm³', znF(r1.V), znF(r2.V), `${sg(-R.dV, 2)} (${sg(-R.dVpct, 1)} %)`],
+      ['Oʻtkazuvchanlik potensiali Δ(P²), (kgs/sm²)²', znF(r1.dP2, 3), znF(r2.dP2, 3), R.ratio === null ? 'potensial yoʻq' : `${znF(R.ratio, 2)} marta pasayadi`],
+      ['Otsos davomiyligi, soat/sutka', r1.hours ? String(r1.hours) : 'aniqlanmadi', r2.hours ? String(r2.hours) : 'aniqlanmadi', r2.hours === r1.hours ? '0' : sg(r2.hours - r1.hours, 0)],
+      [`Eng past bosim${R.S.length > 1 ? `, ${znPlace(R)}` : ''}, ${znUnit(r2.low)} (soat)`, znMinTxt(r1), znMinTxt(r2), r1.full || r2.full ? '—' : `${r2.minP > r1.minP ? '+' : ''}${znP(r2.minP - r1.minP, r2.low)}`],
+      ['Bufer tugash vaqti (taxminiy)', znTauTxt(r1), znTauTxt(r2), '—'],
+      ['Sutkalik gaz sarfi, nm³', znF(r1.dayReal, 0), znF(r2.dayReal, 0), `${sg(R.dDay, 0)} (${sg(R.dPct, 1)} %)`],
+      [`Oylik gaz sarfi (${c.days} kun), nm³`, znF(r1.month, 0), znF(r2.month, 0), `${sg(R.dMonth, 0)} (${sg(R.dPct, 1)} %)`],
+    ],
+  };
+}
+/** Нуқталар бўйича: ҳар бўлим охиридаги энг паст босим ва чегара. */
+const znPoints = R => R.S.map((s, i) => {
+  const low = s.st === 'low', v = r => (r.secMin[i] === null ? 'toʻliq otsos' : znP(r.secMin[i], low)), h = R.r2.secHours[i];
+  return [s.to === 'END' ? 'Oxirgi xonadon' : s.toName ? `${s.toName} kirishi` : 'Quvur oxiri', znUnit(low), znP(s.lim, low), v(R.r1), v(R.r2), h ? `otsos, ${h} soat` : 'meʼyorda'];
+});
+const ZN_PT_HEAD = ['Nuqta', 'Birlik', 'Chegara', 'P1 da eng past', 'P2 da eng past', 'Holat (P2)'];
+/** «Taxminiy» қабул қилинган қийматлар рўйхати — ойна ва PDF да. */
+const znAssumptions = (c, R) => [
+  `λ — Altshul formulasi, gʻadir-budurlik ${znS(c.keCm)} sm, qovushqoqlik ${znS(c.nu)}·10⁻⁶ m²/s`, `K = ${znS(c.K)}·10⁻⁵`, `bir xonadon sarfi ${znF(c.qHome, 3)} nm³/soat`,
+  'sutkalik profil: ertalabki va kechki pik', `otsosda FIK ${znS(c.etaLow)} %`, `qayta isitish +${znS(c.reheatPct)} %, ${c.reheatH} soat`, `hisoblagich ogʻishi +${znS(c.meterPct)} % (otsos soatlarida)`, `oy ${c.days} kun`, 'bufer tugash vaqti formulasi: 60·(V − Vmin)/(Q − Qcap)',
+  ...(R?.S.some(s => s.st === 'low' && s.to === 'END') ? [`past bosimda xonadondagi eng kam bosim ${znS(c.PminLow)} mm suv ust.`] : []), ...(R?.S.some(s => s.pipes.some(p => p.k !== 1)) ? ['uchastka sarfi ham hudud profili boʻyicha oʻzgaradi'] : []), ...(R?.S.length > 1 ? ['GRP/SHRP chiqish bosimi oʻzgarmas (kirish bosimi yetsa)'] : []),
+];
+
+/** Матндан сон: вергул ёки нуқта, бўшлиқлар мумкин; бўш ёки нотўғри — NaN. */
+const znNum = s => { const t = String(s ?? '').replace(/[\s\u00a0]/g, '').replace(',', '.'); return /^[+-]?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN; };
+/** Қўшимча созламалар: [код, номи, бирлиги]. */
+const ZN_SET = [
+  ['Patm', 'Atmosfera bosimi', 'kgs/sm²'], ['rho0', 'Gaz zichligi ρ0', 'kg/m³'], ['T', 'Gaz harorati T', '°C'], ['Pmin', 'GRP minimal kirish bosimi', 'kgs/sm²'], ['etaNom', 'Nominal FIK', '%'], ['PminLow', 'Past bosimda eng kam bosim', 'mm suv ust.'],
+  ['keCm', 'Gʻadir-budurlik (λ, Altshul)', 'sm'], ['nu', 'Kinematik qovushqoqlik', '10⁻⁶ m²/s'], ['K', 'K koeffitsienti', '10⁻⁵'], ['qHome', 'Bir xonadon sarfi', 'nm³/soat'], ['etaLow', 'Otsosda FIK', '%'],
+  ['reheatPct', 'Qayta isitish (15–25)', '%'], ['reheatH', 'Qayta isitish vaqti (2–3)', 'soat'], ['meterPct', 'Hisoblagich ogʻishi (5–10)', '%'], ['days', 'Oydagi kunlar', 'kun'],
+];
+
+return { znF, znS, znUnit, znP, znIn, znPlace, znSame, ZN_SAME, znPTitle, znRoute, znPipe, znSpans, znMinTxt, znMinU, znTauTxt, znConclusion, ZN_QUESTIONS, znQuestions, znAnswer, znTable, znPoints, ZN_PT_HEAD, znAssumptions, znNum, ZN_SET };
+})();
+const { znF, znS, znUnit, znP, znIn, znPlace, znSame, ZN_SAME, znPTitle, znRoute, znPipe, znSpans, znMinTxt, znMinU, znTauTxt, znConclusion, ZN_QUESTIONS, znQuestions, znAnswer, znTable, znPoints, ZN_PT_HEAD, znAssumptions, znNum, ZN_SET } = __m_zona_matn_js;
+
+// ===== zona_net.js =====
+const __m_zona_net_js = (() => {
+// Ҳудуд таҳлили — ҳисоб оралиғи: ГТС → ГРП → ШРП → хонадон занжири. Занжир: { src: ''|кўча коди, title, nodes: [{ t, name,
+// Pset, lim, Q, N, P }], secs: [{ st, segs: [{ D, L, Q, din }] }] }; secs[i] — nodes[i] ва nodes[i+1] орасидаги қувурлар.
+// Шакл қийматлари — матн (фойдаланувчи ёзганидек). Тармоқдан олинганда ҳамма сон моделдан: Ø, ички Ø, узунлик, уставка,
+// сарф (тугунлар талаби йиғиндиси); ҳеч нарса ўйлаб топилмайди. Паст босимда бирлик — мм сув уст., қолганида — кгс/см².
+
+
+
+
+const ZN_T = Object.freeze({ GTS: 'GTS', GRP: 'GRP', SHRP: 'SHRP', END: 'Xonadon' });
+const ZN_ST = Object.freeze({ high: 'yuqori bosim', mid: 'oʻrta bosim', low: 'past bosim' });
+const znRow = (D = '159', L = '', Q = '', din = '', pe = '') => ({ D, L, Q, din, pe });
+/** Қўлда киритиш учун стандарт занжир. */
+const znChain0 = () => ({ src: '', title: '', nodes: ['GTS', 'GRP', 'SHRP', 'END'].map(t => ({ t, name: ZN_T[t], Pset: '', lim: '' })), secs: ['high', 'mid', 'low'].map((st, i) => ({ st, segs: i ? [] : [znRow()] })) });
+/** Тугуннинг қисқа ёзуви: бир хил турдагиси бир нечта бўлса — рақами билан. */
+function znNodeTag(C, i) {
+  const t = C.nodes[i].t, same = C.nodes.filter(n => n.t === t).length;
+  return same > 1 ? `${ZN_T[t]}-${C.nodes.slice(0, i + 1).filter(n => n.t === t).length}` : ZN_T[t];
+}
+/** Бўлим босими бирлиги: паст босим — мм сув уст. (10 000 мм = 1 кгс/см²). */
+const znLow = (C, i) => C.secs[Math.min(i, C.secs.length - 1)].st === 'low';
+const toKgf = (s, low) => (low ? znNum(s) / 1e4 : znNum(s));
+/** Танланган оралиқ → ҳисоб кириши (znCalc нинг secs майдони). */
+function znSecs(C, from, to) {
+  return C.secs.slice(from, to).map((s, k) => {
+    const i = from + k, n = C.nodes[i + 1], low = s.st === 'low';
+    return {
+      ...(C.src ? {} : { need: true }), st: s.st, to: n.t, toName: znNodeTag(C, i + 1), ...(k ? { Pset: toKgf(C.nodes[i].Pset, low) } : {}), ...(n.lim !== '' ? { lim: toKgf(n.lim, low && n.t === 'END') } : {}),
+      segs: s.segs.map(g => ({ D: Number(g.D), L: znNum(g.L), ...(g.Q !== '' ? { Q: znNum(g.Q) } : {}), ...(g.din ? { din: znNum(g.din) } : {}), ...(g.pe ? { pe: true } : {}) })),
+    };
+  });
+}
+
+/** Модель графи: ГТС дан ота тугунлар ва ҳар тугундан кейинги талаб (м³/соат) ва хонадонлар. Ҳисоб бўйича ёпиқ қувур — йўл эмас. */
+function graph(M, R) {
+  const idx = new Map(M.nodes.map((n, k) => [String(n.id), k])), N = M.nodes.length, adj = Array.from({ length: N }, () => []);
+  (M.pipes || []).forEach((p, e) => { const i = idx.get(String(p.from)), j = idx.get(String(p.to)); if (i === undefined || j === undefined || R?.pipes?.[e]?.active === false) return; adj[i].push([j, e]); adj[j].push([i, e]); });
+  (M.regs || []).forEach((g, r) => { const i = idx.get(String(g.in)), o = idx.get(String(g.out)); if (i !== undefined && o !== undefined) adj[i].push([o, -1 - r]); });
+  const par = new Int32Array(N).fill(-2), via = new Int32Array(N), dist = new Float64Array(N), seq = []; let used = 0;
+  M.nodes.forEach((n, k) => { if (normType(n.type) === 'ГТС') { par[k] = -1; seq.push(k); } });
+  for (let q = 0; q < seq.length; q++) for (const [v, e] of adj[seq[q]]) if (par[v] === -2) { par[v] = seq[q]; via[v] = e; dist[v] = dist[seq[q]] + (e >= 0 ? Math.max(0, num(M.pipes[e].L)) : 0); seq.push(v); }
+  for (const u of seq) for (const [, e] of adj[u]) if (e >= 0) used++;
+  const Q = new Float64Array(N), H = new Float64Array(N), user = M.nodes.map(n => normType(n.type) === 'истеъмолчи');
+  for (let q = seq.length - 1; q >= 0; q--) { const k = seq[q]; Q[k] += Math.max(0, num(R?.nodes?.[k]?.qReq) || 0); if (user[k]) H[k] += Math.max(0, num(M.nodes[k].N) || 0); if (par[k] >= 0) { Q[par[k]] += Q[k]; H[par[k]] += H[k]; } }
+  const pipesInTree = seq.filter(k => par[k] >= 0 && via[k] >= 0).length;
+  return { par, via, dist, seq, Q, H, user, loops: used / 2 > pipesInTree };
+}
+const sidOf = n => n.streetId || `${n.zone || '—'}|${n.name || n.id}`;
+let memo = { M: null, R: null };
+const G = (M, R) => (memo.M === M && memo.R === R ? memo.G : (memo = { M, R, G: graph(M, R) }).G);
+
+/** Рўйхат: ҳудуд (МФЙ) → кўчалар [{ sid, name, end }]; end — ГТС дан энг узоқ истеъмолчи тугуни. */
+function znNetList(M, R) {
+  const out = new Map(); if (!M?.nodes?.length || !R?.nodes) return out;
+  const g = G(M, R), by = new Map();
+  for (const k of g.seq) { if (!g.user[k]) continue; const n = M.nodes[k], sid = sidOf(n), s = by.get(sid); if (!s) by.set(sid, { sid, mfy: String(n.zone || '—').trim(), name: String(n.name || sid).replace(/\s*\((ўрта|паст|юқори|o['ʻ’‘]rta|past|yuqori)\).*$/i, '').replace(/:\s*Ø.*$/, '').trim() || sid, end: k, N: Math.max(0, num(n.N) || 0), Q: Math.max(0, num(R.nodes[k].qReq) || 0) }); else { s.N += Math.max(0, num(n.N) || 0); s.Q += Math.max(0, num(R.nodes[k].qReq) || 0); if (g.dist[k] > g.dist[s.end]) s.end = k; } }
+  for (const s of by.values()) (out.get(s.mfy) || out.set(s.mfy, []).get(s.mfy)).push(s);
+  for (const L of out.values()) L.sort((a, b) => a.name.localeCompare(b.name));
+  return new Map([...out].sort((a, b) => a[0].localeCompare(b[0])));
+}
+const txt = (x, d = 3) => znS(Math.round(x * 10 ** d) / 10 ** d), stOf = c => { const s = normStage(c); return s === 'low' ? 'low' : s === 'mid' ? 'mid' : 'high'; };
+/** Кўча занжири — ГТС дан кўчанинг энг узоқ нуқтасигача. Топилмаса — null. */
+function znNetChain(M, R, sid) {
+  const s = [...znNetList(M, R).values()].flat().find(x => x.sid === sid); if (!s) return null;
+  const g = G(M, R), path = []; for (let u = s.end; g.par[u] >= 0; u = g.par[u]) path.push(u);
+  path.reverse(); if (!path.length) return null;
+  const root = g.par[path[0]], P = k => (Number.isFinite(R.nodes[k]?.P) ? kpaToKgf(R.nodes[k].P) : null);
+  const C = { src: sid, title: `${s.mfy}, ${s.name}`, loops: g.loops, nodes: [{ t: 'GTS', name: M.nodes[root].name || 'GTS', Pset: '', lim: '', P: P(root), Q: g.Q[root], N: g.H[root] }], secs: [{ st: '', runs: [] }] };
+  for (const u of path) {
+    const e = g.via[u], cur = C.secs[C.secs.length - 1];
+    if (e < 0) {
+      const r = M.regs[-1 - e], head = C.nodes[C.nodes.length - 1];
+      if (C.nodes.length === 1 && !cur.runs.length) { head.P = P(u); head.name = `${head.name}, ${r.name || r.id}`; continue; }   // бош ГРП ГТС нинг ўзида
+      C.nodes.push({ t: /ШРП|SHRP/i.test(String(r.type)) ? 'SHRP' : 'GRP', name: r.name || r.id, Pset: num(r.Pset) > 0 ? kpaToKgf(num(r.Pset)) : '', lim: num(r.PinMin) > 0 ? txt(kpaToKgf(num(r.PinMin))) : '', P: P(u), Q: g.Q[u], N: g.H[u] });
+      C.secs.push({ st: '', runs: [], out: stOf(M.nodes[u].cat) }); continue;
+    }
+    const p = M.pipes[e], din = num(p.dCalc) > 0 ? num(p.dCalc) : num(p.d), L = Math.max(0, num(p.L)), last = cur.runs[cur.runs.length - 1];
+    if (!L || !(num(p.d) > 0)) continue;
+    const q = g.loops ? Math.abs(num(R.pipes[e]?.Q)) : g.Q[u];
+    cur.st = cur.st || stOf(p.cat);
+    if (last && last.D === num(p.d) && Math.abs(last.din - din) < 1e-6 && last.pe === isPE(p.mat)) { last.L += L; last.LQ += L * q * q; } else cur.runs.push({ D: num(p.d), din, pe: isPE(p.mat), L, LQ: L * q * q });
+  }
+  C.nodes.push({ t: 'END', name: s.name, Pset: '', lim: '', P: P(s.end), Q: s.Q, N: s.N });
+  C.secs = C.secs.map((x, i) => ({ st: x.st || x.out || 'high', segs: x.runs.map(r => {
+    const std = ZN_PIPES.find(z => z[0] === r.D), q = Math.sqrt(r.LQ / r.L);             // ўзгарувчан сарф: босим йўқотиши тенг бўлган сарф
+    return znRow(String(r.D), txt(r.L, 1), q > 0 ? txt(q, 2) : '', std && Math.abs(r.D - 2 * std[1] - r.din) < 1e-6 ? '' : txt(r.din), r.pe ? '1' : '');
+  }), i }));
+  C.secs.forEach((x, i) => { delete x.i; if (i && C.nodes[i].Pset !== '') C.nodes[i].Pset = x.st === 'low' ? txt(C.nodes[i].Pset * 1e4, 1) : txt(C.nodes[i].Pset, 4); });
+  return C;
+}
+
+return { ZN_T, ZN_ST, znRow, znChain0, znNodeTag, znLow, znSecs, znNetList, znNetChain };
+})();
+const { ZN_T, ZN_ST, znRow, znChain0, znNodeTag, znLow, znSecs, znNetList, znNetChain } = __m_zona_net_js;
+
+// ===== zona_sxema.js =====
+const __m_zona_sxema_js = (() => {
+// Ҳудуд таҳлили — оралиқ танлаш тасмаси: ГТС → ГРП → ШРП → хонадон (асосий ойнадаги «Uchastkalar 2D» кўринишида). Тугун
+// босилади — бошланиш, иккинчиси — тугаш (тартиби аҳамиятсиз); тайёр оралиқлар — тугмаларда. Қувур қалинлиги Ø га, узунлиги
+// метрга мутаносиб; танланмаган қисм хира. Ҳисобдан кейин нуқталар остида P2 даги энг паст босим чиқади.
+
+
+
+const ZN_COL = Object.freeze({ high: '#ef6a94', mid: '#f5a04a', low: '#3ccb8c' });
+const barH = D => Math.round(Math.min(20, 5 + (Number(D) || 0) / 20));
+/** Ҳамма оралиқлар: [бошланиш, тугаш]. */
+const znIntervals = C => { const n = C.nodes.length, out = []; for (let w = 1; w < n; w++) for (let a = 0; a + w < n; a++) out.push([a, a + w]); return out; };
+
+/** o: { C, from, to, pick, R (янги ҳисоб ёки null), mfys: [ном], mfy, streets: [{sid,name}] } */
+function znBandHTML(o) {
+  const { C, from, to, pick, R } = o, tag = i => znNodeTag(C, i), few = C.nodes.length <= 5;
+  const node = i => {
+    const n = C.nodes[i], on = i >= from && i <= to, k = i - from - 1, r = R && on ? (i === from ? { t: `${znP(R.d.P2, R.low, R.low ? 0 : 2)} ${znUnit(R.low)}`, c: '' } : { t: R.r2.secMin[k] === null ? 'toʻliq otsos' : `${znP(R.r2.secMin[k], R.S[k].st === 'low', R.S[k].st === 'low' ? 0 : 2)} ${znUnit(R.S[k].st === 'low')}`, c: R.r2.secHours[k] ? 'bad' : 'ok' }) : null;
+    const nm = n.name && n.name !== tag(i) ? n.name : '';
+    return `<div class="zs-n${on ? ' on' : ''}${i === from || i === to ? ' end' : ''}${pick === i ? ' pick' : ''}"><button type="button" data-node="${i}" aria-pressed="${i === from || i === to}" title="${escHtml(nm || tag(i))}: oraliq chegarasi qilib tanlash">${tag(i)}</button><small>${escHtml(nm)}</small>${r ? `<b class="${r.c}">${r.t}</b>` : ''}</div>`;
+  };
+  const sec = i => {
+    const s = C.secs[i], on = i >= from && i < to, col = ZN_COL[s.st];
+    const body = s.segs.length ? s.segs.map((g, j) => { const L = znNum(g.L); return `<button type="button" class="zs-g" data-seg="${i}:${j}" style="flex:${L > 0 ? Math.max(1, Math.round(L)) : 1} 1 58px" title="Ø${escHtml(g.D)}${g.din ? ` (ichki ${escHtml(g.din)})` : ''}, ${L > 0 ? `${znS(L)} m` : 'uzunligi kiritilmagan'}${g.Q ? `, ${escHtml(g.Q)} nm³/soat` : ''}"><span>Ø${escHtml(g.D)}</span><i style="height:${barH(g.D)}px;background:${col}"></i><small>${L > 0 ? `${znS(L)} m` : '— m'}</small></button>`; }).join('')
+      : `<button type="button" class="zs-g no" data-add="${i}" title="Uchastka qoʻshish"><span>${C.src ? '' : '+ quvur'}</span><i style="border-color:${col}"></i><small>${C.src ? '0 m' : ''}</small></button>`;
+    return `<div class="zs-s${on ? ' on' : ''}" style="flex-grow:${Math.max(1, s.segs.length)}">${body}</div>`;
+  };
+  const opt = (v, t, sel) => `<option value="${escHtml(v)}"${v === sel ? ' selected' : ''}>${escHtml(t)}</option>`;
+  return `<div class="zs-h"><h3>Hisob oraligʻi</h3><div class="zs-iv${few ? '' : ' many'}" role="group" aria-label="Tayyor oraliqlar">${znIntervals(C).map(([a, b]) => `<button type="button" data-iv="${a}:${b}" aria-pressed="${a === from && b === to}">${tag(a)} → ${tag(b)}</button>`).join('')}</div>
+    <div class="zs-net">${o.mfys.length ? `<select data-net="m" aria-label="Tarmoqdan: hudud">${opt('', 'Tarmoqdan olish: hudud', o.mfy)}${o.mfys.map(m => opt(m, m, o.mfy)).join('')}</select><select data-net="s" aria-label="Tarmoqdan: koʻcha"${o.mfy ? '' : ' disabled'}>${opt('', 'koʻcha', C.src)}${o.streets.map(s => opt(s.sid, s.name, C.src)).join('')}</select>` : '<span>Tarmoq yuklansa, koʻcha shu yerdan tanlanadi</span>'}</div></div>
+    <div class="zs-l">${C.nodes.map((_, i) => node(i) + (i < C.secs.length ? sec(i) : '')).join('')}</div>
+    <p class="zs-t">${pick === null ? 'Oraliqni oʻzgartirish: sxemada ikki nuqtani bosing (tartibi muhim emas) yoki yuqoridagi tugmani tanlang.' : `<b>${tag(pick)} tanlandi.</b> Endi ikkinchi nuqtani bosing.`} <span>${Object.entries(ZN_ST).map(([k, t]) => `<i style="background:${ZN_COL[k]}"></i>${t}`).join('')}</span></p><p class="zn-e" id="zn_e_route" role="alert" hidden></p>`;
+}
+/** Чап панелдаги участкалар: 2- ва 3-майдон (узунлик, диаметр) — ҳар қувур бўлаги алоҳида қатор. pipes: [[D, S]], c — созламалар. */
+function znRowsHTML(C, from, to, pipes, c) {
+  const one = to - from === 1, err = id => `<p class="zn-e" id="zn_e_${id}" role="alert" hidden></p>`;
+  const sel = (g, i, j) => { const std = pipes.some(([d]) => String(d) === g.D) && !g.din; return `<select id="zn_D_${i}_${j}" data-g="${i}:${j}:D" aria-label="Tashqi diametr, mm">${std ? '' : `<option value="" selected>${escHtml(g.D)}${g.din === g.D ? ' (ichki)' : ` (ichki ${escHtml(g.din)})`}</option>`}${pipes.map(([d, s]) => `<option value="${d}"${std && String(d) === g.D ? ' selected' : ''}>${d} × ${znS(s)}</option>`).join('')}</select>`; };
+  let h = '';
+  for (let i = from; i < to; i++) {
+    const s = C.secs[i], end = C.nodes[i + 1], low = znLow(C, i), limLow = low && end.t === 'END';
+    h += `<div class="zr-s" style="border-color:${ZN_COL[s.st]}"><b>${znNodeTag(C, i)} → ${znNodeTag(C, i + 1)}</b><select data-st="${i}" aria-label="Bosim toifasi">${Object.entries(ZN_ST).map(([k, t]) => `<option value="${k}"${k === s.st ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
+    h += s.segs.map((g, j) => `<div class="zr-g"><input type="text" inputmode="decimal" id="zn_L_${i}_${j}" data-g="${i}:${j}:L" value="${escHtml(g.L)}" placeholder="1500" aria-label="Uzunligi, m">${sel(g, i, j)}<input type="text" inputmode="decimal" id="zn_q_${i}_${j}" data-g="${i}:${j}:Q" value="${escHtml(g.Q)}" placeholder="hudud" aria-label="Uchastka sarfi, nm³/soat" title="Shu uchastkadan oʻtadigan butun sarf, nm³/soat. Boʻsh qolsa, hudud sarfiga teng."><button type="button" data-del="${i}:${j}" title="Uchastkani olib tashlash" aria-label="Uchastkani olib tashlash">✕</button></div>${err(`L_${i}_${j}`)}${err(`D_${i}_${j}`)}${err(`q_${i}_${j}`)}`).join('');
+    h += `<button type="button" class="zr-a" data-add="${i}">+ uchastka (diametr oʻzgarsa)</button>`;
+    if (i + 1 < to) h += `<div class="zr-r"><label for="zn_Pset_${i + 1}">${znNodeTag(C, i + 1)} chiqish bosimi, ${znUnit(znLow(C, i + 1))}</label><input type="text" inputmode="decimal" id="zn_Pset_${i + 1}" data-n="${i + 1}:Pset" value="${escHtml(end.Pset)}">${C.nodes.length > 2 ? `<button type="button" data-rm="${i + 1}" title="Sxemada ${znNodeTag(C, i + 1)} yoʻq">✕</button>` : ''}</div>${err(`Pset_${i + 1}`)}`;
+    h += `<div class="zr-r"><label for="zn_lim_${i + 1}">${end.t === 'END' ? 'Xonadondagi eng kam bosim' : `${znNodeTag(C, i + 1)} minimal kirish bosimi`}, ${znUnit(limLow)}</label><input type="text" inputmode="decimal" id="zn_lim_${i + 1}" data-n="${i + 1}:lim" value="${escHtml(end.lim)}" placeholder="${escHtml(limLow ? c.PminLow : c.Pmin)}" title="Boʻsh qolsa, «Qoʻshimcha sozlamalar»dagi qiymat olinadi"></div>${err(`lim_${i + 1}`)}`;
+  }
+  return `<div class="zr-h${one ? '' : ' m'}"><span><i>2</i>Uzunligi, m</span><span><i>3</i>Tashqi Ø, mm</span><span>Sarfi, nm³/soat</span></div>${h}`;
+}
+const ZN_BAND_CSS = `#znWin .zs{padding:10px 20px 8px;background:#0d1b36;border-bottom:1px solid var(--ln)}#znWin .zs-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}#znWin .zs-h h3{margin:0;font-size:17px}
+#znWin .zs-iv{display:flex;flex-wrap:wrap;gap:6px;flex:1}#znWin .zs-iv.many{max-height:66px;overflow:auto}#znWin .zs-iv button{padding:5px 11px;font-size:13.5px;font-weight:600;white-space:nowrap;color:#dfe8fa;background:none;border:1px solid #3d5684;border-radius:4px;box-shadow:none}#znWin .zs-iv button:hover{border-color:#fff}#znWin .zs-iv button[aria-pressed=true]{background:var(--o);border-color:var(--o);color:#1a0e00;font-weight:700}
+#znWin .zs-net{display:flex;gap:8px;font-size:13px;color:#b9c9e6}#znWin .zs-net select{height:34px;width:190px;font-size:14px}
+#znWin .zs-l{display:flex;align-items:flex-start;margin-top:10px;padding:2px 0 4px;overflow-x:auto}#znWin .zs-n{flex:none;display:flex;flex-direction:column;align-items:center;width:104px;margin:0 -14px;padding-top:15px;opacity:.5;text-align:center;position:relative;z-index:1}#znWin .zs-n:first-child{margin-left:0}#znWin .zs-n:last-child{margin-right:0}#znWin .zs-n button{justify-content:center;min-width:62px;height:34px;padding:0 9px;font-size:14px;font-weight:800;color:#0b1730;background:#e3eaf6;border:2px solid #e3eaf6;border-radius:4px;box-shadow:none}#znWin .zs-n button:hover{border-color:var(--o)}#znWin .zs-n.on{opacity:1}#znWin .zs-n.end button{background:var(--o);border-color:var(--o);color:#1a0e00}#znWin .zs-n.pick{opacity:1}#znWin .zs-n.pick button{background:#fff;border-color:var(--o);outline:3px solid var(--o)}
+#znWin .zs-n small{max-width:104px;margin-top:3px;font-size:12px;line-height:1.2;color:#b9c9e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#znWin .zs-n small:empty{display:none}#znWin .zs-n b{margin-top:2px;font-size:13px;white-space:nowrap;color:#fff}#znWin .zs-n b.bad{color:#ff9d95}#znWin .zs-n b.ok{color:#5fd6a0}
+#znWin .zs-s{flex:1 1 0;display:flex;min-width:min-content;opacity:.38}#znWin .zs-s.on{opacity:1}#znWin .zs-g{display:flex;flex-direction:column;align-items:stretch;gap:0;min-width:58px;padding:0;color:#e8f1ff;background:none;border:0;border-radius:0;box-shadow:none;font-weight:600;font-size:13px;line-height:16px;text-align:center}#znWin .zs-g>span{height:16px;white-space:nowrap}#znWin .zs-g i{display:block;margin:auto 0;border-right:2px solid #0d1b36}#znWin .zs-g::before{content:none}#znWin .zs-g small{font-size:12px;font-weight:400;color:#b9c9e6;white-space:nowrap}#znWin .zs-g{display:grid;grid-template-rows:16px 32px 18px;align-items:center}#znWin .zs-g:hover i{filter:brightness(1.25)}#znWin .zs-g.no{flex:1 1 76px}#znWin .zs-g.no i{height:0;border:0;border-top:3px dashed}
+#znWin .zs-t{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 20px;margin:4px 0 0;font-size:13px;color:#b9c9e6}#znWin .zs-t b{color:#ffc68a}#znWin .zs-t span i{display:inline-block;width:14px;height:6px;margin:0 6px 1px 14px}
+#znWin .zr-h,#znWin .zr-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr) 28px;gap:7px}#znWin .zr-h{margin-bottom:6px;font-size:13.5px;font-weight:700;color:#fff;align-items:end}#znWin .zr-h i{margin-right:6px;font-style:normal;font-size:17px;color:var(--o)}#znWin .zr-h span:last-child{font-weight:600;color:#b9c9e6}
+#znWin .zr-g{margin-top:6px}#znWin .zr-g :is(input,select){height:36px;padding:0 7px;font-size:15px;min-width:0}#znWin .zr-g button,#znWin .zr-r button{justify-content:center;padding:0;width:28px;height:36px;font-size:13px;color:#b9c9e6;background:none;border:1px solid transparent;border-radius:4px;box-shadow:none}#znWin .zr-g button:hover,#znWin .zr-r button:hover{color:#fff;border-color:#ff7a70}
+#znWin .zr-s{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-left:9px;border-left:4px solid}#znWin .zr-s b{color:#fff}#znWin .zr-s select{width:138px;height:30px;padding:0 6px;font-size:13px;font-weight:500}#znWin .zr-a{margin:6px 0 0;padding:4px 0;font-size:13.5px;font-weight:600;color:#ffc68a;background:none;border:0;box-shadow:none}#znWin .zr-a:hover{text-decoration:underline}
+#znWin .zr-r{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13.5px;color:#d5e0f5}#znWin .zr-r label{flex:1}#znWin .zr-r input{width:88px;height:34px;padding:0 8px;font-size:15px;text-align:right}
+@media (max-width:700px){#znWin .zs{padding:10px 12px}#znWin .zs-net{width:100%}#znWin .zs-net select{flex:1;width:auto;min-width:0}}`;
+
+return { ZN_COL, znIntervals, znBandHTML, znRowsHTML, ZN_BAND_CSS };
+})();
+const { ZN_COL, znIntervals, znBandHTML, znRowsHTML, ZN_BAND_CSS } = __m_zona_sxema_js;
+
+// ===== zona_pdf.js =====
+const __m_zona_pdf_js = (() => {
+// Ҳудуд таҳлили — PDF (A4, 2 саҳифа): jsPDF билан тўғридан-тўғри (вектор матн, жадвал ва графиклар). Шрифт DejaVu Sans
+// файлга жойланади — лотин ва кирилл бир хил чиқади. Матнлар — zona_matn.js, сонлар — eng_zona.js.
+
+const C = { ink: '#14213a', sub: '#4a5a78', line: '#c3cddd', head: '#14294d', zebra: '#f3f6fb', acc: '#d9730d', p1: '#2f6fc4', p2: '#d9730d', nom: '#9db4d6', red: '#c0342b', zone: '#f8d3cf', box: '#fdf1e4', high: '#d1447a', mid: '#d9780f', low: '#1f8f5f' };
+const X0 = 40, X1 = 555, W = X1 - X0, YMAX = 790;
+
+/** Файл номи: Hisobot_Hudud_Bosim_Otsos_YYYY-MM-DD.pdf (маҳаллий сана). */
+function znPdfName(now = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `Hisobot_Hudud_Bosim_Otsos_${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}.pdf`;
+}
+const stepOf = v => { const e = 10 ** Math.floor(Math.log10(v)), m = v / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; };
+/** Ўқ чегаралари ва қадами — экран ва PDF графиклари учун бир хил. */
+function znAxis(vals, n = 5) {
+  const lo = Math.min(0, ...vals), hi = Math.max(...vals), st = stepOf(((hi - lo) || 1) / n);
+  const a = Math.floor(lo / st + 1e-9) * st, b = Math.ceil(hi / st - 1e-9) * st, t = [];
+  for (let k = 0; k <= Math.round((b - a) / st); k++) t.push(a + k * st);
+  return { lo: a, hi: b, ticks: t, dig: Math.max(0, -Math.floor(Math.log10(st) + 1e-9)) };
+}
+
+/** PDF ҳужжати (jsPDF объекти). fonts: { regular, bold } — base64. */
+function znPdf(R, { jsPDF, fonts, now = new Date() }) {
+  const D = new jsPDF({ unit: 'pt', format: 'a4', compress: true, putOnlyUsedFonts: true });
+  D.addFileToVFS('DejaVuSans.ttf', fonts.regular); D.addFont('DejaVuSans.ttf', 'DVS', 'normal');
+  D.addFileToVFS('DejaVuSans-Bold.ttf', fonts.bold); D.addFont('DejaVuSans-Bold.ttf', 'DVS', 'bold');
+  const { d, c, r1, r2 } = R, p2 = n => String(n).padStart(2, '0');
+  const date = `${p2(now.getDate())}.${p2(now.getMonth() + 1)}.${now.getFullYear()} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
+  const font = (sz, b = false, col = C.ink) => { D.setFont('DVS', b ? 'bold' : 'normal'); D.setFontSize(sz); D.setTextColor(col); };
+  const wrap = (t, w) => D.splitTextToSize(String(t), w);
+  let y = 46;
+  const para = (t, sz, { b = false, col = C.ink, w = W, x = X0, lh = 1.38, gap = 6 } = {}) => { font(sz, b, col); const L = wrap(t, w); D.text(L, x, y + sz * 0.8, { lineHeightFactor: lh }); y += L.length * sz * lh + gap; };
+  const h2 = t => { D.setFillColor(C.acc); D.rect(X0, y, 3, 13, 'F'); font(11.5, true); D.text(t, X0 + 10, y + 10.5); y += 21; };
+  const table = (head, rows, ws, { boldCol = 0 } = {}) => {
+    const xs = ws.reduce((a, x) => [...a, a[a.length - 1] + x], [X0]);
+    const draw = (r, isH, k) => {
+      const L = r.map((t, i) => { font(9.4, isH || i === boldCol); return wrap(t, ws[i] - 12); }), h = Math.max(...L.map(l => l.length)) * 12.5 + 13;
+      D.setFillColor(isH ? C.head : k % 2 ? '#ffffff' : C.zebra); D.rect(X0, y, W, h, 'F');
+      L.forEach((l, i) => { font(9.4, isH || i === boldCol, isH ? '#ffffff' : C.ink); const right = i > 0; D.text(l, right ? xs[i + 1] - 6 : xs[i] + 6, y + 15.5, { align: right ? 'right' : 'left', lineHeightFactor: 12.5 / 9.4 }); });
+      y += h;
+    };
+    if (head) draw(head, true, 0);
+    rows.forEach((r, k) => draw(r, false, k));
+    D.setDrawColor(C.head); D.setLineWidth(0.8); D.line(X0, y, X1, y); y += 18;
+  };
+
+  /** Оралиқ схемаси: қувур узунлиги метрга, қалинлиги Ø га мутаносиб; нуқталар остида P2 даги энг паст босим. */
+  const scheme = () => {
+    const N = R.S.length + 1, bw = 50, all = R.S.reduce((a, s) => a + Math.max(1, s.pipes.length), 0), Lsum = R.L, MIN = Math.min(30, (W - N * bw) / all), free = W - N * bw - all * MIN, tags = [d.iv.split(' → ')[0], ...R.S.map(s => s.toName)];
+    const small = all > 9, tight = MIN < 26, yb = y + (tight ? 30 : 22); let x = X0;
+    if (tight) { font(7, false, C.sub); D.text('quvur ustida: tashqi diametri, mm; ostida: uzunligi, m', X0 + W, y + 7, { align: 'right' }); }
+    tags.forEach((t, i) => {
+      const s = R.S[i - 1], low = s ? s.st === 'low' : R.low, end = i === 0 || i === N - 1, m = s && r2.secMin[i - 1], red = s && r2.secHours[i - 1] > 0;
+      D.setFillColor(end ? C.acc : C.head); D.rect(x, yb - 9, bw, 18, 'F'); font(t.length > 6 ? 7 : 8.5, true, '#ffffff'); D.text(t, x + bw / 2, yb + 3, { align: 'center' });
+      const v = !s ? znP(d.P2, low, low ? 0 : 2) : m === null ? 'toʻliq otsos' : znP(m, low, low ? 0 : 2);
+      font(7.5, true, red ? C.red : C.ink); D.text(v, x + bw / 2, yb + 20, { align: 'center' }); if (m !== null) { font(6.5, false, C.sub); D.text(znUnit(low), x + bw / 2, yb + 28.5, { align: 'center' }); }
+      x += bw;
+      const n = R.S[i]; if (!n) return;
+      if (!n.pipes.length) { D.setDrawColor(C.line); D.setLineWidth(1.5); D.line(x, yb, x + MIN, yb); x += MIN; }
+      for (const p of n.pipes) {
+        const w = MIN + free * p.L / Lsum, h = Math.min(13, 3 + p.D / 32);
+        D.setFillColor(C[n.st] || C.p1); D.rect(x, yb - h / 2, w - 0.8, h, 'F');
+        font(small ? 6.2 : 7.5, true); D.text(`${tight ? '' : 'Ø'}${znS(p.D)}`, x + w / 2, yb - 10, { align: 'center' }); font(small ? 6 : 7.5, false, C.sub); D.text(`${znF(p.L, 0)}${tight ? '' : ' m'}`, x + w / 2, yb + 15, { align: 'center' }); x += w;
+      }
+    });
+    y = yb + 42;
+  };
+  // ── 1-саҳифа: паспорт ва солиштириш жадвали ──
+  font(8.5, true, C.acc); D.text('AI-YORDAMCHI: HUDUD BOSIMI VA OTSOS TAHLILI', X0, y); font(8.5, false, C.sub); D.text(date, X1, y, { align: 'right' });
+  y += 12;
+  para(`Hudud: ${d.name}`, 16, { b: true, lh: 1.25, gap: 2 });
+  para('Kirish bosimi pasayganda gaz zaxirasi, otsos va gaz sarfi oʻzgarishi. Dastlabki muhandislik hisobi.', 9, { col: C.sub, gap: 10 });
+  h2('1. Hudud pasporti va kiritilgan 5 ta parametr');
+  const pipes = R.S.flatMap(s => s.pipes), P1st = pipes[0], one = pipes.length === 1, kinds = [];
+  for (const p of pipes) { const k = `${p.D}|${p.din}`, z = kinds.find(x => x[0] === k); if (z) z[2] += p.L; else kinds.push([k, p, p.L]); }
+  table(null, [
+    ['1. Hudud nomi', d.name],
+    ['2. Hisob oraligʻi va uzunligi', znRoute(R)],
+    ['3. Quvur diametri va devori', one ? `${znPipe(P1st)} mm, ichki ${znS(Math.round(P1st.din * 1e4) / 10)} mm` : kinds.length > 6 ? `${kinds.length} xil diametr: ${znPipe(kinds[0][1])} … ${znPipe(kinds[kinds.length - 1][1])} mm` : kinds.map(([, p, L]) => `${znPipe(p)} (${znS(Math.round(L * 10) / 10)} m)`).join('; ')],
+    ['4. Kirish bosimi P1 → P2 (ortiqcha)', `${znIn(R, d.P1)} → ${znIn(R, d.P2)} ${znUnit(R.low)}`],
+    d.mode === 'Q' ? ['5. Maksimal soatlik sarf', `${znS(d.Q)} nm³/soat`] : ['5. Xonadonlar soni', `${znS(d.N)} ta (maksimal sarf ${znF(R.Qmax, 0)} nm³/soat, taxminiy)`],
+  ], [200, 315]);
+  if (d.iv) scheme();
+  h2('2. Asosiy natijalar: P1 va P2 taqqosi');
+  const T = znTable(R); T.head = T.head.map((t, i) => (i === 1 || i === 2 ? `${t} ${znUnit(R.low)}` : t));
+  table(T.head, T.rows, [176, 108, 108, 123]);
+  const ok = !r2.hours, vt = ok ? 'Otsos aniqlanmadi' : `Otsos: sutkada ${r2.hours} soat (${znSpans(r2.otsos)})`;
+  font(12, true); const vl = wrap(vt, W - 24), vh = vl.length * 15 + 30;
+  D.setFillColor(ok ? '#e6f3ec' : C.zone); D.rect(X0, y, W, vh, 'F'); font(12, true, ok ? '#1d6b41' : C.red); D.text(vl, X0 + 12, y + 18, { lineHeightFactor: 1.25 });
+  font(9.5, false); D.text(`${R.opt.block ? 'Kirish bosimini oshirishning oʻzi yetmaydi, xulosaga qarang' : `Tavsiya etilgan minimal kirish bosimi: ${znP(R.opt.safe, R.low, R.low ? 0 : 2)} ${znUnit(R.low)}`}`, X0 + 12, y + vl.length * 15 + 16);
+  y += vh + 16;
+  h2('3. Qabul qilingan qiymatlar');
+  para(`Texnik topshiriq boʻyicha: Patm ${znS(c.Patm)} kgs/sm²; ρ0 ${znS(c.rho0)} kg/m³; T ${znS(c.T)} °C; chegaraviy bosim ${znS(c.Pmin)} kgs/sm²; nominal FIK ${znS(c.etaNom)}\u00a0%.`, 9.2, { gap: 4 });
+  para(`Taxminiy (topshiriqda yoʻq, tasdiqlash kerak): ${znAssumptions(c, R).join('; ')}.`, y > 700 ? 7.8 : 9.2, { col: C.sub, lh: y > 700 ? 1.28 : 1.38 });
+
+  // ── 2-саҳифа: графиклар ва хулоса ──
+  D.addPage(); y = 40;
+  const chart = (title, unit, h, vals, body, legend) => {
+    h2(title);
+    const x0 = X0 + 42, w = W - 46, y0 = y + 10, A = znAxis(vals), Y = v => y0 + h - (v - A.lo) / (A.hi - A.lo) * h, cw = w / 24, X = i => x0 + cw * (i + 0.5);
+    body.back?.({ x0, w, y0, h, cw, X, Y });
+    D.setLineWidth(0.4);
+    for (const t of A.ticks) { D.setDrawColor(Math.abs(t) < 1e-9 ? C.sub : C.line); D.line(x0, Y(t), x0 + w, Y(t)); font(7.5, false, C.sub); D.text(znF(t, A.dig), x0 - 5, Y(t) + 2.6, { align: 'right' }); }
+    font(7.5, false, C.sub); D.text(unit, X0, y0 - 5);
+    for (let i = 0; i < 24; i += 2) D.text(p2(i), X(i), y0 + h + 11, { align: 'center' });
+    D.text('soat', x0 + w, y0 + h + 22, { align: 'right' });
+    body.front({ x0, w, y0, h, cw, X, Y });
+    let lx = x0; const ly = y0 + h + 24;
+    for (const [name, col, kind] of legend) { D.setFillColor(col); D.setDrawColor(col); if (kind === 'line' || kind === 'dash') { D.setLineWidth(1.8); if (kind === 'dash') D.setLineDashPattern([3, 2], 0); D.line(lx, ly - 2.5, lx + 14, ly - 2.5); D.setLineDashPattern([], 0); } else D.rect(lx, ly - 7, 10, 8, 'F'); font(8, false); D.text(name, lx + 18, ly); lx += 30 + D.getTextWidth(name); }
+    y = ly + 18; if (body.note) { font(8, false, C.sub); D.text(body.note, x0, ly + 12); y += 10; }
+  };
+  const poly = (vals, col, X, Y, wd = 1.8) => { D.setDrawColor(col); D.setLineWidth(wd); D.setFillColor(col); for (let i = 0; i < 24; i++) { if (vals[i] === null) continue; if (i && vals[i - 1] !== null) D.line(X(i - 1), Y(vals[i - 1]), X(i), Y(vals[i])); D.circle(X(i), Y(vals[i]), 1.5, 'F'); } };
+  const kP = r2.low ? 1e4 : 1, sc = a => a.map(v => (v === null ? null : v * kP)), e1 = sc(r1.pend), e2 = sc(r2.pend), lim = R.crit.lim * kP, pv = [...e1, ...e2].filter(v => v !== null), U = znUnit(R.low);
+  chart(`4. ${znPTitle(R)}, 24 soat`, znUnit(r2.low), 196, [...pv, lim, lim * 1.5], {
+    back: ({ y0, h, cw, x0 }) => { D.setFillColor(C.zone); r2.otsos.forEach((o, i) => { if (o) D.rect(x0 + cw * i, y0, cw + 0.2, h, 'F'); }); },
+    front: ({ x0, w, X, Y }) => {
+      D.setDrawColor(C.red); D.setLineWidth(1); D.setLineDashPattern([4, 3], 0); D.line(x0, Y(lim), x0 + w, Y(lim)); D.setLineDashPattern([], 0);
+      poly(e1, C.p1, X, Y); poly(e2, C.p2, X, Y);
+    }, note: znSame(R) ? ZN_SAME : '',
+  }, [[`P1 = ${znIn(R, d.P1)}`, C.p1, 'line'], [`P2 = ${znIn(R, d.P2)}`, C.p2, 'line'], [`chegara ${znP(lim / kP, r2.low, r2.low ? 0 : 2)}`, C.red, 'dash'], [r2.hours ? 'otsos zonasi (P2)' : 'otsos zonasi: aniqlanmadi', C.zone, 'box']]);
+  chart(`5. Nominal va real gaz sarfi, P2 = ${znIn(R, d.P2)} ${U}`, 'nm³/soat', 172, r2.real, {
+    front: ({ X, Y, cw }) => {
+      D.setFillColor(C.nom); R.q.forEach((q, i) => D.rect(X(i) - cw * 0.36, Y(q), cw * 0.72, Y(0) - Y(q), 'F'));
+      poly(r2.real, C.p2, X, Y);
+    },
+  }, [['nominal sarf', C.nom, 'box'], [r2.hours ? 'real sarf (FIK, qayta isitish, hisoblagich)' : 'real sarf (nominalga teng)', C.p2, 'line']]);
+  h2('6. Xulosa');
+  const K = znConclusion(R);
+  let sz = 9.8; const hOf = s => K.reduce((a, [, t]) => { font(s); return a + 14 + wrap(t, W - 24).length * s * 1.4 + 5; }, 16);
+  while (y + hOf(sz) > YMAX && sz > 7) sz -= 0.2;
+  const bh = hOf(sz); D.setFillColor(C.box); D.rect(X0, y, W, bh, 'F'); y += 10;
+  for (const [t, s] of K) { font(sz, true, C.acc); D.text(t, X0 + 12, y + sz * 0.8); y += 14; para(s, sz, { x: X0 + 12, w: W - 24, lh: 1.4, gap: 5 }); }
+  const N = D.getNumberOfPages();
+  for (let i = 1; i <= N; i++) { D.setPage(i); D.setDrawColor(C.line); D.setLineWidth(0.5); D.line(X0, 806, X1, 806); font(7.5, false, C.sub); D.text('Gaz tarmogʻi — gidravlik model · «taxminiy» qiymatlar tasdiqlanmagan', X0, 818); D.text(`${i} / ${N}`, X1, 818, { align: 'right' }); }
+  D.znBottom = y;
+  return D;
+}
+
+return { znPdfName, znAxis, znPdf };
+})();
+const { znPdfName, znAxis, znPdf } = __m_zona_pdf_js;
+
+// ===== zona_xl.js =====
+const __m_zona_xl_js = (() => {
+// Ҳудуд таҳлили — Excel шаблони (скелет) ва тўлдирилган файлни ўқиш. Тузилиши «Гидравлик ҳисоб» шаблонлари билан бир хил:
+// сариқ катаклар, рўйхатлар, «Tekshiruv» устуни, намуна ва атамалар. Файл «Kod» устуни бўйича ўқилади, хато катак манзили
+// билан чиқади; қиймат жимгина ташланмайди ва алмаштирилмайди. Чегараларни znValidate текширади.
+
+
+
+
+const ZN_XL_NAME = 'Shablon_5_Hudud_bosimi_otsos.xlsx';
+const MARK = 'gaz-shablon/zona/2', REQ = 'ha', OPT = 'ixtiyoriy';
+const FORM = [
+  { g: '1. Hudud va hisob oraligʻi (quvurlar «Uchastkalar» varagʻida)' },
+  ['name', 'Hudud nomi', REQ, 'MFY, koʻcha yoki tarmoq nomi; hisobot sarlavhasiga tushadi', '«Namuna» MFY'],
+  ['from', 'Oraliq boshi', REQ, 'roʻyxatdan tanlang: GTS, GRP yoki SHRP', 'GTS'],
+  ['to', 'Oraliq oxiri', REQ, 'roʻyxatdan tanlang: oraliq boshidan keyingi nuqta', 'SHRP'],
+  { g: '2. Oraliq boshidagi bosim (ortiqcha). SHRP dan boshlansa: mm suv ust., boshqa holda: kgs/sm²' },
+  ['P1', 'Boshlangʻich bosim P1', REQ, 'musbat son', '4'],
+  ['P2', 'Pasaytirilgan bosim P2', REQ, 'musbat son, P1 dan kichik', '2'],
+  ['setG', 'GRP chiqish bosimi, kgs/sm²', 'shartli', 'faqat GRP oraliq ichida qolsa (masalan, GTS → SHRP)', '1,5'],
+  ['setS', 'SHRP chiqish bosimi, mm suv ust.', 'shartli', 'faqat SHRP oraliq ichida qolsa (masalan, GRP → Xonadon)', '300'],
+  { g: '3. Gaz sarfi: ikkitadan FAQAT bittasini toʻldiring' },
+  ['N', 'Xonadonlar soni, ta', 'N yoki Q', 'musbat butun son', '650'],
+  ['Q', 'Maksimal soatlik sarf, nm³/soat', 'N yoki Q', 'musbat son; xonadonlar soni yozilsa, boʻsh qoladi', ''],
+  { g: '4. Qoʻshimcha sozlamalar: boʻsh qolsa, standart qiymat olinadi' },
+  ...ZN_SET.map(([k, t, u]) => [k, `${t}, ${u}`, OPT, `standart: ${k === 'qHome' ? '1,308 (850/650)' : znS(ZN_DEFAULTS[k])}${ZN_ASSUMED.includes(k) ? '; taxminiy, tasdiqlash kerak' : '; texnik topshiriq boʻyicha'}`, '']),
+];
+const F0 = 5, ROWS = FORM.map((f, i) => (f.g ? null : [f[0], F0 + i])).filter(Boolean), AT = Object.fromEntries(ROWS.map(([k, r]) => [k, `C${r}`]));
+const FROM = ['GTS', 'GRP', 'SHRP'], TO = ['GRP', 'SHRP', 'Xonadon'], SEC = ['GTS → GRP', 'GRP → SHRP', 'SHRP → Xonadon'], NU = 20, U0 = 5;
+const pipeLabel = ([d, s]) => `${d} × ${znS(s)}`, PR0 = 5;
+const TODO = '● toʻldiring', OK = '✔';
+const q = s => `"${s}"`, If = (c, a, b) => `IF(${c},${a},${b})`, num = c => `_xlfn.NUMBERVALUE(SUBSTITUTE(${c},".",","),",",".")`, blank = c => `TRIM(${c})=""`;
+/** Текширув формуласи: бўш бўлса — empty, сон эмас ёки шарт бузилса — сабаб. */
+const chkNum = (c, empty, rules) => If(blank(c), q(empty), If(`ISERROR(${num(c)})`, q('✖ son yozing'), rules.reduceRight((acc, [bad, why]) => If(bad, q(`✖ ${why}`), acc), q(OK))));
+const notPos = c => [`${num(c)}<=0`, 'musbat son kerak'];
+const FI = `MATCH(TRIM(Malumot!${AT.from}),Royxat!$E$2:$E$4,0)`, TI = `MATCH(TRIM(Malumot!${AT.to}),Royxat!$F$2:$F$4,0)`;
+function check(k) {
+  const c = AT[k];
+  if (k === 'name') return If(blank(c), q(TODO), q(OK));
+  if (k === 'from') return If(blank(c), q(TODO), If(`ISNA(${FI})`, q('✖ roʻyxatdan tanlang'), q(OK)));
+  if (k === 'to') return If(blank(c), q(TODO), If(`ISNA(${TI})`, q('✖ roʻyxatdan tanlang'), If(`IFERROR(${TI}<${FI},FALSE)`, q('✖ oraliq boshidan keyingi nuqta kerak'), q(OK))));
+  if (k === 'setG' || k === 'setS') { const g = k === 'setG', inside = `IFERROR(AND(${FI}<=${g ? 1 : 2},${TI}>=${g ? 2 : 3}),FALSE)`; return If(inside, chkNum(c, TODO, [notPos(c)]), If(blank(c), q(''), chkNum(c, '', [notPos(c)]))); }
+  if (k === 'P2') return chkNum(c, TODO, [notPos(c), [`IFERROR(AND(NOT(${blank(AT.P1)}),${num(c)}>=${num(AT.P1)}),FALSE)`, 'P1 dan kichik boʻlsin']]);
+  if (k === 'N' || k === 'Q') {
+    const o = AT[k === 'N' ? 'Q' : 'N'];
+    return If(blank(c), If(blank(o), q(k === 'N' ? '● N yoki Q ni toʻldiring' : ''), q('')), If(`NOT(${blank(o)})`, q('✖ faqat bittasi toʻldiriladi'), chkNum(c, '', [notPos(c), ...(k === 'N' ? [[`${num(c)}<>INT(${num(c)})`, 'butun son kerak']] : [])])));
+  }
+  if (k === 'P1') return chkNum(c, TODO, [notPos(c)]);
+  if (k === 'T') return chkNum(c, '', [[`${num(c)}<=-273.15`, 'harorat notoʻgʻri']]);
+  if (['reheatPct', 'meterPct'].includes(k)) return chkNum(c, '', [[`OR(${num(c)}<0,${num(c)}>100)`, '0 dan 100 gacha']]);
+  if (k === 'reheatH' || k === 'days') { const [a, b] = k === 'days' ? [1, 31] : [0, 6]; return chkNum(c, '', [[`OR(${num(c)}<${a},${num(c)}>${b},${num(c)}<>INT(${num(c)}))`, `${a} dan ${b} gacha butun son`]]); }
+  if (k === 'etaNom') return chkNum(c, '', [notPos(c), [`${num(c)}>100`, '100 dan oshmasin']]);
+  if (k === 'etaLow') return chkNum(c, '', [notPos(c), [`${num(c)}>${If(blank(AT.etaNom), ZN_DEFAULTS.etaNom, num(AT.etaNom))}`, 'nominal FIK dan oshmasin']]);
+  return chkNum(c, '', [notPos(c)]);
+}
+const color = (ref, r0, col) => [['✖', 1], [OK, 0], ['●', 2]].map(([ch, d]) => ({ ref, f: `LEFT($${col}${r0},1)="${ch}"`, d }));
+const TERMS = [
+  ['Otsos', 'Quvur oxiridagi bosim chegaradan (0,3 kgs/sm²) past tushishi: gaz isteʼmolchiga yetarli bosim bilan bormaydi.'], ['Quvur akkumulyatsiyasi', 'Quvur ichida bosim ostida turgan gaz zaxirasi, nm³. Bosim pasaysa, zaxira ham kamayadi.'],
+  ['Ortiqcha bosim', 'Manometr koʻrsatgan bosim (atmosfera bosimi qoʻshilmagan).'], ['kgs/sm²', 'Bosim birligi: 1 kgs/sm² = 98,0665 kPa.'], ['nm³', 'Normal kub metr: 20 °C va 101,325 kPa sharoitidagi gaz hajmi.'],
+  ['GRP', 'Gazni tartibga solish punkti. Unga kirishda minimal bosim saqlanishi kerak.'], ['FIK', 'Foydali ish koeffitsienti: gaz issiqligining foydali qismi, %.'], ['λ', 'Quvurning gidravlik qarshilik koeffitsienti (Altshul formulasi).'], ['SHRP', 'Shkafli gaz tartibga solish punkti: oʻrta bosimni xonadonlar uchun past bosimga tushiradi.'], ['Uchastka', 'Quvurning diametri bir xil boʻlagi. Diametr oʻzgarsa, yangi uchastka boshlanadi.'], ['mm suv ust.', 'Past bosim birligi: 10 000 mm suv ust. = 1 kgs/sm².'], ['Taxminiy', 'Texnik topshiriqda berilmagan, vaqtincha qabul qilingan qiymat. Buyurtmachi tasdiqlashi kerak.'],
+];
+const h = v => ({ v, s: 'dark' }), cell = v => ({ v, s: 'cell' }), t1 = v => [{ v, s: 'big' }], mid = v => ({ v, s: 'mid' }), mk = [{ v: MARK, s: 'mark' }], nt = v => [{ v, s: 'note' }];
+
+/** Шаблон варақлари. V — { код: матн } тўлдирилган қийматлар (p0…p23 — профиль) ёки бўш. */
+function znXlSheets(V = {}) {
+  let n = 0;
+  const end = F0 + FORM.length - 1, valid = [];
+  const rows = FORM.map((f, i) => {
+    if (f.g) return [f.g, '', '', '', '', '', '', ''].map(v => ({ v, s: 'group' }));
+    const [k, t, req, hint, ex] = f, ref = `C${F0 + i}`;
+    valid.push({ ref, ...(k === 'from' ? { list: 'Royxat!$E$2:$E$4' } : k === 'to' ? { list: 'Royxat!$F$2:$F$4' } : {}), title: t, prompt: `${hint[0].toUpperCase()}${hint.slice(1)}.${ex ? ` Namuna: ${ex}.` : ''}` });
+    return [mid(++n), cell(t), { v: V[k] ?? '', s: 'input' }, mid(req), cell(hint), { v: k, s: 'cell' }, { f: check(k), v: V[k] ? OK : k === 'N' && !V.Q ? '● N yoki Q ni toʻldiring' : req === REQ ? TODO : '', s: 'cell' }, cell(ex)];
+  });
+  const malumot = { name: 'Malumot', cols: [5, 44, 26, 13, 48, 11, 30, 18], landscape: true, merges: ['A1:H1', 'A2:H2', 'A3:H3', ...FORM.map((f, i) => (f.g ? `A${F0 + i}:H${F0 + i}` : '')).filter(Boolean)], heights: { 1: 30, 2: 34 }, freeze: 4, valid, cond: color(`C${F0}:C${end}`, F0, 'G').concat(color(`G${F0}:G${end}`, F0, 'G')),
+    rows: [t1('5. Hudud bosimi va otsos tahlili — Excel shabloni'), nt('Faqat sariq kataklarni toʻldiring. «Kod» ustunini va varaq nomlarini oʻzgartirmang. Oʻnlik son vergul yoki nuqta bilan yoziladi.'), mk, ['№', 'Koʻrsatkich', 'Qiymat', 'Majburiymi', 'Qanday toʻldiriladi', 'Kod', 'Tekshiruv', 'Namuna'].map(h), ...rows] };
+  const pEnd = PR0 + 23;
+  const PZ = 5, v = (k, d) => If(blank(`Malumot!${AT[k]}`), d, num(`Malumot!${AT[k]}`));
+  const profil = { name: 'Profil', cols: [16, 20, 20, 10, 30], merges: ['A1:E1', 'A2:E2', 'A3:E3'], heights: { 1: 30, 2: 50 }, freeze: 4, cond: color(`B${PR0}:B${pEnd}`, PR0, 'E').concat(color(`E${PR0}:E${pEnd}`, PR0, 'E')), valid: [{ ref: `B${PR0}:B${pEnd}`, title: 'Soatlik ulush', prompt: 'Eng yuklangan soat = 1. Boʻsh qolsa, standart ulush olinadi.' }],
+    rows: [t1('Sutkalik sarf profili (ixtiyoriy)'), nt('Har soatdagi sarfning eng katta soatlik sarfga nisbati (0 dan 1 gacha). Oʻlchov yoʻq boʻlsa, boʻsh qoldiring: standart profil olinadi (taxminiy).'), mk, ['Soat', 'Ulush', 'Standart (taxminiy)', 'Kod', 'Tekshiruv'].map(h),
+      ...ZN_DEFAULTS.profile.map((x, i) => [mid(`${String(i).padStart(2, '0')}:00`), { v: V[`p${i}`] ?? '', s: 'input' }, mid(znS(x)), mid(`p${i}`), { f: chkNum(`B${PR0 + i}`, '', [[`${num(`B${PR0 + i}`)}<0`, 'manfiy boʻlmasin']]), v: V[`p${i}`] ? OK : '', s: 'cell' }])] };
+  // «Uchastkalar»: ҳар қувур бўлаги — қатор; ҳажм ва захира дарҳол ҳисобланади (H…K)
+  const uEnd = U0 + NU - 1, si = i => `MATCH(TRIM(B${i}),Royxat!$G$2:$G$4,0)`, pr = `$2:$A$${ZN_PIPES.length + 1}`, din = i => `(INDEX(Royxat!$B$2:$B$${ZN_PIPES.length + 1},MATCH(C${i},Royxat!$A${pr},0))-2*INDEX(Royxat!$C$2:$C$${ZN_PIPES.length + 1},MATCH(C${i},Royxat!$A${pr},0)))/1000`;
+  const inIv = i => `IFERROR(AND(${si(i)}>=${FI},${si(i)}<=${TI}),FALSE)`, uz = f => ({ f, v: '', s: 'num3' });
+  const uch = { name: 'Uchastkalar', landscape: true, cols: [5, 20, 22, 14, 18, 8, 34, 13, 14, 16, 16], merges: ['A1:K1', 'A2:K2', 'A3:K3'], heights: { 1: 30, 2: 50 }, freeze: 4, cond: color(`B${U0}:E${uEnd}`, U0, 'G').concat(color(`G${U0}:G${uEnd}`, U0, 'G')),
+    valid: [{ ref: `B${U0}:B${uEnd}`, list: 'Royxat!$G$2:$G$4', title: 'Boʻlim', prompt: 'Quvur qaysi nuqtalar orasida: roʻyxatdan tanlang.' }, { ref: `C${U0}:C${uEnd}`, list: `Royxat!$A${pr}`, title: 'Tashqi diametr × devor', prompt: 'Roʻyxatdan tanlang. Devor GOST 10704-91 boʻyicha.' }, { ref: `D${U0}:D${uEnd}`, title: 'Uzunligi, m', prompt: 'Musbat son. Namuna: 1500.' }, { ref: `E${U0}:E${uEnd}`, title: 'Uchastka sarfi (ixtiyoriy)', prompt: 'Shu uchastkadan oʻtadigan butun sarf, nm³/soat. Boʻsh qolsa, hudud sarfiga teng olinadi.' }],
+    rows: [t1('Quvur uchastkalari'), nt('Gaz yoʻli boʻyicha tartib bilan yozing. Diametr oʻzgargan joyda yangi qator boshlang: masalan, 159 × 4,5 — 800 m, keyin 114 × 4 — 400 m. Ortiqcha qatorlar boʻsh qoladi.'), mk, ['№', 'Boʻlim', 'Diametr × devor, mm', 'Uzunligi, m', 'Sarfi, nm³/soat (ixtiyoriy)', 'Kod', 'Tekshiruv', 'Ichki d, m', 'Hajmi, m³', 'Zaxira P1 da, nm³', 'Zaxira P2 da, nm³'].map(h),
+      ...Array.from({ length: NU }, (_, k) => {
+        const i = U0 + k, u = V.pipes?.[k] || {}, some = `COUNTA(B${i}:E${i})>0`, rest = chkNum(`E${i}`, OK, [notPos(`E${i}`)]);
+        const f = If(some, If(blank(`B${i}`), q('● boʻlimni tanlang'), If(`ISNA(${si(i)})`, q('✖ boʻlimni roʻyxatdan tanlang'), If(blank(`C${i}`), q('● diametrni tanlang'), If(`ISNA(MATCH(C${i},Royxat!$A${pr},0))`, q('✖ diametrni roʻyxatdan tanlang'), If(blank(`D${i}`), q('● uzunligini yozing'), If(`ISERROR(${num(`D${i}`)})`, q('✖ uzunligi son boʻlsin'), If(`${num(`D${i}`)}<=0`, q('✖ uzunligi musbat boʻlsin'), If(`NOT(${inIv(i)})`, q('hisobga kirmaydi: oraliqdan tashqarida'), rest)))))))), q(''));
+        const g = x => uz(If(`LEFT(G${i},1)="✔"`, `IFERROR(${x},"—")`, q(''))), T = `*293.15/(273.15+${v('T', ZN_DEFAULTS.T)})`, Pa = v('Patm', ZN_DEFAULTS.Patm), pz = c => `INDEX(Natija!$${c}$${PZ}:$${c}$${PZ + 2},${si(i)})`;
+        return [mid(k + 1), { v: u.sec ?? '', s: 'input' }, { v: u.D ?? '', s: 'input' }, { v: u.L ?? '', s: 'input' }, { v: u.Q ?? '', s: 'input' }, mid(`u${k + 1}`), { f, v: u.sec ? OK : '', s: 'cell' }, g(din(i)), g(`PI()*H${i}^2/4*${num(`D${i}`)}`), g(`I${i}*(${pz('B')}+${Pa})/${Pa}${T}`), g(`I${i}*(${pz('C')}+${Pa})/${Pa}${T}`)];
+      })] };
+  // «Natija»: Excel нинг ўзида дарҳол чиқадиган дастлабки сонлар (тўлиқ ҳисоб — дастурда)
+  const kU = `IF(${FI}=3,10000,1)`, Pin = k => `${num(`Malumot!${AT[k]}`)}/${kU}`, sG = num(`Malumot!${AT.setG}`), sS = `${num(`Malumot!${AT.setS}`)}/10000`, col = c => `SUM(Uchastkalar!$${c}$${U0}:$${c}$${uEnd})`;
+  const need1 = `AND(${['from', 'to', 'P1', 'P2'].map(k => `LEFT(Malumot!G${AT[k].slice(1)},1)="✔"`).join(',')},LEFT(Malumot!G${AT.setG.slice(1)},1)<>"●",LEFT(Malumot!G${AT.setS.slice(1)},1)<>"●")`;
+  const res = (f, more = `AND(COUNTIF(Uchastkalar!$G$${U0}:$G$${uEnd},"✔*")>0,COUNTIF(Uchastkalar!$G$${U0}:$G$${uEnd},"✖*")=0,COUNTIF(Uchastkalar!$G$${U0}:$G$${uEnd},"●*")=0,${SEC.map((t, k) => `IFERROR(OR(${FI}>${k + 1},${TI}<${k + 1},COUNTIFS(Uchastkalar!$B$${U0}:$B$${uEnd},${q(t)},Uchastkalar!$G$${U0}:$G$${uEnd},"✔*")>0),FALSE)`).join(',')})`) => ({ f: If(`AND(${need1},${more})`, `IFERROR(${f},"—")`, q('—')), v: '—', s: 'num3' }), Pat = v('Patm', ZN_DEFAULTS.Patm), lim = `IF(${FI}=3,${v('PminLow', ZN_DEFAULTS.PminLow)}/10000,${v('Pmin', ZN_DEFAULTS.Pmin)})`;
+  const sec = k => ['P1', 'P2'].map(p => res(k === 1 ? `IF(${FI}=1,${Pin(p)},"—")` : k === 2 ? `IF(${TI}<2,"—",IF(${FI}=2,${Pin(p)},IF(${FI}=1,MIN(${sG},${Pin(p)}),"—")))` : `IF(${TI}<3,"—",IF(${FI}=3,${Pin(p)},IF(${FI}=2,MIN(${sS},${Pin(p)}),MIN(${sS},${sG},${Pin(p)}))))`, 'TRUE'));
+  const pair = (t, a, b, f) => [cell(t), res(a), res(b), cell(f)], mono = (t, a, f) => [cell(t), res(a), cell(''), cell(f)];
+  const natija = { name: 'Natija', landscape: true, cols: [58, 20, 20, 60], merges: ['A1:D1', 'A2:D2'], heights: { 1: 30, 2: 34 },
+    rows: [t1('Dastlabki natija (Excel oʻzi hisoblaydi)'), nt('«Malumot» va «Uchastkalar» toʻldirilgach chiqadi. Otsos soatlari, bufer vaqti, ortiqcha sarf, grafiklar va PDF: faylni dasturga yuklagandan keyin.'), [], ['Koʻrsatkich', 'P1 da', 'P2 da', 'Formula'].map(h),
+      [cell('GTS → GRP boshidagi bosim, kgs/sm²'), ...sec(1), cell('oraliq boshi P1, P2')], [cell('GRP → SHRP boshidagi bosim, kgs/sm²'), ...sec(2), cell('GRP chiqish bosimi (kirish bosimidan yuqori emas)')], [cell('SHRP → Xonadon boshidagi bosim, kgs/sm²'), ...sec(3), cell('SHRP chiqish bosimi / 10 000')],
+      pair('Gaz zaxirasi, nm³', col('J'), col('K'), 'Σ V·(P + Patm)/Patm · 293,15/(273,15 + T)'),
+      pair('Δ(P²) birinchi uchastkada, (kgs/sm²)²', `(${Pin('P1')}+${Pat})^2-(${lim}+${Pat})^2`, `(${Pin('P2')}+${Pat})^2-(${lim}+${Pat})^2`, '(P + Patm)² − (Pmin + Patm)²'),
+      mono('Quvurlar geometrik hajmi, m³', col('I'), 'Σ π·d²/4·L'), mono('Zaxira kamayishi ΔV, nm³', 'B8-C8', 'V1 − V2'), mono('Zaxira kamayishi, %', '(B8-C8)/B8*100', 'ΔV / V1 · 100'), mono('Oʻtkazuvchanlik potensiali necha marta pasayadi', 'IF(C9>0,B9/C9,"yoʻq")', 'Δ(P²)1 / Δ(P²)2')] };
+  const cnt = (ref, ch) => `COUNTIF(${ref},"${ch}*")`, G = `Malumot!$G$${F0}:$G$${end}`, E = `Profil!$E$${PR0}:$E$${pEnd}`, UG = `Uchastkalar!$G$${U0}:$G$${uEnd}`;
+  const st = (ref, z) => If(`${cnt(ref, '✖')}>0`, `"✖ xato: "&${cnt(ref, '✖')}`, If(`${cnt(ref, '●')}>0`, `"● boʻsh: "&${cnt(ref, '●')}`, z));
+  const need = Object.keys(V).length ? 0 : FORM.filter(f => f[2] === REQ).length + 1, needU = V.pipes?.length ? 0 : 1;
+  const B = [t1('5. Hudud bosimi va otsos tahlili — qanday toʻldiriladi'), nt('Kirish bosimi P1 dan P2 ga tushirilganda gaz zaxirasi, otsos soatlari va ortiqcha gaz sarfi.'), [], [{ v: 'RANGLAR', s: 'bold' }],
+    [{ v: 'sariq', s: 'input' }, cell('shu yerga yoziladi')], [{ v: 'yashil', s: 'ok' }, cell('toʻgʻri kiritildi')], [{ v: 'qizil', s: 'bad' }, cell('xato: sababi «Tekshiruv» ustunida')], [], [{ v: 'QADAMLAR', s: 'bold' }],
+    ...['«Malumot» varagʻida hisob oraligʻini (masalan, GTS → SHRP), bosim va sarfni kiriting. Katak bosilganda yonida izoh chiqadi.', '«Uchastkalar» varagʻida quvurlarni gaz yoʻli boʻyicha yozing: diametr oʻzgarsa, yangi qator.', '«Tekshiruv» ustunida «✔» boʻlishi kerak. «✖» boʻlsa, yonida sababi yozilgan.', 'Maʼlumot topilmasa, katakni boʻsh qoldiring. Taxminiy son yozmang.', 'Faylni saqlang va dasturda «AI-yordamchi» oynasidagi «Excel yuklash» tugmasi bilan tanlang. Hisob oʻzi bajariladi.'].map((s, i) => [mid(i + 1), cell(s)]), [], ['Varaq (bosing)', 'Mazmuni', 'Holati'].map(h)];
+  const r0 = B.length + 1, L = [['Malumot', 'Hudud, hisob oraligʻi, bosim, sarf va qoʻshimcha sozlamalar.', { f: st(G, q('✔ tayyor')), v: need ? `● boʻsh: ${need}` : '✔ tayyor', s: 'cell' }], ['Uchastkalar', 'Quvur boʻlaklari: diametr, uzunlik, sarf (20 tagacha).', { f: st(UG, If(`${cnt(UG, '✔')}=0`, q('● boʻsh: 1'), `"✔ "&${cnt(UG, '✔')}&" ta uchastka"`)), v: needU ? '● boʻsh: 1' : `✔ ${V.pipes.length} ta uchastka`, s: 'cell' }], ['Profil', 'Soatlik sarf ulushlari (ixtiyoriy).', { f: st(E, If(`COUNTA(Profil!$B$${PR0}:$B$${pEnd})=0`, q('ixtiyoriy, boʻsh'), q('✔ tayyor'))), v: 'ixtiyoriy, boʻsh', s: 'cell' }], ['Natija', 'Excel hisoblagan dastlabki sonlar.', cell('')], ['Atamalar', 'Tushunarsiz soʻz uchrasa, shu yerdan qarang.', cell('')]];
+  for (const [nm, t, s] of L) B.push([{ v: nm, s: 'link' }, cell(t), s]);
+  return [
+    { name: 'Boshlash', landscape: true, rows: B, cols: [20, 92, 26], merges: ['A1:C1', 'A2:C2'], heights: { 1: 30, 2: 20 }, links: L.map(([nm], i) => ({ ref: `A${r0 + i}`, to: nm })), cond: color(`C${r0}:C${r0 + 2}`, r0, 'C') },
+    malumot, uch, profil, natija,
+    { name: 'Atamalar', landscape: true, rows: [t1('Atamalar'), ['Atama', 'Maʼnosi'].map(h), ...TERMS.map(r => r.map(cell))], cols: [30, 100], merges: ['A1:B1'], heights: { 1: 30 }, freeze: 2 },
+    { name: 'Royxat', rows: [['Diametr × devor, mm', 'Tashqi diametr, mm', 'Devor, mm', '', 'Oraliq boshi', 'Oraliq oxiri', 'Boʻlim'].map(t => (t ? h(t) : '')), ...ZN_PIPES.map((p, i) => [pipeLabel(p), p[0], p[1], '', FROM[i] || '', TO[i] || '', SEC[i] || ''])], cols: [26, 22, 16, 4, 18, 18, 20] },
+  ];
+}
+const znXlTemplate = V => ({ name: ZN_XL_NAME, bytes: writeXlsx(znXlSheets(V)) });
+
+/** Тўлдирилган шаблонни ўқиш: { ok, errors: [матн], f: { майдон: матн }, c: { созлама: матн }, profile: [матн] }. */
+function znXlRead(wb) {
+  const errors = [], fail = t => ({ ok: false, errors: [t] }), find = n => { const k = (wb?.SheetNames || []).find(x => String(x).trim().toLowerCase() === n); return k ? wb.Sheets[k] : null; };
+  const raw = c => (c && c.v !== undefined && c.v !== null ? String(c.v).trim() : ''), marks = (wb?.SheetNames || []).flatMap(n => Object.entries(wb.Sheets[n] || {}).filter(([a]) => a[0] !== '!').map(([, c]) => raw(c))).filter(s => /^gaz-shablon\//.test(s));
+  if (!marks.length) return fail('Bu fayl dastur shabloni emas. «Excel shabloni» tugmasi bilan yuklab olib toʻldiring.');
+  if (!marks.includes(MARK)) return fail(marks.some(s => s.startsWith('gaz-shablon/zona/')) ? 'Shablon versiyasi mos emas: yangi shablonni yuklab oling.' : 'Bu boshqa boʻlim shabloni. Bu yerga «Hudud bosimi va otsos tahlili» shabloni kerak.');
+  const text = (c, where) => {
+    if (raw(c) === '') return '';
+    const bad = t => { errors.push(`${where}: ${t}`); return ''; };
+    if (c.t === 'e') return bad('formula xatosi.');
+    if (c.t === 'b') return bad('TRUE / FALSE emas, qiymat yozilishi kerak.');
+    if (c.t === 'd' || (c.t === 'n' && /\d[./-]\d+[./-]\d|\d:\d|[a-z]{3}/i.test(String(c.w ?? '')))) return bad(`Excel sonni sanaga aylantirgan («${c.w ?? c.v}»). Katak formatini «Matn» qilib, sonni qayta yozing.`);
+    if (c.t === 'n') return String(Number(Number(c.v).toPrecision(12))).replace('.', ',');
+    return raw(c).length > 120 ? bad('matn 120 belgidan uzun.') : raw(c).replace(/\u00a0/g, ' ');
+  };
+  /** Код устуни → қиймат устуни. */
+  const read = (sheet, kc, ...vcs) => {
+    const vc = vcs[0];
+    const ws = find(sheet.toLowerCase()), out = new Map(); if (!ws) return null;
+    for (const a of Object.keys(ws)) { const m = new RegExp(`^${kc}(\\d+)$`).exec(a), k = m && raw(ws[a]); if (!m || !/^[A-Za-z]+\d*$/.test(k) || k === 'Kod') continue; const w = `«${sheet}» varagʻi, ${vc}${m[1]} katak`; if (out.has(k)) errors.push(`${w}: «${k}» kodi takrorlangan.`); else out.set(k, { s: text(ws[`${vc}${m[1]}`], w), w, more: vcs.slice(1).map(c => { const x = `«${sheet}» varagʻi, ${c}${m[1]} katak`; return { s: text(ws[`${c}${m[1]}`], x), w: x }; }) }); }
+    return out;
+  };
+  const M = read('Malumot', 'F', 'C'), P = read('Profil', 'D', 'B'), UR = read('Uchastkalar', 'F', 'B', 'C', 'D', 'E');
+  if (!M || !P || !UR) return fail(`Faylda «${!M ? 'Malumot' : !UR ? 'Uchastkalar' : 'Profil'}» varagʻi yoʻq. Yangi shablon olib toʻldiring.`);
+  const lost = [...ROWS.map(r => r[0]).filter(k => !M.has(k)), ...ZN_DEFAULTS.profile.map((_, i) => `p${i}`).filter(k => !P.has(k)), ...Array.from({ length: NU }, (_, i) => `u${i + 1}`).filter(k => !UR.has(k))];
+  if (lost.length) return fail(`Shablonda qatorlar yetishmaydi (kod: ${lost.join(', ')}). Yangi shablon olib toʻldiring.`);
+  const g = k => M.get(k).s, C = znChain0(), norm = t => t.replace(/\s+/g, ' ').trim().toLowerCase(), at = (L, t) => L.findIndex(x => norm(x) === norm(t)); C.secs[0].segs = [];
+  const fi = at(FROM, g('from')), ti = at(TO, g('to')), iv = fi >= 0 && ti >= fi;
+  if (fi < 0) errors.push(`${M.get('from').w}: oraliq boshini roʻyxatdan tanlang.`);
+  if (ti < 0) errors.push(`${M.get('to').w}: oraliq oxirini roʻyxatdan tanlang.`); else if (fi >= 0 && ti < fi) errors.push(`${M.get('to').w}: oraliq boshidan keyingi nuqtani tanlang.`);
+  C.nodes[1].Pset = g('setG'); C.nodes[2].Pset = g('setS');
+  for (const x of UR.values()) {                                             // участкалар: ҳар қатор тўлиқ ва тўғри бўлиши шарт
+    const [D, L, Q] = x.more; if (![x, D, L, Q].some(z => z.s)) continue;
+    const s0 = at(SEC, x.s.replace(/\s*(->|→|–|—|-)\s*/, ' → ')), m = /^(\d+)(?:\s*[×xXхХ*]\s*(\d+(?:[.,]\d+)?))?$/.exec(D.s), p = m && ZN_PIPES.find(([d, w]) => d === Number(m[1]) && (!m[2] || znNum(m[2]) === w));
+    if (s0 < 0) errors.push(`${x.w}: boʻlimni roʻyxatdan tanlang.`);
+    if (!p) errors.push(`${D.w}: ${D.s ? `«${D.s}» roʻyxatda yoʻq, ` : 'diametrni '}roʻyxatdan tanlang.`);
+    if (!(znNum(L.s) > 0) && !errors.some(e => e.startsWith(L.w))) errors.push(`${L.w}: uzunlik musbat son boʻlishi kerak.`);
+    if (Q.s && !(znNum(Q.s) > 0)) errors.push(`${Q.w}: sarf musbat son boʻlishi kerak.`);
+    if (s0 >= 0 && p) C.secs[s0].segs.push(znRow(String(p[0]), L.s, Q.s));
+  }
+  const f = { name: g('name'), C, from: iv ? fi : 0, to: iv ? ti + 1 : 1, P1: g('P1'), P2: g('P2'), mode: g('Q') && !g('N') ? 'Q' : 'N', N: g('N'), Q: g('Q') };
+  if (g('N') && g('Q')) errors.push(`${M.get('Q').w}: xonadonlar soni yoki maksimal sarfdan faqat bittasi toʻldiriladi.`);
+  const c = Object.fromEntries(ZN_SET.map(([k]) => [k, g(k)])), profile = ZN_DEFAULTS.profile.map((_, i) => P.get(`p${i}`).s);
+  {                                                                          // ҳамма хато бирданига: ўқилмаган катаклар такрор айтилмайди
+    const seen = errors.join('\n'), both = g('N') && g('Q'), E = znValidate({ ...f, secs: znSecs(C, f.from, f.to), P1: znNum(f.P1), P2: znNum(f.P2), N: znNum(f.N), Q: znNum(f.Q) }, { ...Object.fromEntries(Object.entries(c).map(([k, s]) => [k, s === '' ? ZN_DEFAULTS[k] : znNum(s)])), profile: profile.map((s, i) => (s === '' ? ZN_DEFAULTS.profile[i] : znNum(s))) });
+    for (const [k, t] of Object.entries(E)) { if (/^[LDq]:/.test(k) || (!iv && /^(route|Pset)/.test(k))) continue; const ps = /^Pset:(\d+)$/.exec(k), w = k === 'profile' ? '«Profil» varagʻi' : k === 'route' ? '«Uchastkalar» varagʻi' : M.get(ps ? (Number(ps[1]) + f.from === 1 ? 'setG' : 'setS') : k).w; if (!seen.includes(w) && !(both && (k === 'N' || k === 'Q'))) errors.push(`${w}: ${t}.`); }
+  }
+  return { ok: !errors.length, errors, f, c, profile };
+}
+
+return { ZN_XL_NAME, znXlSheets, znXlTemplate, znXlRead };
+})();
+const { ZN_XL_NAME, znXlSheets, znXlTemplate, znXlRead } = __m_zona_xl_js;
+
+// ===== app_zona.js =====
+const __m_app_zona_js = (() => {
+// «AI-yordamchi: hudud bosimi va otsos tahlili» ойнаси (ТЗ-2026/ГАЗ-ИИ-МИНИМАЛ). Чапда — 5 майдон ва созламалар, ўнгда —
+// 4 кўрсаткич, 2 график, хулоса ва чат. Ҳисоб — eng_zona.js, матнлар — zona_matn.js, PDF — zona_pdf.js. Тармоқ (интернет)
+// керак эмас. Юқорида — ҳисоб оралиғи схемаси (zona_sxema.js). Асосий моделга ёзилмайди: ундан кўча занжири (zona_net.js),
+// ҳудуд номлари ва хонадонлар сони ўқилади.
+
+
+
+
+
+
+
+
+
+
+
+
+const fresh = () => ({ name: '', C: znChain0(), from: 0, to: 1, P1: '4', P2: '2', mode: 'N', N: '', Q: '' });
+const freshC = () => ({ ...Object.fromEntries(Object.entries(ZN_DEFAULTS).filter(([k]) => k !== 'profile').map(([k, v]) => [k, k === 'qHome' ? '1,308' : znS(v)])), profile: ZN_DEFAULTS.profile.map(znS) });
+const Z = { root: null, opener: null, f: fresh(), c: freshC(), R: null, stale: false, chat: [], pdfMs: 0, busy: false, autoN: '', autoName: '', pick: null, mfy: '', ps: {} };
+const esc1 = escHtml;
+/** Кириш босими бирлиги: паст босимдан бошланса — мм сув уст. */
+const lowIn = () => znLow(Z.f.C, Z.f.from), pk = () => (lowIn() ? 1e4 : 1);
+const input = () => ({ name: Z.f.name.trim(), secs: znSecs(Z.f.C, Z.f.from, Z.f.to), iv: `${znNodeTag(Z.f.C, Z.f.from)} → ${znNodeTag(Z.f.C, Z.f.to)}`, P1: znNum(Z.f.P1) / pk(), P2: znNum(Z.f.P2) / pk(), mode: Z.f.mode, N: znNum(Z.f.N), Q: znNum(Z.f.Q) });
+const consts = () => {
+  const c = Object.fromEntries(ZN_SET.map(([k]) => [k, znNum(Z.c[k])]));
+  if (Z.c.qHome === '1,308') c.qHome = ZN_DEFAULTS.qHome;                    // аниқ қиймат 850/650
+  c.profile = Z.c.profile.map(znNum);
+  return c;
+};
+/** Юкланган тармоқдаги ҳудудлар (МФЙ) ва улардаги хонадонлар сони. */
+function zones() {
+  const m = new Map();
+  for (const n of S.M?.nodes || []) { const z = String(n.zone || '').trim(); if (z) m.set(z, (m.get(z) || 0) + (Number(n.N) > 0 ? Number(n.N) : 0)); }
+  return m;
+}
+
+const zonaState = () => Z;   // синов учун
+function zonaOpen() {
+  zonaCss();
+  if (!Z.root) build();
+  if (Z.root.hidden || !Z.opener) Z.opener = document.activeElement;
+  Z.root.hidden = false;
+  Z.root.querySelector('#znZones').innerHTML = [...zones().keys()].slice(0, 2000).map(z => `<option value="${esc1(z)}"></option>`).join('');
+  band(); Z.root.querySelector('#zn_name').focus({ preventScroll: true });
+}
+function zonaClose() {
+  if (!Z.root || Z.root.hidden) return;
+  Z.root.hidden = true;
+  if (Z.opener && document.contains(Z.opener)) Z.opener.focus?.();
+}
+
+const fld = (k, no, label, body, hint = '') => `<div class="zn-f" data-f="${k}"><label for="zn_${k}"><i>${no}</i>${label}</label>${body}${hint ? `<small class="zn-h">${hint}</small>` : ''}<p class="zn-e" id="zn_e_${k}" role="alert" hidden></p></div>`;
+const press = (k, t) => `<div class="zn-p"><span>${t}</span><input type="range" min="0.1" max="12" step="0.1" data-r="${k}" aria-label="${t}, slayder"><input type="text" inputmode="decimal" id="zn_${k}" data-k="${k}" aria-label="${t}"></div><p class="zn-e" id="zn_e_${k}" role="alert" hidden></p>`;
+const badge = '<em class="zn-tx">taxminiy</em>';
+
+function build() {
+  const root = Z.root = document.createElement('div'); root.id = 'znWin'; root.tabIndex = -1; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'znTitle');
+  const cell = ([k, t, u]) => `<label class="zn-s" data-f="${k}"><span>${t}${ZN_ASSUMED.includes(k) ? badge : ''}</span><b><input type="text" inputmode="decimal" id="zn_${k}" data-c="${k}"><u>${u}</u></b><p class="zn-e" id="zn_e_${k}" role="alert" hidden></p></label>`;
+  root.innerHTML = `<header class="zn-top"><img src="${HGT_LOGO}" alt="${esc1(HGT_NAME)}" draggable="false"><h2 id="znTitle">AI-yordamchi: hudud bosimi va otsos tahlili</h2>
+      <button type="button" class="zn-b zn-pdf" data-z="pdf" disabled>Hisobotni PDF yuklash</button><button type="button" class="zn-b" data-z="close" title="Yopish: kiritilgan maʼlumot saqlanib turadi (Esc)">✕ Yopish</button></header>
+    <div class="zs" id="znBand"></div><div class="zn-main"><form class="zn-left" id="znForm" novalidate>
+      ${fld('name', 1, 'Hudud nomi', '<input type="text" id="zn_name" data-k="name" list="znZones" maxlength="120" autocomplete="off" placeholder="Masalan: «Namuna» MFY"><datalist id="znZones"></datalist>', '<span id="znZh"></span>')}
+      <div class="zn-f" data-f="L"><div id="znRows"></div><small class="zn-h">Devor qalinligi GOST 10704-91 boʻyicha avtomatik. Sarf boʻsh qolsa, hudud sarfiga teng.</small></div>
+      <div class="zn-f" data-f="P"><label for="zn_P1"><i>4</i><span id="znPl"></span></label>${press('P1', 'P1')}${press('P2', 'P2')}</div>
+      <div class="zn-f" data-f="N"><label for="zn_N"><i>5</i><span id="znNl">Xonadonlar soni</span></label><div class="zn-seg" role="group" aria-label="Sarf turi"><button type="button" data-m="N">Xonadonlar</button><button type="button" data-m="Q">Maksimal sarf</button></div>
+        <input type="text" inputmode="numeric" id="zn_N" data-k="N" placeholder="650"><input type="text" inputmode="decimal" id="zn_Q" data-k="Q" placeholder="850" aria-label="Maksimal sarf, nm³/soat"><small class="zn-h" id="znNh"></small><p class="zn-e" id="zn_e_N" role="alert" hidden></p><p class="zn-e" id="zn_e_Q" role="alert" hidden></p></div>
+      <div class="zn-go"><button type="submit" class="zn-calc">Hisoblash</button><button type="button" class="zn-b" data-z="demo" title="Texnik topshiriqdagi nazorat misoli">Namuna</button></div>
+      <div class="zn-xl"><button type="button" class="zn-b" data-z="tpl" title="Boʻsh Excel shablonini yuklab olish">⬇ Excel shabloni</button><button type="button" class="zn-b" data-z="up" title="Toʻldirilgan shablonni tanlash">⬆ Excel yuklash</button><input type="file" id="znFile" accept=".xlsx" hidden aria-label="Toʻldirilgan Excel shabloni"></div><div class="zn-xm" id="znXm" role="status" hidden></div>
+      <details class="zn-set"><summary>Qoʻshimcha sozlamalar</summary><div class="zn-sg">${ZN_SET.map(cell).join('')}</div>
+        <p class="zn-st">Sutkalik profil, ulush (00–23)${badge}</p><div class="zn-pr">${ZN_DEFAULTS.profile.map((_, h) => `<label><span>${String(h).padStart(2, '0')}</span><input type="text" inputmode="decimal" data-h="${h}" aria-label="Soat ${h}"></label>`).join('')}</div><p class="zn-e" id="zn_e_profile" role="alert" hidden></p>
+        <button type="button" class="zn-b" data-z="reset">Standart qiymatlar</button></details>
+    </form><div class="zn-right" id="znOut"></div></div>`;
+  root.addEventListener('input', onInput);
+  root.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'znForm') calc(); else ask(root.querySelector('#znAsk').value); });
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-z],[data-m],[data-q],[data-node],[data-iv],[data-seg],[data-add],[data-del],[data-rm]'); if (!b || b.disabled) return;
+    e.stopPropagation(); if (route(b.dataset)) return;
+    if (b.dataset.m) { if (Z.f.mode !== b.dataset.m) { Z.f.mode = b.dataset.m; touched(); sync(); } }
+    else if (b.dataset.q) ask(znQuestions(Z.R)[Number(b.dataset.q)]);
+    else if (b.dataset.z === 'close') zonaClose();
+    else if (b.dataset.z === 'pdf') pdf();
+    else if (b.dataset.z === 'tpl') template();
+    else if (b.dataset.z === 'up') root.querySelector('#znFile').click();
+    else if (b.dataset.z === 'demo') { Z.f = { ...fresh(), name: '«Namuna» MFY', N: '650' }; Z.f.C.secs[0].segs = [znRow('159', '1500')]; clean(); Z.root.querySelector('#znXm').hidden = true; Z.autoName = Z.f.name; sync(); calc(); }
+    else if (b.dataset.z === 'reset') { Z.c = freshC(); touched(); sync(); }
+  });
+  root.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zonaClose(); return; }
+    if (e.key !== 'Tab') return;                                             // фокус ойна ичида қолади
+    const L = [...root.querySelectorAll('button,input,select,summary')].filter(x => !x.disabled && x.offsetParent), a = L[0], z = L[L.length - 1];
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+  });
+  root.querySelector('#znFile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) upload(f); });
+  window.addEventListener('resize', () => { if (!root.hidden) { clearTimeout(Z.rs); Z.rs = setTimeout(draw, 150); } });
+  root.addEventListener('pointermove', tip); root.addEventListener('pointerleave', () => tip(null));
+  document.body.appendChild(root);
+  sync(); draw();
+}
+const clean = () => { Z.autoN = Z.autoName = Z.mfy = ''; Z.pick = null; Z.ps = {}; if (Z.R) Z.stale = true; };
+/** Тасма ва участка қаторларини қайта чизиш; фокус жойида қолади. */
+function band() {
+  const a = document.activeElement, sel = a?.dataset && Z.root.contains(a) ? ['node', 'iv', 'net', 'st', 'g', 'n'].filter(k => a.dataset[k] !== undefined).map(k => `[data-${k}="${a.dataset[k]}"]`)[0] : '';
+  const L = znNetList(S.M, S.results?.[0]), f = Z.f, x = Z.root.querySelector('.zs-l')?.scrollLeft || 0;
+  if (Z.mfy && !L.has(Z.mfy)) Z.mfy = '';
+  Z.root.querySelector('#znBand').innerHTML = znBandHTML({ C: f.C, from: f.from, to: f.to, pick: Z.pick, R: Z.R && !Z.stale ? Z.R : null, mfys: [...L.keys()], mfy: Z.mfy, streets: L.get(Z.mfy) || [] });
+  Z.root.querySelector('#znRows').innerHTML = znRowsHTML(f.C, f.from, f.to, ZN_PIPES, Z.c);
+  Z.root.querySelector('.zs-l').scrollLeft = x;
+  if (sel) Z.root.querySelector(sel)?.focus({ preventScroll: true });
+}
+/** Оралиқ ўзгарди: кириш босими шу нуқтаники — аввалгиси эслаб қолинади; тармоқдан — ҳисобий босим, сарф ва хонадонлар. */
+function setIv(a, b) {
+  const f = Z.f, key = () => `${f.from}|${lowIn()}`, was = key(); Z.ps[was] = [f.P1, f.P2];
+  f.from = Math.min(a, b); f.to = Math.max(a, b); Z.pick = null;
+  for (let i = f.from; i < f.to; i++) if (!f.C.src && !f.C.secs[i].segs.length) f.C.secs[i].segs.push(znRow());
+  if (key() !== was) {
+    const n = f.C.nodes[f.from], p = Z.ps[key()];
+    [f.P1, f.P2] = p || [f.C.src && n.P > 0 ? znS(Math.round(n.P * pk() * 1e3) / 1e3) : n.Pset || '', ''];
+  }
+  fromNet(); touched(); sync();
+}
+function fromNet() {
+  const f = Z.f, n = f.C.nodes[f.to]; if (!f.C.src) return;
+  if (n.Q > 0) { f.mode = 'Q'; f.Q = znS(Math.round(n.Q * 100) / 100); }
+  f.N = n.N > 0 ? String(Math.round(n.N)) : ''; Z.autoN = f.N;
+}
+/** Тармоқдан кўча занжири. */
+function loadStreet(sid) {
+  const f = Z.f; if (!sid) { if (f.C.src) { f.C = znChain0(); Z.ps = {}; f.from = 0; f.to = 1; f.P1 = '4'; f.P2 = '2'; touched(); sync(); } return; }
+  const C = znNetChain(S.M, S.results?.[0], sid); if (!C || C.nodes.length < 2) { toast('Bu koʻchaning GTS dan yoʻli topilmadi', 6000); return; }
+  f.C = C; Z.ps = {}; Z.pick = null; f.from = C.nodes.length - 2; f.to = C.nodes.length - 1; f.P1 = f.P2 = '';
+  const n = C.nodes[f.from]; if (n.P > 0) f.P1 = znS(Math.round(n.P * pk() * 1e3) / 1e3);
+  if (!f.name.trim() || f.name === Z.autoName) f.name = Z.autoName = C.title.slice(0, 120);
+  fromNet(); touched(); sync();
+}
+/** Схема ва участка тугмалари; бажарилса — true. */
+function route(D) {
+  const f = Z.f, C = f.C, two = s => s.split(':').map(Number);
+  if (D.node !== undefined) { const i = Number(D.node); if (Z.pick === null) Z.pick = i; else if (Z.pick === i) Z.pick = null; else { setIv(Z.pick, i); return true; } band(); return true; }
+  if (D.iv) { setIv(...two(D.iv)); return true; }
+  if (D.seg) { const [i, j] = two(D.seg); if (i < f.from || i >= f.to) setIv(i, i + 1); const el = Z.root.querySelector(`#zn_L_${i}_${j}`); el.focus(); el.select(); return true; }
+  if (D.add !== undefined) { const i = Number(D.add); if (i < f.from || i >= f.to) { setIv(i, i + 1); if (C.secs[i].segs.length) { Z.root.querySelector(`#zn_L_${i}_0`).focus(); return true; } } const g = C.secs[i].segs, p = g[g.length - 1]; g.push(p ? znRow(p.D, '', p.Q, p.din, p.pe) : znRow()); touched(); band(); Z.root.querySelector(`#zn_L_${i}_${g.length - 1}`).focus(); return true; }
+  if (D.del) { const [i, j] = two(D.del); C.secs[i].segs.splice(j, 1); touched(); band(); return true; }
+  if (D.rm) {                                                              // схемада бу ростлагич йўқ: икки бўлим битта бўлади
+    const i = Number(D.rm), a = C.secs[i - 1], b = C.secs[i];
+    C.nodes.splice(i, 1); C.secs.splice(i - 1, 2, { st: a.st, segs: [...a.segs, ...b.segs] }); if (f.to >= i) f.to = Math.max(f.from + 1, f.to - 1); Z.ps = {}; touched(); sync(); return true;
+  }
+  return false;
+}
+/** Майдонларни ҳолатдан тўлдириш. */
+function sync() {
+  const q = s => Z.root.querySelector(s);
+  const low = lowIn(), U = znUnit(low); band();
+  q('#znPl').textContent = `Kirish bosimi P1 → P2, ${U}`;
+  Z.root.querySelectorAll('[data-r]').forEach(el => { [el.min, el.max, el.step] = low ? [10, 500, 5] : [0.1, 12, 0.1]; });
+  q('#zn_P1').placeholder = low ? '300' : '4'; q('#zn_P2').placeholder = low ? '200' : '2';
+  Z.root.querySelectorAll('[data-k]').forEach(el => { el.value = Z.f[el.dataset.k]; });
+  Z.root.querySelectorAll('[data-c]').forEach(el => { el.value = Z.c[el.dataset.c]; });
+  Z.root.querySelectorAll('[data-h]').forEach(el => { el.value = Z.c.profile[el.dataset.h]; });
+  Z.root.querySelectorAll('[data-r]').forEach(el => { const v = znNum(Z.f[el.dataset.r]); if (v > 0) el.value = v; });
+  Z.root.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === Z.f.mode)));
+  const N = Z.f.mode === 'N'; q('#zn_N').hidden = !N; q('#zn_Q').hidden = N;
+  q('#znNl').textContent = N ? 'Xonadonlar soni' : 'Maksimal sarf, nm³/soat'; q('#znNl').closest('label').htmlFor = N ? 'zn_N' : 'zn_Q';
+  hintN();
+}
+function hintN() {
+  const n = znNum(Z.f.N), k = consts().qHome, el = Z.root.querySelector('#znNh');
+  el.innerHTML = Z.f.mode === 'N' ? `Maksimal sarf: ${n > 0 && k > 0 ? `${znF(n * k, 0)} nm³/soat` : `soni × ${esc1(Z.c.qHome)}`}${badge}` : '';
+  const cnt = zones().size; Z.root.querySelector('#znZh').textContent = cnt ? (Z.f.C.src ? 'Uchastkalar, bosim va sarf tarmoqdan olindi' : Z.autoN ? 'Xonadonlar soni tarmoqdan olindi' : `Yuklangan tarmoqda ${cnt} ta hudud: roʻyxatdan tanlash mumkin`) : '';
+}
+function onInput(e) {
+  const el = e.target, D = el.dataset;
+  if (D.r) { Z.f[D.r] = znS(Number(el.value)); Z.root.querySelector(`#zn_${D.r}`).value = Z.f[D.r]; }
+  else if (D.k) {
+    Z.f[D.k] = el.value;
+    if (D.k === 'P1' || D.k === 'P2') { const v = znNum(el.value); if (v > 0) Z.root.querySelector(`[data-r="${D.k}"]`).value = v; }
+    if (D.k === 'N') Z.autoN = '';
+    if (D.k === 'name') {                                                    // тармоқдаги ҳудуд танланса — хонадонлар сони ҳам
+      const n = zones().get(el.value.trim());
+      if (n > 0 && (!Z.f.N || Z.f.N === Z.autoN)) { Z.f.N = Z.autoN = String(Math.round(n)); Z.root.querySelector('#zn_N').value = Z.f.N; }
+    }
+  } else if (D.g) {
+    const [i, j, k] = D.g.split(':'), g = Z.f.C.secs[i].segs[j]; if (k === 'D' && !el.value) return;
+    g[k] = el.value; if (k === 'D') { g.din = ''; g.pe = ''; } clearTimeout(Z.bt); Z.bt = setTimeout(() => { if (Z.root.contains(el)) redrawBand(); }, 250);
+  } else if (D.n) { const [i, k] = D.n.split(':'); Z.f.C.nodes[i][k] = el.value; }
+  else if (D.st !== undefined) {
+    const i = Number(D.st), C = Z.f.C, was = znLow(C, i), inWas = lowIn(); C.secs[i].st = el.value; const now = znLow(C, i);
+    if (was !== now) {                                                     // бирлик алмашди — сон ҳам ўтказилади
+      const k = now ? 1e4 : 1e-4, cv = s => { const v = znNum(s); return Number.isFinite(v) ? znS(Math.round(v * k * 1e6) / 1e6) : s; };
+      C.nodes[i].Pset = cv(C.nodes[i].Pset); if (C.nodes[i + 1].t === 'END') C.nodes[i + 1].lim = cv(C.nodes[i + 1].lim);
+      if (inWas !== lowIn()) { Z.f.P1 = cv(Z.f.P1); Z.f.P2 = cv(Z.f.P2); } Z.ps = {};
+    }
+    touched(); sync(); return;
+  } else if (D.net === 'm') { Z.mfy = el.value; band(); return; }
+  else if (D.net === 's') { loadStreet(el.value); return; }
+  else if (D.c) { Z.c[D.c] = el.value; if (D.c === 'Pmin' || D.c === 'PminLow') redrawLim(); }
+  else if (D.h !== undefined) Z.c.profile[D.h] = el.value;
+  else return;
+  hintN(); touched();
+}
+/** Фақат тасма (қаторлар ёзилаётган пайтда тегилмайди). */
+function redrawBand() { const rows = Z.root.querySelector('#znRows'), keep = [...rows.childNodes]; band(); rows.replaceChildren(...keep); }
+const redrawLim = () => Z.root.querySelectorAll('[id^=zn_lim_]').forEach(el => { const i = Number(el.id.slice(7)); el.placeholder = Z.f.C.nodes[i].t === 'END' && znLow(Z.f.C, i - 1) ? Z.c.PminLow : Z.c.Pmin; });
+/** Маълумот ўзгарди: эски натижа белгиланади, PDF ёпилади. */
+function touched() {
+  if (!Z.root.querySelector('#znXm').classList.contains('bad')) Z.root.querySelector('#znXm').hidden = true;
+  if (Object.keys(Z.errs || {}).length) showErrors(znValidate(input(), consts()));
+  if (!Z.R || Z.stale) return;
+  Z.stale = true; draw(); redrawBand();
+}
+/** Хато калити → майдон id си: бўлим рақами оралиқ бошидан саналади. */
+const errId = k => k.replace(/^([LDq]):(\d+):(\d+)$/, (_, a, i, j) => `${a}_${Number(i) + Z.f.from}_${j}`).replace(/^Pset:(\d+)$/, (_, i) => `Pset_${Number(i) + Z.f.from}`).replace(/^lim:(\d+)$/, (_, i) => `lim_${Number(i) + Z.f.from + 1}`);
+function showErrors(errors) {
+  const errs = Object.fromEntries(Object.entries(errors).map(([k, t]) => [errId(k), t]));
+  Z.errs = errs;
+  Z.root.querySelectorAll('.zn-e').forEach(p => { const k = p.id.slice(5); p.textContent = errs[k] || ''; p.hidden = !errs[k]; const i = Z.root.querySelector(`#zn_${k}`); if (i) { i.classList.toggle('bad', !!errs[k]); if (errs[k]) { i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', p.id); } else i.removeAttribute('aria-invalid'); } });
+}
+function calc() {
+  const R = znCalc(input(), consts());
+  showErrors(R.ok ? {} : R.errors);
+  if (!R.ok) {
+    const k = errId(Object.keys(R.errors)[0]), el = Z.root.querySelector(k === 'profile' ? '[data-h]' : k === 'route' ? '[data-iv]' : `#zn_${k}`);
+    if (el?.closest('details')) el.closest('details').open = true;
+    el?.focus(); return;
+  }
+  Z.R = R; Z.stale = false; Z.chat = []; draw(); redrawBand();
+  Z.root.querySelector('#znOut').scrollTop = 0;
+}
+function ask(text) {
+  const t = String(text || '').trim().slice(0, 300); if (!t || !Z.R) return;
+  Z.chat.push([t, znAnswer(t, Z.R)]); if (Z.chat.length > 30) Z.chat.shift();
+  drawChat(); const i = Z.root.querySelector('#znAsk'); i.value = ''; i.focus({ preventScroll: true });
+}
+async function pdf() {
+  if (!Z.R || Z.stale || Z.busy) return;
+  Z.busy = true;
+  try {
+    const t0 = performance.now(), ids = ['gaz-font-sans', 'gaz-font-sans-bold'];
+    await Promise.all(ids.map(loadBlock));
+    const [regular, bold] = ids.map(i => blockText(i).trim()), jsPDF = window.jspdf?.jsPDF;
+    if (!jsPDF || !regular || !bold) throw new Error('PDF kutubxonasi yoki shrifti yuklanmagan');
+    const now = new Date(), blob = znPdf(Z.R, { jsPDF, fonts: { regular, bold }, now }).output('blob');
+    Z.pdfMs = performance.now() - t0;
+    if (await saveFile(znPdfName(now), blob) !== false) toast(`Tayyor: ${znPdfName(now)}`, 5000);
+  } catch (e) { toast(`PDF tayyorlanmadi: ${e?.message || e}`, 8000); } finally { Z.busy = false; }
+}
+
+/** Excel шаблони (скелет) ва тўлдирилган файл. */
+async function template() {
+  try { const t = znXlTemplate(); if (await saveFile(t.name, new Blob([t.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })) !== false) toast(`Tayyor: ${t.name}`, 5000); } catch (e) { toast(`Shablon tayyorlanmadi: ${e?.message || e}`, 8000); }
+}
+async function upload(file) {
+  let X; try { X = znXlRead(await readWorkbookFile(file)); } catch (e) { X = { ok: false, errors: [String(e?.message || e)] }; }
+  const el = Z.root.querySelector('#znXm'); el.hidden = false; el.classList.toggle('bad', !X.ok);
+  if (!X.ok) { el.innerHTML = `<b>${esc1(file.name)}: ${X.errors.length} ta xato. Maʼlumot oʻzgartirilmadi.</b><ul>${X.errors.slice(0, 40).map(t => `<li>${esc1(t)}</li>`).join('')}</ul>`; return; }
+  const C = freshC();
+  Z.f = X.f; clean(); Z.c = { ...C, ...Object.fromEntries(Object.entries(X.c).filter(([, v]) => v !== '')), profile: C.profile.map((v, i) => X.profile[i] || v) };
+  el.innerHTML = `<b>${esc1(file.name)} yuklandi, hisob bajarildi.</b>`;
+  sync(); calc();
+}
+
+// ── ўнг панель ──
+const ML = 46, MR = 6, MT = 22, MB = 24;
+function svg(kind) {
+  const ow = Z.root.querySelector('#znOut').clientWidth - 40, VW = Math.round(Math.min(1100, Math.max(280, window.innerWidth <= 700 ? ow - 30 : (ow - 12) / 2 - 30))), VH = Math.round(Math.max(190, VW * 0.4));   // 1 бирлик = 1 px: ёзув ҳар экранда бир хил ўлчамда
+  const R = Z.R, cw = (VW - ML - MR) / 24, X = i => ML + cw * (i + 0.5), H = VH - MT - MB, p = kind === 'p';
+  const kP = R?.r2.low ? 1e4 : 1, sc = a => a.map(v => (v === null ? null : v * kP)), e1 = R && sc(R.r1.pend), e2 = R && sc(R.r2.pend), lim = R && R.crit.lim * kP, pv = R && p ? [...e1, ...e2].filter(v => v !== null) : [];
+  const A = znAxis(R ? (p ? [...pv, lim, lim * 1.5] : R.r2.real) : p ? [4] : [1000]), Y = v => MT + H - (v - A.lo) / (A.hi - A.lo) * H;
+  const line = (v, c) => { let d = ''; v.forEach((y, i) => { if (y !== null) d += `${i && v[i - 1] !== null ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(y).toFixed(1)}`; }); return `<path d="${d}" class="${c}"/>${v.map((y, i) => (y === null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="2.4" class="${c}d"/>`)).join('')}`; };
+  let b = '';
+  if (R && p) b += R.r2.otsos.map((o, i) => (o ? `<rect x="${(ML + cw * i).toFixed(1)}" y="${MT}" width="${(cw + 0.3).toFixed(1)}" height="${H}" class="zn-zone"/>` : '')).join('');
+  b += A.ticks.map(t => `<line x1="${ML}" x2="${VW - MR}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" class="${Math.abs(t) < 1e-9 ? 'zn-ax' : 'zn-gr'}"/>${R ? `<text x="${ML - 7}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end">${znF(t, A.dig)}</text>` : ''}`).join('');
+  b += Array.from({ length: 12 }, (_, i) => `<text x="${X(i * 2).toFixed(1)}" y="${VH - 8}" text-anchor="middle">${String(i * 2).padStart(2, '0')}</text>`).join('');
+  b += `<text x="2" y="11">${p ? znUnit(R?.r2.low) : 'nm³/soat'}</text>`;
+  if (R && p) b += `<line x1="${ML}" x2="${VW - MR}" y1="${Y(lim).toFixed(1)}" y2="${Y(lim).toFixed(1)}" class="zn-lim"/>${line(e1, 'zn-l1')}${line(e2, 'zn-l2')}`;
+  if (R && !p) b += R.q.map((q, i) => `<rect x="${(X(i) - cw * 0.36).toFixed(1)}" y="${Y(q).toFixed(1)}" width="${(cw * 0.72).toFixed(1)}" height="${(Y(0) - Y(q)).toFixed(1)}" class="zn-nom"/>`).join('') + line(R.r2.real, 'zn-l2');
+  if (R) b += Array.from({ length: 24 }, (_, i) => `<rect x="${(ML + cw * i).toFixed(1)}" y="${MT}" width="${cw.toFixed(1)}" height="${H}" class="zn-hit" data-tip="${i}"/>`).join('');
+  return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${p ? 'Quvur oxiridagi bosim, 24 soat' : 'Nominal va real gaz sarfi, 24 soat'}">${b}</svg>`;
+}
+const kpi = (t, v, s, cls = '') => `<div class="zn-k ${cls}"><span>${t}</span><b>${v}</b><small>${s}</small></div>`;
+function kpis(R) {
+  if (!R) return kpi('Gaz zaxirasi kamayishi', '—', 'ΔV, nm³') + kpi('Oʻtkazuvchanlik potensiali', '—', 'Δ(P²) pasayishi') + kpi('Otsos davomiyligi', '—', 'soat/sutka') + kpi('Ortiqcha gaz sarfi', '—', 'nm³/sutka va oy');
+  const { r1, r2 } = R;
+  return kpi('Gaz zaxirasi kamayishi', `${znF(R.dV)} <i>nm³</i>`, `${znF(r1.V)} → ${znF(r2.V)} nm³, −${znF(R.dVpct, 1)} %`)
+    + kpi('Oʻtkazuvchanlik potensiali', R.ratio === null ? 'yoʻq' : `${znF(R.ratio)} <i>marta past</i>`, `Δ(P²): ${znF(r1.dP2, R.low ? 4 : 2)} → ${znF(r2.dP2, R.low ? 4 : 2)}`)
+    + (r2.hours ? kpi('Otsos davomiyligi', `${r2.hours} <i>soat/sutka</i>`, `${R.S.length > 1 ? `${znPlace(R)}: ` : 'Eng past bosim: '}${znMinU(r2)}. Bufer: ${znTauTxt(r2)}${badge}`, 'red') : kpi('Otsos davomiyligi', '<em>Otsos aniqlanmadi</em>', `${R.S.length > 1 ? `${znPlace(R)}: ` : 'Eng past bosim: '}${znMinU(r2)}`, 'ok'))
+    + kpi('Ortiqcha gaz sarfi', `${r2.extra > 0 ? '+' : ''}${znF(r2.extra, 0)} <i>nm³/sutka</i>`, r2.hours ? `+${znF(r2.extraPct, 1)} %, oyiga +${znF(r2.monthExtra, 0)} nm³${badge}` : `Oyiga 0 nm³. Sutkalik sarf ${znF(r2.day, 0)} nm³`, r2.hours ? 'red' : '');
+}
+const segName = (R, i) => { const [a] = R.d.iv.split(' → '); return `${i ? R.S[i - 1].toName : a} → ${R.S[i].toName}`; };
+const tbl = (head, rows) => `<div class="zn-tw"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(x => `<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function draw() {
+  const R = Z.R, el = Z.root.querySelector('#znOut'), leg = (c, t) => `<span><i class="${c}"></i>${t}</span>`, T = R && znTable(R);
+  const open = new Set([...el.querySelectorAll('details[open]')].map(d => d.dataset.d));
+  Z.root.querySelector('.zn-pdf').disabled = !R || Z.stale;
+  el.classList.toggle('stale', Z.stale);
+  el.innerHTML = `${Z.stale ? '<p class="zn-note" role="status">Maʼlumot oʻzgardi. «Hisoblash» tugmasini qayta bosing.</p>' : ''}<div class="zn-ks">${kpis(R)}</div>
+    <div class="zn-2"><section class="zn-c"><h3>${znPTitle(R)}, 24 soat</h3>${svg('p')}<div class="zn-lg">${R ? leg('a', `P1 = ${znIn(R, R.d.P1)}`) + leg('b', `P2 = ${znIn(R, R.d.P2)}`) + leg('d', `chegara ${znP(R.crit.lim, R.r2.low, R.r2.low ? 0 : 2)}`) + (R.r2.hours ? leg('z', `otsos: ${znSpans(R.r2.otsos)}`) : '<span>Otsos aniqlanmadi</span>') + (znSame(R) ? `<span>${ZN_SAME}</span>` : '') : '<span>Hisobdan keyin chiziladi</span>'}</div></section>
+      <section class="zn-c"><h3>Nominal va real gaz sarfi</h3>${svg('q')}<div class="zn-lg">${R ? leg('n', 'nominal sarf') + leg('b', R.r2.hours ? `real sarf, P2 = ${znIn(R, R.d.P2)}` : 'real sarf (nominalga teng)') : '<span>Hisobdan keyin chiziladi</span>'}</div></section></div>
+    <div class="zn-2"><section class="zn-c zn-con"><h3>Yordamchi xulosasi</h3>${R ? znConclusion(R).map(([h, t]) => `<p><b>${h}.</b> ${esc1(t)}</p>`).join('') : '<ol><li>Chapda 5 ta maydonni toʻldiring.</li><li>«Hisoblash» tugmasini bosing.</li><li>Natijani koʻring va PDF hisobotni yuklab oling.</li></ol><p>Sinab koʻrish uchun «Namuna» tugmasini bosing.</p>'}</section>
+      <section class="zn-c zn-chat"><h3>Savol-javob</h3><div class="zn-log" id="znLog" role="log" aria-live="polite"></div><div class="zn-qs">${(R ? znQuestions(R) : ZN_QUESTIONS).map((q, i) => `<button type="button" data-q="${i}"${R ? '' : ' disabled'}>${q}</button>`).join('')}</div>
+        <form class="zn-ask"><input type="text" id="znAsk" maxlength="300" autocomplete="off" aria-label="Savol" placeholder="Savol yozing"${R ? '' : ' disabled'}><button type="submit" class="zn-b"${R ? '' : ' disabled'}>Soʻrash</button></form></section></div>
+    ${R ? `<details class="zn-d" data-d="t"><summary>P1 va P2 taqqosi</summary>${tbl(T.head, T.rows)}</details>
+      <details class="zn-d" data-d="s"><summary>Nuqtalar va uchastkalar: ${znRoute(R)}</summary>${tbl(ZN_PT_HEAD, znPoints(R))}${tbl(['Uchastka', 'Ichki Ø, mm', 'Uzunligi, m', 'Pik sarf, nm³/soat', 'Bosim'], R.S.flatMap((s, i) => s.pipes.map(p => [`${esc1(segName(R, i))}, ${znPipe(p)}`, znF(p.din * 1000, 1), znF(p.L, 1), znF(R.Qmax * p.k, 1), { high: 'yuqori', mid: 'oʻrta', low: 'past' }[s.st] || ''])))}</details>
+      <details class="zn-d" data-d="h"><summary>Soatlik natijalar, P2 = ${znIn(R, R.d.P2)} ${znUnit(R.low)}</summary>${tbl(['Soat', 'Nominal sarf, nm³/soat', `${R.S.length > 1 ? znPlace(R) : 'Oxiridagi'} bosim${R.S.length > 1 ? 'i' : ''}, ${znUnit(R.r2.low)}`, 'Holat', 'Real sarf, nm³/soat'], R.q.map((q, h) => [`${String(h).padStart(2, '0')}:00`, znF(q, 0), R.r2.pend[h] === null ? 'toʻliq otsos' : znP(R.r2.pend[h], R.r2.low), R.r2.otsos[h] ? 'otsos' : R.r2.reheat[h] ? 'qayta isitish' : 'meʼyorda', znF(R.r2.real[h], 0)]))}</details>
+      <details class="zn-d" data-d="a"><summary>Qabul qilingan qiymatlar${badge}</summary><ul>${znAssumptions(R.c, R).map(x => `<li>${esc1(x)}</li>`).join('')}</ul></details>` : ''}<div class="zn-tip" id="znTip" hidden></div>`;
+  for (const k of open) { const d = el.querySelector(`[data-d="${k}"]`); if (d) d.open = true; }
+  drawChat();
+}
+function drawChat() {
+  const log = Z.root.querySelector('#znLog');
+  log.innerHTML = Z.chat.length ? Z.chat.map(([q, a]) => `<p class="q" data-verbatim>${esc1(q)}</p><p class="a">${esc1(a)}</p>`).join('') : `<p class="a">${Z.R ? 'Hisob tayyor. Savolni tanlang yoki yozing.' : 'Hisobdan keyin savol berishingiz mumkin.'}</p>`;
+  log.scrollTop = log.scrollHeight;
+}
+/** График устидаги изоҳ. */
+function tip(e) {
+  const t = Z.root.querySelector('#znTip'), h = e?.target?.closest?.('[data-tip]'); if (!t) return;
+  if (!h || !Z.R) { t.hidden = true; return; }
+  const i = Number(h.dataset.tip), { r1, r2, q, d } = Z.R, pv = r => (r.pend[i] === null ? 'toʻliq otsos' : `${znP(r.pend[i], r2.low)} ${znUnit(r2.low)}`);
+  t.innerHTML = `<b>${String(i).padStart(2, '0')}:00</b>P1 = ${znIn(Z.R, d.P1)}: ${pv(r1)}<br>P2 = ${znIn(Z.R, d.P2)}: ${pv(r2)}<br>Nominal: ${znF(q[i], 0)} nm³/soat<br>Real (P2): ${znF(r2.real[i], 0)} nm³/soat${r2.otsos[i] ? '<br><strong>Otsos</strong>' : r2.reheat[i] ? '<br>Qayta isitish' : ''}`;
+  t.hidden = false;
+  t.style.left = `${Math.min(e.clientX + 14, window.innerWidth - t.offsetWidth - 8)}px`; t.style.top = `${Math.min(e.clientY + 14, window.innerHeight - t.offsetHeight - 8)}px`;
+}
+
+function zonaCss() {
+  if (document.getElementById('znCss')) return;
+  const s = document.createElement('style'); s.id = 'znCss';
+  s.textContent = `#znWin{position:fixed;inset:0;z-index:9500;display:flex;flex-direction:column;background:#0b1730;color:#e8f1ff;font-size:14.5px;line-height:1.45;--a:#4a90e2;--b:#d9780f;--o:#f39222;--ln:#2a4169;--pn:#101f3a}#znWin[hidden],#znWin [hidden]{display:none!important}#znWin:focus{outline:none}#znWin *{box-sizing:border-box}
+#znWin .zn-top{display:flex;align-items:center;gap:14px;padding:10px 20px;background:#081020;border-top:3px solid var(--o);border-bottom:1px solid var(--ln)}#znWin .zn-top img{height:36px;width:auto}#znWin .zn-top h2{flex:1;min-width:0;margin:0;font-size:21px;line-height:1.2;color:#fff}
+#znWin .zn-b{border:1px solid #54709f;background:none;color:#e8f1ff;border-radius:4px;padding:8px 14px;font-weight:600;font-size:14px;box-shadow:none}#znWin .zn-b:hover:not(:disabled){border-color:#fff}#znWin .zn-pdf{justify-content:center;background:var(--o);border-color:var(--o);color:#1a0e00;font-weight:700}#znWin .zn-pdf:disabled{background:none;border-color:#54709f;color:#b9c9e6}
+#znWin .zn-main{flex:1;min-height:0;display:grid;grid-template-columns:30% minmax(0,1fr)}#znWin .zn-left{overflow:auto;padding:16px 20px 20px;background:#081020;border-right:1px solid var(--ln)}#znWin .zn-right{overflow:auto;padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px;position:relative}
+#znWin .zn-f{margin:0 0 13px}#znWin .zn-f>label{display:flex;align-items:center;gap:9px;margin:0 0 6px;font-size:15px;font-weight:700;color:#fff}#znWin .zn-f>label i{flex:none;font-style:normal;color:var(--o);font-size:19px;line-height:1}
+#znWin input[type=text],#znWin select{height:40px;font-size:16px;font-weight:600;color:#fff;background:#16274a;border:1px solid #3d5684;border-radius:4px;padding:0 11px}#znWin input::placeholder{color:#8fa4cb;font-weight:400}#znWin input.bad{border-color:#ff7a70}#znWin :is(input,select,button,summary):focus-visible{outline:2px solid var(--o);outline-offset:1px}
+#znWin .zn-h{display:block;margin-top:4px;font-size:13px;color:#b9c9e6}#znWin .zn-h:empty{display:none}#znWin .zn-e{margin:4px 0 0;font-size:13.5px;font-weight:600;color:#ff9d95}
+#znWin .zn-p{display:grid;grid-template-columns:24px minmax(0,1fr) 74px;gap:10px;align-items:center;margin-top:6px}#znWin .zn-p span{font-weight:700;color:#dfe8fa}#znWin .zn-p input[type=range]{padding:0;border:0;background:none;accent-color:var(--o);height:24px}#znWin .zn-p input[type=text]{text-align:right;height:36px}
+#znWin .zn-seg{display:grid;grid-template-columns:1fr 1fr;margin-bottom:7px;border:1px solid #3d5684;border-radius:4px;overflow:hidden}#znWin .zn-seg button{justify-content:center;border:0;border-radius:0;background:none;color:#b9c9e6;padding:7px 4px;box-shadow:none}#znWin .zn-seg button[aria-pressed=true]{background:#2a4a80;color:#fff}
+#znWin .zn-go{display:flex;gap:10px;margin:16px 0}#znWin .zn-calc{flex:1;justify-content:center;height:46px;font-size:17px;font-weight:800;color:#1a0e00;background:var(--o);border:0;border-radius:4px;box-shadow:none}#znWin .zn-calc:hover{background:#ffa53d}
+#znWin .zn-xl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:-4px 0 16px}#znWin .zn-xl button{justify-content:center;padding:8px 6px;font-size:13.5px}#znWin .zn-xm{margin:0 0 14px;padding:9px 12px;max-height:40vh;overflow:auto;font-size:13.5px;background:#12352a;border-left:3px solid #5fd6a0;overflow-wrap:anywhere}#znWin .zn-xm.bad{background:#3b1d24;border-color:#ff7a70}#znWin .zn-xm ul{margin:6px 0 0;padding-left:18px}
+#znWin summary{margin:0;padding:9px 0;font-size:15.5px;font-weight:700;color:#fff;cursor:pointer}#znWin .zn-set{border-top:1px solid var(--ln)}#znWin .zn-sg{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:11px 12px}#znWin .zn-s{display:flex;flex-direction:column;justify-content:space-between;font-size:13px;font-weight:600;color:#d5e0f5}#znWin .zn-s b{display:flex;align-items:center;gap:6px;margin-top:4px}#znWin .zn-s input{height:34px;font-size:14.5px}#znWin .zn-s u{text-decoration:none;font-weight:400;font-size:12px;white-space:nowrap;color:#b9c9e6}
+#znWin .zn-tx{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid #c98a3e;border-radius:3px;font-size:11.5px;font-style:normal;font-weight:600;line-height:16px;color:#ffc68a;vertical-align:middle}#znWin .zn-st{margin:15px 0 6px;font-size:13.5px;font-weight:700}#znWin .zn-pr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}#znWin .zn-pr label{font-size:11.5px;color:#b9c9e6}#znWin .zn-pr input{height:30px;padding:0 4px;font-size:12.5px;text-align:center}
+#znWin .zn-ks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}#znWin .zn-k{padding:12px 14px;background:var(--pn);border:1px solid var(--ln);border-top:3px solid #54709f}#znWin .zn-k span{display:block;font-size:13.5px;font-weight:600;color:#d5e0f5}#znWin .zn-k>b{display:block;margin:5px 0 3px;font-size:27px;line-height:1.12;color:#fff;font-variant-numeric:tabular-nums}#znWin .zn-k i{font-style:normal;font-size:14px;font-weight:600;color:#b9c9e6}#znWin .zn-k>b em{font-style:normal;font-size:20px;color:#5fd6a0}#znWin .zn-k small{display:block;font-size:13px;color:#b9c9e6}#znWin .zn-k.red{border-top-color:#ff7a70}#znWin .zn-k.red>b{color:#ff9d95}#znWin .zn-k.ok{border-top-color:#5fd6a0}
+#znWin .zn-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1 0 auto}#znWin .zn-c{display:flex;flex-direction:column;min-width:0;padding:12px 14px;background:var(--pn);border:1px solid var(--ln)}#znWin h3{margin:0 0 8px;font-size:17px;color:#fff}#znWin svg{display:block;width:100%;height:auto}
+#znWin svg text{fill:#c8d6f0;font-size:12px}#znWin .zn-gr{stroke:#253c65}#znWin .zn-ax{stroke:#7f95bd}#znWin .zn-lim{stroke:#ff7a70;stroke-width:1.6;stroke-dasharray:5 4}#znWin .zn-zone{fill:#ff5a50;opacity:.24}#znWin .zn-nom{fill:#5f7bab}#znWin .zn-hit{fill:transparent}#znWin .zn-hit:hover{fill:rgba(255,255,255,.07)}#znWin .zn-l1,#znWin .zn-l2{fill:none;stroke:var(--a);stroke-width:2.2;stroke-linejoin:round}#znWin .zn-l2{stroke:var(--b)}#znWin .zn-l1d{fill:var(--a)}#znWin .zn-l2d{fill:var(--b)}
+#znWin .zn-lg{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;font-size:13px;color:#d5e0f5}#znWin .zn-lg i{display:inline-block;width:16px;height:3px;margin-right:6px;vertical-align:middle;background:var(--a)}#znWin .zn-lg .b{background:var(--b)}#znWin .zn-lg .d{height:0;border-top:2px dashed #ff7a70;background:none}#znWin .zn-lg .z{height:11px;background:#7b3340}#znWin .zn-lg .n{height:11px;background:#5f7bab}
+#znWin .zn-con p{margin:0 0 9px;font-size:15px;line-height:1.5}#znWin .zn-con p b{color:#ffb765}#znWin .zn-con ol{margin:0 0 10px;padding-left:20px;font-size:16px;line-height:1.8}
+#znWin .zn-log{flex:1 1 110px;min-height:96px;max-height:230px;overflow:auto;display:flex;flex-direction:column;gap:7px}#znWin .zn-log p{margin:0;padding:8px 11px;max-width:94%;font-size:14.5px;overflow-wrap:anywhere}#znWin .zn-log .q{align-self:flex-end;background:#2a4a80}#znWin .zn-log .a{align-self:flex-start;background:#1a2d52;border-left:3px solid var(--o)}
+#znWin .zn-qs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}#znWin .zn-qs button{padding:5px 9px;font-size:13px;font-weight:500;white-space:normal;text-align:left;color:#dfe8fa;background:none;border:1px solid #3d5684;border-radius:4px;box-shadow:none}#znWin .zn-qs button:hover:not(:disabled){border-color:var(--o)}#znWin .zn-ask{display:flex;gap:8px}#znWin .zn-ask input{flex:1}
+#znWin .zn-d{border-top:1px solid var(--ln)}#znWin .zn-tw{overflow:auto;max-height:50vh}#znWin table{width:100%;border-collapse:collapse;font-size:14.5px}#znWin th{position:sticky;top:0;background:#1b3560;color:#fff;text-align:right;padding:8px 10px}#znWin td{text-align:right;padding:7px 10px;border-bottom:1px solid var(--ln);font-variant-numeric:tabular-nums}#znWin :is(th,td):first-child{text-align:left}#znWin .zn-d ul{margin:0 0 10px;padding-left:20px;columns:2}
+#znWin .zn-note{margin:0;padding:10px 14px;background:#3a2a12;border-left:3px solid var(--o);font-weight:600}#znWin .stale :is(.zn-ks,.zn-2,.zn-d){opacity:.45}#znWin .zn-tip{position:fixed;z-index:5;pointer-events:none;padding:8px 11px;background:#081020;border:1px solid #54709f;font-size:13px;line-height:1.5;white-space:nowrap}#znWin .zn-tip b{display:block}#znWin .zn-tip strong{color:#ff9d95}
+@media (max-width:1400px){#znWin .zn-k>b{font-size:23px}#znWin .zn-k>b em{font-size:17px}#znWin .zn-k{padding:10px 11px}}
+@media (max-width:1000px){#znWin .zn-main{display:block;overflow:auto}#znWin .zn-left,#znWin .zn-right{overflow:visible;border:0}#znWin .zn-ks{grid-template-columns:1fr 1fr}}
+@media (max-width:700px){#znWin .zn-2{grid-template-columns:minmax(0,1fr)}#znWin .zn-top{flex-wrap:wrap;padding:8px 12px}#znWin .zn-top img{display:none}#znWin .zn-top h2{flex:1 1 100%;font-size:18px}#znWin .zn-pdf{flex:1}#znWin .zn-d ul{columns:1}#znWin .zn-left,#znWin .zn-right{padding:12px}}`;
+  s.textContent += ZN_BAND_CSS; document.head.appendChild(s);
+}
+
+return { zonaState, zonaOpen, zonaClose };
+})();
+const { zonaState, zonaOpen, zonaClose } = __m_app_zona_js;
+
 // ===== app.js =====
 const __m_app_js = (() => {
 // Интерфейс: ишга тушириш ва умумий амаллар.
@@ -84352,7 +85530,7 @@ function applySizing(mode) {
 async function onAction(act, btn = null) {
   // тўқ қобиқ доимий — тугмалар уни ёпмайди (реконструкция ойнаси қобиқ устида очилади)
   // «Реконструкция ва янги қувур гидравлик ҳисоби» — алоҳида ойна; асосий моделдан маълумот олмайди
-  if (act === 'lphOpen') { lphOpen(); return; }
+  if (act === 'lphOpen') { lphOpen(); return; } if (act === 'zonaOpen') { zonaOpen(); return; }
   if (act === 'lphTransfer') { lphTransferCurrent(); return; }   // ойнада тугма йўқ; дастур ичидаги амал (синов)   // «Лойиҳа ва участка ҳисоби» — ягона ойна (app_lph.js): МФЙ / кўча ва тармоқ реконструкцияси
   if (act === 'rekon') { lphOpen('gl'); return; }
   if (act === 'mfyOpen') { lphOpen('mfy'); return; }   // «Кичик участка (МФЙ / кўча) гидравлик ҳисоби» — app_mfy.js   // газ қувури гидравлик ҳисоби модули (эски ойна алмаштирилди)
@@ -85253,7 +86431,7 @@ function init() {
   addEventListener('error', e => { if (e?.message) { console.error('UI error:', e.error || e.message); toast('Кутилмаган хато: ' + String(e.message).slice(0, 160), 7000); } });
   addEventListener('unhandledrejection', e => { const msg = String(e?.reason?.message || e?.reason || ''); if (msg) { console.error('Unhandled rejection:', e.reason); toast('Амал бажарилмади: ' + msg.slice(0, 160), 7000); } });
   window.__gazHandleFile = handleFile;
-  window.__gazOnAction = onAction;          // синовлар учун
+  window.__gazOnAction = onAction; window.__gazZona = zonaState;          // синовлар учун
   window.__gazSystem = systemState;         // синовлар учун: захира нусхалар, тиклаш синови, хизматлар
   window.__gazGuideSteps = () => GUIDE_STEPS.map(s => ({ ...s, title: lat(s.title), where: lat(s.where), do: s.do.map(lat), out: lat(s.out), note: lat(s.note || '') }));   // scripts/build_videos.mjs: субтитрлар
   window.__gazGuideDoc = o => guideDocument({ build: typeof BUILD !== 'undefined' ? BUILD : '', tr: lat, ...(o || {}) });   // scripts/build_manual.mjs: расмли қўлланма
