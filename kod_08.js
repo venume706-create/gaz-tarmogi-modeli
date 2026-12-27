@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.27 20:58';
+const BUILD = '2026.12.27 21:26';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -46021,19 +46021,6 @@ return { doorButton, doorCard, doorSeen, doorReveal };
 })();
 const { doorButton, doorCard, doorSeen, doorReveal } = __m_lph_door_js;
 
-// ===== zona_door.js =====
-const __m_zona_door_js = (() => {
-// «AI-yordamchi: hudud bosimi va otsos tahlili» — бошланғич экрандаги тугма, тармоқ юкланганда — чап менюдаги «Амаллар»да. Услуб — shell.html (.aidoor).
-const AI_ICON = '<svg viewBox="0 0 34 30" fill="none" aria-hidden="true"><path d="M3 3v24h28" stroke="#7f95bd" stroke-width="2" stroke-linecap="round"/><path d="M4 19h27" stroke="#ff8a7a" stroke-width="1.6" stroke-dasharray="3 3"/><path d="M6 8c6 0 6 15 11 15s5-13 14-13" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
-/** Чап меню учун: тармоқ юкланган, бошланғич экран йўқ. */
-const aiMenuButton = () => '<button class="btn" style="grid-column:1/-1" data-act="zonaOpen" title="Hudud bosimi va otsos tahlili: tarmoqdan koʻcha tanlanadi">AI-yordamchi: bosim va otsos</button>';
-/** Бошланғич экран тугмаси: ном икки қаторда. */
-const aiDoorButton = () => `<button type="button" class="aidoor" data-act="zonaOpen" title="AI-yordamchi: hudud bosimi va otsos tahlili — 5 ta maydon, grafiklar va PDF hisobot">${AI_ICON}<span><b>AI-yordamchi:</b> <small>hudud bosimi va otsos tahlili</small></span></button>`;
-
-return { aiMenuButton, aiDoorButton };
-})();
-const { aiMenuButton, aiDoorButton } = __m_zona_door_js;
-
 // ===== netviz_cut.js =====
 const __m_netviz_cut_js = (() => {
 // netviz_cut.js — «Участкалар 2D» схемасида узиш белгилари. Узиш фаол бўлганда: узилган қатор — қизил штрих ва «газсиз
@@ -46435,7 +46422,6 @@ const __m_netviz_js = (() => {
 // топилмайди.
 // МФЙ — ГТС дан масофа бўйича (Excel «3_Кўчалар» J, K: яқиндан узоққа), ГРП — русуми ва амалдаги сарфи, ШРП — русуми ва
 // чиқиш босими, ўрта/паст босим шохлари — қувур кесими каттасидан кичигига.
-
 
 
 
@@ -47683,7 +47669,7 @@ function vizHTML(D, opts = {}) {
     <span class="grp"><button class="btn lite-btn${liteOn() ? ' on' : ''}" data-act="lite" aria-pressed="${liteOn()}" title="Енгил режим (секин компьютер учун): анимациялар ўчади, оғир таҳлил фақат керак бўлганда">⚡ Енгил</button><button class="btn fs-btn" data-act="fullscreen" aria-pressed="false" title="Бутун экран">⛶</button><button class="btn" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button>${doorButton()}</span></div></div>`;
   const ractsHTML = `<div class="racts" role="group" aria-label="Амаллар">${acts}
     <button class="btn" data-act="vizFile" title="Янги Excel файлни юклаш">⬆ Excel юклаш</button>
-    <button class="btn" data-act="open" title="Сақланган лойиҳани (.json) очиш">Очиш</button><button class="btn" data-act="save" title="Лойиҳани .json файлга сақлаш">Сақлаш</button>${opts.start ? '' : aiMenuButton() /* тармоқ юкланса бошланғич экран йўқ — кириш шу ерда */}</div>`;
+    <button class="btn" data-act="open" title="Сақланган лойиҳани (.json) очиш">Очиш</button><button class="btn" data-act="save" title="Лойиҳани .json файлга сақлаш">Сақлаш</button></div>`;
   // чап меню: иш тартиби (қадамлар) ва барча бўлимлар (app.js NAV — бир манба)
   const SP = opts.steps || {};
   const st = (cls, n, t, sub) => `<div class="wst ${cls}"><i>${cls === 'ok' ? '✓' : cls === 'bad' ? '!' : n}</i><div><b>${t}</b>${sub ? `<br>${sub}` : ''}</div></div>`;
@@ -47771,7 +47757,7 @@ function vizHTML(D, opts = {}) {
       <circle cx="300" cy="300" r="34" fill="#0b2a5c" stroke="#19e3ff" stroke-width="4"/><text x="300" y="307" text-anchor="middle" fill="#9ff3ff" font-size="20" font-weight="700">ГТС</text></svg></div>
       <div class="stx"><div class="sk">Гидравлик модель · газ тақсимлаш тармоғи</div><h1>Тармоқ Excel файлини юкланг&nbsp;—<br><span>тармоқ схемаси жонланади</span></h1>
       <p>Дастур ҳар бир кўчадаги босим ва сарфни ҳисоблайди: яшил — газ яхши етади, сариқ — меъёр чегарасида, қизил — газ етмайди. Ҳисобот — PDF ва Excel.</p>
-      <div class="sacts"><button class="btn pri big" data-act="vizFile">⬆ Excel юклаш</button><button class="btn big" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button><button class="btn big" data-act="open">Сақланган лойиҳани очиш</button><button class="btn big" data-act="sampleTour">▶ Намуна тармоқ билан танишиш</button>${aiDoorButton()}${opts.draft ? `<button class="btn big" data-act="restoreDraft">Аввалги лойиҳани тиклаш: ${esc(opts.draft)}</button>` : ''}</div>${doorCard()}${warn}</div></div>`);
+      <div class="sacts"><button class="btn pri big" data-act="vizFile">⬆ Excel юклаш</button><button class="btn big" data-act="tplView" title="Дастурга юкланадиган Excel шаблонини кўриш ва юклаб олиш">📋 Excel шаблони</button><button class="btn big" data-act="open">Сақланган лойиҳани очиш</button><button class="btn big" data-act="sampleTour">▶ Намуна тармоқ билан танишиш</button>${opts.draft ? `<button class="btn big" data-act="restoreDraft">Аввалги лойиҳани тиклаш: ${esc(opts.draft)}</button>` : ''}</div>${doorCard()}${warn}</div></div>`);
   }
   if (!D) return '';
   // мониторинг панели — марказда тармоқ схемаси, ўнгда асосий кўрсаткичлар, хонадонлар ҳолати ва босим профили, пастда
@@ -65096,6 +65082,7 @@ const CAT_HUB = {
   new: ['Янги участка учун диаметр танлаш, оралиқ уланишлар билан', 'Сортамент бўйича'],
   recon: ['Мавжуд қувурни текшириш ва алмаштириш усулини танлаш', 'Қисман ёки тўлиқ'],
   ring: ['Ҳалқали тармоқда оқим тақсимоти ва авария режими', 'Ньютон — Рафсон, N−1'],
+  zona: ['ГТС, ГРП, ШРП ёки хонадон оралиғида: газ захираси, босим етишмаслиги ва сарф ортиши', '24 соатлик режим'],
 };
 /** Тоифа шакли бошида: натижада нима чиқади. */
 const CAT_OUT = {
@@ -65114,7 +65101,7 @@ function hubHTML() {
     <header class="gl-hero"><div><h1>Газ қувури ҳисоби</h1><p>Нимани ҳисоблаш кераклигини танланг. Босим, диаметр ва сарф меъёр бўйича чиқади, натижа PDF ва Excel да сақланади.</p></div>
       <dl class="gl-kpis">${[['projects', 'Лойиҳалар'], ['sessions', 'Хулосалар'], ['norms', 'Норматив реестр']].map(([k, t]) => `<div><dt>${t}</dt><dd data-gls="${k}">—</dd></div>`).join('')}</dl></header>
     <section class="gl-sec"><div class="gl-sech"><h2>Гидравлик ҳисоб</h2></div>
-      <div class="gl-cgrid${U.onMfy ? ' gl-cgrid4' : ''}">${(U.onMfy ? [['mfy', 'МФЙ / кўча локал ҳисоби'], ...GL_CATS] : GL_CATS).map(([k, t], i) => { const [d, f] = CAT_HUB[k] || ['', '']; return `<div class="gl-cell"><button type="button" class="gl-big gl-card${k === 'mfy' ? ' gl-card-mfy' : ''}" data-act="${k === 'mfy' ? 'mfy' : `cat:${k}`}" title="«${esc(t)}» ни очиш"><i aria-hidden="true">${i + 1}</i><b>${esc(t)}</b><small>${esc(d)}</small><span class="gl-go"><em>${esc(f)}</em>${ARROW}</span></button>${hubXl(k, t)}</div>`; }).join('')}</div></section>
+      <div class="gl-cgrid${U.onMfy ? ' gl-cgrid5' : ''}">${(U.onMfy ? [['mfy', 'МФЙ / кўча локал ҳисоби'], ...GL_CATS, ['zona', 'Кириш босими пасайиши таҳлили']] : GL_CATS).map(([k, t], i) => { const [d, f] = CAT_HUB[k] || ['', '']; return `<div class="gl-cell"><button type="button" class="gl-big gl-card${k === 'mfy' ? ' gl-card-mfy' : ''}" data-act="${k === 'mfy' || k === 'zona' ? k : `cat:${k}`}" title="«${esc(t)}» ни очиш"><i aria-hidden="true">${i + 1}</i><b>${esc(t)}</b><small>${esc(d)}</small><span class="gl-go"><em>${esc(f)}</em>${ARROW}</span></button>${hubXl(k, t)}</div>`; }).join('')}</div></section>
     ${gdemBlock()}
     <footer class="gl-foot"><span>Нормалар: ШНҚ 2.04.08-22 · ҚР 05.02-23 · ШНҚ 2.04.12-22</span><span>Ҳисоб усули: ${U.onMfy ? 'кўча участкаси — ШНҚ 2.04.08-22 (3)/(4); қувур ва тармоқ — изотермик оқим, Дарси — Вейсбах, Альтшуль' : 'изотермик оқим, Дарси — Вейсбах, Альтшуль'}</span><span><kbd>Esc</kbd> — ёпиш</span></footer>
   </div>`;
@@ -65221,8 +65208,9 @@ function xlEdit(kind, vals = null) {
 }
 /** Бош экрандаги Excel тугмалари: аввал шу бўлим очилади, кейин амал (МФЙ — ўз ойнасида). */
 function hubDo(cmd, kind, file) {
-  if (cmd === 'hxTpl') { xlDownload(kind); return; }
+  if (cmd === 'hxTpl') { if (kind === 'zona') U.onZona?.('tpl'); else xlDownload(kind); return; }
   if (cmd === 'hxUp') { U.root.querySelector(`[data-xlfile="${kind}"]`)?.click(); return; }
+  if (kind === 'zona') { U.onZona?.('open', file); return; }
   if (kind === 'mfy') { U.onMfy?.(file ? 'file' : 'edit', file); return; }
   if (U.P.cat !== kind) act(`cat:${kind}`);
   if (file) xlLoad(file); else xlEdit(kind);
@@ -65250,6 +65238,7 @@ function act(a) {
     case 'hxTpl': case 'hxUp': case 'hxEd': hubDo(cmd, arg); return;
     case 'xlUp': U.root.querySelector('[data-xlfile]')?.click(); return;
     case 'mfy': U.onMfy?.(); return;
+    case 'zona': U.onZona?.('open'); return;
     case 'gdem': gdemOpen(arg || 'project'); return;
     case 'gdemOn': settingsSet({ enabled: true }); break;
     case 'open': if (U.url) window.open(U.url, '_blank'); return;
@@ -65261,11 +65250,11 @@ function act(a) {
 }
 
 /** Ойнани очиш (асосий менюдаги «Rekonstruksiya hisobi» тугмаси). Қоралама браузер хотирасидан тикланади. */
-function glOpen({ host = null, onClose = null, onResult = null, onMfy = null, onView = null } = {}) {
+function glOpen({ host = null, onClose = null, onResult = null, onMfy = null, onZona = null, onView = null } = {}) {
   if (U.root) { if (host && U.root.parentNode !== host) host.appendChild(U.root); return; }
   const d = lsGet();
   U.P = d?.schema === 'gasline/1' ? d : glBlank(); U.errs = []; U.out = null; U.msg = '';
-  U.embed = !!host; U.onClose = onClose; U.onResult = onResult; U.onMfy = onMfy; U.onView = onView;
+  U.embed = !!host; U.onClose = onClose; U.onResult = onResult; U.onMfy = onMfy; U.onZona = onZona; U.onView = onView;
   const root = U.root = document.createElement('div'); root.id = 'glWin'; if (U.embed) root.classList.add('gl-embed');
   root.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { e.stopPropagation(); act(b.dataset.act); } });
   root.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k) U.shut[e.target.open ? 'delete' : 'add'](k); }, true);
@@ -65345,7 +65334,7 @@ function hubCss() { return `
 #glWin .gl-hero>div{flex:1 1 480px}#glWin .gl-hero h1{margin:0;font-size:clamp(34px,4.2vw,64px);line-height:1.02;color:#fff;font-weight:800;letter-spacing:-.03em}#glWin .gl-hero p{margin:14px 0 0;max-width:760px;font-size:17px;line-height:1.5;color:#d5e0f5}
 #glWin .gl-kpis{display:flex;gap:36px;margin:0}#glWin .gl-kpis dt{font-size:14px;color:#d5e0f5}#glWin .gl-kpis dd{margin:4px 0 0;font-size:30px;line-height:1;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
 #glWin .gl-sech h2{margin:0 0 14px;font-size:24px;line-height:1.2;font-weight:700;color:#fff}
-#glWin .gl-sec{flex:3 0 auto;display:flex;flex-direction:column}#glWin .gl-cgrid{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:repeat(4,minmax(0,1fr))}
+#glWin .gl-sec{flex:3 0 auto;display:flex;flex-direction:column}#glWin .gl-cgrid{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}#glWin .gl-cgrid.gl-cgrid5{grid-template-columns:repeat(5,minmax(0,1fr))}
 #glWin .gl-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:10px;min-width:0;min-height:230px;padding:24px 24px 20px;border:0;border-radius:4px;background:#1f3f73;color:#fff;text-align:left;white-space:normal;overflow-wrap:break-word;cursor:pointer;font-family:inherit;transition:background .14s,color .14s}
 #glWin .gl-cell{display:flex;flex-direction:column;min-width:0}#glWin .gl-cell .gl-card{flex:1;border-radius:4px 4px 0 0}#glWin .gl-cx{display:grid;gap:1px;background:#0d1b33;padding-top:1px}#glWin .gl-cx button{min-height:44px;padding:9px 24px;border:0;border-radius:0;background:#152a4d;color:#ffb964;font:600 15.5px/1.25 "Segoe UI",system-ui,sans-serif;text-align:left;white-space:normal;cursor:pointer}#glWin .gl-cx button:last-of-type{border-radius:0 0 4px 4px}#glWin .gl-cx button:hover{background:#f39222;color:#14100a}
 #glWin .gl-card i{font-style:normal;font-size:58px;line-height:.9;font-weight:800;letter-spacing:-.05em;color:#f39222}
@@ -65357,8 +65346,8 @@ function hubCss() { return `
 #glWin .gl-gd5 b{font-size:19px;line-height:1.2;font-weight:700}#glWin .gl-gd5 small{font-size:14.5px;line-height:1.45;font-weight:400;color:#d5e0f5}#glWin .gl-gd5 svg{position:absolute;right:16px;top:20px;color:#f39222}
 #glWin .gl-links{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;font-size:16px}#glWin .gl-links button{padding:10px 18px;border:1px solid #f39222;border-radius:4px;background:none;color:#ffb964;font:inherit;font-weight:600;cursor:pointer}
 #glWin .gl-foot{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between;font-size:13px;color:#b9c9e6}#glWin kbd{font:inherit;color:#fff;border:1px solid #6b8cc4;border-radius:3px;padding:0 5px}
-@media (max-width:1100px){#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:repeat(2,minmax(0,1fr))}#glWin .gl-gd5{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}
-@media (max-width:640px){#glWin .gl-cgrid,#glWin .gl-cgrid.gl-cgrid4{grid-template-columns:1fr}#glWin .gl-card{min-height:0}#glWin .gl-main-hub{padding:0 14px 20px}#glWin .gl-status{display:none}#glWin .gl-kpis{gap:24px}#glWin .gl-kpis dd{font-size:22px}}`; }
+@media (max-width:1100px){#glWin .gl-cgrid.gl-cgrid5{grid-template-columns:repeat(2,minmax(0,1fr))}#glWin .gl-cgrid5 .gl-cell:last-child{grid-column:1/-1}#glWin .gl-gd5{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}}
+@media (max-width:640px){#glWin .gl-cgrid,#glWin .gl-cgrid.gl-cgrid5{grid-template-columns:1fr}#glWin .gl-card{min-height:0}#glWin .gl-main-hub{padding:0 14px 20px}#glWin .gl-status{display:none}#glWin .gl-kpis{gap:24px}#glWin .gl-kpis dd{font-size:22px}}`; }
 
 return { glOpen, glState, glRefresh, glCat, glHome, glHasData, glLoad, glResult, glPdf };
 })();
@@ -83884,12 +83873,13 @@ const { mfyXl, mfyOpen, mfyClose, mfyState, mfyExport } = __m_app_mfy_js;
 // ===== app_lph.js =====
 const __m_app_lph_js = (() => {
 // «Лойиҳа ва участка ҳисоби» — ягона ойна (юқори панелдаги битта тугма). Бош экран — «Иш маркази» (gl_ui.js): «01 Гидравлик
-// ҳисоб» бўлимида тўртта карточка — «МФЙ / кўча локал ҳисоби» (app_mfy.js), «Янги газ қувури», «Реконструкция», «Ҳалқали
+// ҳисоб» бўлимида бешта карточка — «Кириш босими пасайиши таҳлили» (app_zona.js, ўз ойнаси), «МФЙ / кўча локал ҳисоби» (app_mfy.js), «Янги газ қувури», «Реконструкция», «Ҳалқали
 // тармоқ» — ва ГЛЭ-модулга ҳаволалар. Шапкада варақлар йўқ: йўл «Иш маркази › бўлим» ва ортга қайтиш.
 // Иккала бўлим бир марта ўрнатилади ва алмашганда яширилади холос — киритилган сонлар ва натижалар ўчмайди. Ойна ёпилганда
 // ҳам (✕, бош экранда Esc) у фақат яширилади. Бўлим ичида Esc — «Иш маркази» га қайтади.
 // «Реконструкцияга ўтказиш» — МФЙ натижасидан реконструкция лойиҳаси (lph_core.mfyToGasline). Пастда — умумий натижа
 // панели (бош экранда яширин): фаол бўлим натижалари жадвали, босим йўқотиши графиги, хулоса ва PDF / Excel.
+
 
 
 
@@ -83959,7 +83949,7 @@ function lphShow(tab) {
   if (tab === 'mfy') {
     if (!L.mounted.mfy) { mfyOpen({ host, onClose: lphHome, onTransfer: lphTransfer, onResult: () => lphRes() }); L.mounted.mfy = true; }
     else mfyOpen({ host });                                                  // фақат фокус — ҳолат ўзгармайди
-  } else if (!L.mounted.gl) { glOpen({ host, onClose: lphClose, onResult: () => lphRes(), onMfy: (cmd, file) => { lphShow('mfy'); if (cmd) mfyXl(cmd, file); }, onView: () => lphNav() }); L.mounted.gl = true; }
+  } else if (!L.mounted.gl) { glOpen({ host, onClose: lphClose, onResult: () => lphRes(), onMfy: (cmd, file) => { lphShow('mfy'); if (cmd) mfyXl(cmd, file); }, onZona: zonaXl, onView: () => lphNav() }); L.mounted.gl = true; }
   else glRefresh();
   lphNav();
 }
@@ -84095,7 +84085,7 @@ const { lphOpen, lphClose, lphState, lphTransferCurrent } = __m_app_lph_js;
 
 // ===== eng_zona.js =====
 const __m_eng_zona_js = (() => {
-// «AI-yordamchi: hudud bosimi va otsos tahlili» — битта ҳудуд ҳисоби (ТЗ-2026/ГАЗ-ИИ-МИНИМАЛ, 3-бўлим). Соф функциялар:
+// «Kirish bosimi pasayishi tahlili» — битта ҳудуд ҳисоби (ТЗ-2026, 3-бўлим). Соф функциялар:
 // ойна, PDF ва асосий тармоқ моделига боғлиқ эмас. Босимлар — ортиқча, кгс/см²; сарф — нм³/соат.
 // ТЗ да йўқ қийматлар (λ, K, хонадон сарфи, профиль, η_low, қиздириш, ҳисоблагич, τ_end) — ZN_ASSUMED рўйхатида «taxminiy».
 
@@ -84161,23 +84151,23 @@ function znDrop(Q, L, d, c) {
   const q = Q / 3600;
   return znLambda(Q, d, c) * L * q * q * c.rho0 * (KEL + c.T) / (Math.pow(d, 5) * T0) * c.K * 1e-5;
 }
-/** Охирги нуқта босими; илдиз остида манфий сон — null (тўлиқ отсос). */
+/** Охирги нуқта босими; илдиз остида манфий сон — null (сарф ўтмайди). */
 function znPend(P, Q, L, d, c) {
   const r = (P + c.Patm) ** 2 - znDrop(Q, L, d, c);
   return r < 0 ? null : Math.sqrt(r) - c.Patm;
 }
 /**
- * Буфер тугаш вақти, дақиқа (таклиф қилинган формула, ТЗ да йўқ): биринчи отсос соатидан бошлаб V − Vmin захираси
- * (Q(t) − Qcap) тезликда камаяди; ҳар соат ўз сарфи билан. Отсос йўқ ёки захира тугашидан олдин отсос тугаса — null.
+ * Буфер тугаш вақти, дақиқа (таклиф қилинган формула, ТЗ да йўқ): биринчи босим етишмаган соатдан бошлаб V − Vmin захираси
+ * (Q(t) − Qcap) тезликда камаяди; ҳар соат ўз сарфи билан. Босим етарли ёки захира тугашидан олдин босим тикланса — null.
  */
-function tauEnd(q, otsos, V, Vmin, Qcap) {
-  if (!otsos.some(Boolean)) return { tau: null, start: null };
-  const start = Math.max(0, otsos.findIndex((x, h) => x && !otsos[(h + 23) % 24]));
+function tauEnd(q, defic, V, Vmin, Qcap) {
+  if (!defic.some(Boolean)) return { tau: null, start: null };
+  const start = Math.max(0, defic.findIndex((x, h) => x && !defic[(h + 23) % 24]));
   let left = V - Vmin, min = 0;
   if (left <= 0) return { tau: 0, start };
   for (let i = 0; i < 24; i++) {
     const h = (start + i) % 24, need = q[h] - Qcap;
-    if (!otsos[h]) break;
+    if (!defic[h]) break;
     if (need >= left) return { tau: min + 60 * left / need, start };
     left -= Math.max(0, need); min += 60;
   }
@@ -84197,14 +84187,14 @@ function sections(d, c, Qmax) {
   });
 }
 const dropOf = (s, Q, c) => s.pipes.reduce((a, p) => a + znDrop(Q * p.k, p.L, p.din, p.pe ? { ...c, keCm: ROUGHNESS_CM.pe } : c), 0);
-/** Ҳар бўлим охиридаги босим: ростлагичдан кейин — min(уставка, кириш босими); тўлиқ отсосдан кейин — null. */
+/** Ҳар бўлим охиридаги босим: ростлагичдан кейин — min(уставка, кириш босими); сарф ўтмаган бўлимдан кейин — null. */
 function znEnds(P, Q, S, c) {
   let p = P; const out = [];
   S.forEach((s, i) => { if (p !== null) { if (i) p = Math.min(s.Pset, p); const r = (p + c.Patm) ** 2 - dropOf(s, Q, c); p = r < 0 ? null : Math.sqrt(r) - c.Patm; } out.push(p); });
   return out;
 }
 const failed = (E, S) => E.some((p, i) => p === null || p <= S[i].lim);
-/** Отсос бошланадиган сарф, нм³/соат (оралиқ бўйича). */
+/** Босим чегарага тушадиган сарф, нм³/соат (оралиқ бўйича). */
 function capacityOf(P, S, c) {
   if (failed(znEnds(P, 0, S, c), S)) return 0;
   let lo = 0, hi = 1;
@@ -84229,8 +84219,8 @@ function znOptimum(S, Q, c) {
 
 /** Битта кириш босими учун суткалик ҳисоб. crit — кўрсатиладиган нуқта (бўлим рақами); берилмаса — энг заиф бўлим. */
 function regime(P, q, S, c, crit0) {
-  const tK = T0 / (KEL + c.T), ends = q.map(x => znEnds(P, x, S, c)), otsos = ends.map(E => failed(E, S)), sum = a => a.reduce((s, x) => s + x, 0);
-  // энг заиф бўлим: отсос соати энг кўп (тенг бўлса — газ йўлида биринчиси); отсос йўқ бўлса — чегарага энг яқини
+  const tK = T0 / (KEL + c.T), ends = q.map(x => znEnds(P, x, S, c)), defic = ends.map(E => failed(E, S)), sum = a => a.reduce((s, x) => s + x, 0);
+  // энг заиф бўлим: босим етишмаган соати энг кўп (тенг бўлса — газ йўлида биринчиси); босим етарли бўлса — чегарага энг яқини
   const hrs = S.map((s, i) => ends.filter(E => E[i] === null || E[i] <= s.lim).length), top = Math.max(...hrs), near = S.map((s, i) => Math.min(...ends.map(E => E[i] ?? -1)) / s.lim);
   const crit = crit0 ?? (top ? hrs.indexOf(top) : near.indexOf(Math.min(...near)));
   // захира: ҳар бўлим ўз бошланғич босимида; Vmin — чегара босимида. Ростлагич уставкани ушлаб турса, ундан олдинги газ
@@ -84238,18 +84228,18 @@ function regime(P, q, S, c, crit0) {
   let p = P, j0 = 0; const vol = S.map((s, i) => { if (i) { if (i <= crit && s.Pset <= p) j0 = i; p = Math.min(s.Pset, p); } return [s.Vgeom * (p + c.Patm) / c.Patm * tK, s.Vgeom * (Math.min(s.lim, p) + c.Patm) / c.Patm * tK]; });
   const V = sum(vol.map(x => x[0])), Vbuf = sum(vol.slice(j0, crit + 1).map(x => x[0])), Vmin = sum(vol.slice(j0, crit + 1).map(x => x[1]));
   const dP2 = (P + c.Patm) ** 2 - (S[0].lim + c.Patm) ** 2, pend = ends.map(E => E[crit]);
-  const reheat = otsos.map((x, h) => { if (x) return false; for (let k = 1; k <= c.reheatH; k++) if (otsos[(h - k + 24) % 24]) return true; return false; });
-  const burn = q.map((x, h) => (otsos[h] ? x * (c.etaNom / c.etaLow - 1) : 0));      // Q_eff − Q_nom
+  const reheat = defic.map((x, h) => { if (x) return false; for (let k = 1; k <= c.reheatH; k++) if (defic[(h - k + 24) % 24]) return true; return false; });
+  const burn = q.map((x, h) => (defic[h] ? x * (c.etaNom / c.etaLow - 1) : 0));      // Q_eff − Q_nom
   const heat = q.map((x, h) => (reheat[h] ? x * c.reheatPct / 100 : 0));
-  const meter = q.map((x, h) => (otsos[h] ? x * c.meterPct / 100 : 0));               // пульсация — отсос соатларида
+  const meter = q.map((x, h) => (defic[h] ? x * c.meterPct / 100 : 0));               // пульсация — босим етишмаган соатларда
   const real = q.map((x, h) => x + burn[h] + heat[h] + meter[h]);
   const day = sum(q), dayReal = sum(real), extra = dayReal - day;
   const full = pend.filter(x => x === null).length;
   const known = pend.map((x, h) => [x, h]).filter(([x]) => x !== null).sort((a, b) => a[0] - b[0]);
-  const qi = q.indexOf(Math.max(...q));                                                // тўлиқ отсосда энг оғир соат — пик сарф
-  const Qcap = capacityOf(P, S, c), t = tauEnd(q, otsos, Vbuf, Vmin, Qcap);
+  const qi = q.indexOf(Math.max(...q));                                                // сарф ўтмаганда энг оғир соат — пик сарф
+  const Qcap = capacityOf(P, S, c), t = tauEnd(q, defic, Vbuf, Vmin, Qcap);
   return {
-    P, V, Vmin, dP2, pend, otsos, reheat, burn, heat, meter, real, hours: otsos.filter(Boolean).length, full, crit, low: S[crit].st === 'low', ends,
+    P, V, Vmin, dP2, pend, defic, reheat, burn, heat, meter, real, hours: defic.filter(Boolean).length, full, crit, low: S[crit].st === 'low', ends,
     minP: full ? null : known[0][0], minHour: full ? qi : known[0][1], Qcap, tau: t.tau, tauStart: t.start,
     secMin: S.map((s, i) => (ends.some(E => E[i] === null) ? null : Math.min(...ends.map(E => E[i])))), secHours: hrs,
     day, dayReal, extra, extraPct: extra / day * 100, burnDay: sum(burn), heatDay: sum(heat), meterDay: sum(meter),
@@ -84307,19 +84297,19 @@ const znPTitle = R => (!R ? 'Quvur oxiridagi bosim' : R.S.length > 1 ? `Eng zaif
 const znRoute = R => `${R.d.iv ? `${R.d.iv}, ` : ''}${znS(Math.round(R.L * 10) / 10)} m, ${R.S.reduce((a, s) => a + s.pipes.length, 0)} ta uchastka`;
 const znPipe = p => `Ø${znS(p.D)}${p.wall > 0 ? ` × ${znS(Math.round(p.wall * 100) / 100)}` : ''}`;
 const hh = h => `${String(h).padStart(2, '0')}:00`;
-/** Отсос соатлари оралиқлар билан: «07:00–10:00, 18:00–21:00» (сутка айланма). */
+/** Босим етишмаган соатлар оралиқлар билан: «07:00–10:00, 18:00–21:00» (сутка айланма). */
 function znSpans(flags) {
   if (flags.every(Boolean)) return '00:00–24:00';
   const out = [];
   flags.forEach((x, h) => { if (!x || flags[(h + 23) % 24]) return; let n = 1; while (flags[(h + n) % 24]) n++; out.push(`${hh(h)}–${hh((h + n) % 24 || 24)}`); });
   return out.join(', ');
 }
-const znMinTxt = r => (r.full ? `toʻliq otsos (${hh(r.minHour)})` : `${znP(r.minP, r.low)} (${hh(r.minHour)})`);
+const znMinTxt = r => (r.full ? `sarf oʻtmaydi (${hh(r.minHour)})` : `${znP(r.minP, r.low)} (${hh(r.minHour)})`);
 /** Энг паст босим бирлиги билан: «42 mm suv ust. (08:00)». */
 const znMinU = r => (r.full ? znMinTxt(r) : `${znP(r.minP, r.low)} ${znUnit(r.low)} (${hh(r.minHour)})`);
 const dot = s => s.replace(/ust\.\./g, 'ust.');
 const below = r => (r.minP < 0 ? ', atmosfera bosimidan past' : '');
-const znTauTxt = r => (!r.hours ? '—' : r.tau === null ? 'otsos davrida tugamaydi' : r.tau === 0 ? 'boshidan yoʻq' : `${znF(r.tau, r.tau < 10 ? 1 : 0)} daqiqa`);
+const znTauTxt = r => (!r.hours ? '—' : r.tau === null ? 'shu davrda tugamaydi' : r.tau === 0 ? 'boshidan yoʻq' : `${znF(r.tau, r.tau < 10 ? 1 : 0)} daqiqa`);
 
 /** Ростлагич уставкаси етишмаса — изоҳ (кириш босимини ошириш ёрдам бермайди). */
 function blockTxt(R) {
@@ -84334,20 +84324,20 @@ function znConclusion(R) {
     + (R.ratio === null ? `Bosim P2 chegaraviy ${znP(R.S[0].lim, R.low, R.low ? 0 : undefined)} ${U} dan yuqori emas, shu sababli oʻtkazuvchanlik potensiali qolmaydi.` : `Oʻtkazuvchanlik potensiali Δ(P²) ${znF(R.ratio, 2)} marta pasayadi.`);
   let effect; const at = multi ? `Eng zaif nuqta: ${znPlace(R)}. ` : '';
   if (!r2.hours) {
-    effect = `${at}Otsos aniqlanmadi. Eng yuklangan soatda (${hh(r2.minHour)}) ${multi ? 'bu nuqtadagi' : 'quvur oxiridagi'} bosim ${znP(r2.minP, r2.low)} ${UE}, chegara ${znP(lim, r2.low)} ${UE}. FIK pasayishi va ortiqcha gaz sarfi hisoblanmadi: sutkalik sarf ${znF(r2.day, 0)} nm³ boʻlib qoladi.`;
+    effect = `${at}Bosim yetishmasligi aniqlanmadi. Eng yuklangan soatda (${hh(r2.minHour)}) ${multi ? 'bu nuqtadagi' : 'quvur oxiridagi'} bosim ${znP(r2.minP, r2.low)} ${UE}, chegara ${znP(lim, r2.low)} ${UE}. FIK pasayishi va ortiqcha gaz sarfi hisoblanmadi: sutkalik sarf ${znF(r2.day, 0)} nm³ boʻlib qoladi.`;
   } else {
-    effect = `${at}Sutkada ${r2.hours} soat (${znSpans(r2.otsos)}) otsos kuzatiladi. ${r2.full ? `Shundan ${r2.full} soatda quvur talab qilingan sarfni umuman oʻtkaza olmaydi (toʻliq otsos).` : `Eng past bosim ${znP(r2.minP, r2.low)} ${UE} (${hh(r2.minHour)}${below(r2)}).`} `
-      + (r2.tau === null ? 'Bufer zaxirasi otsos davrida toʻliq tugamaydi. ' : r2.tau === 0 ? 'Bosim chegaradan past boʻlgani uchun foydalanish mumkin boʻlgan bufer zaxirasi yoʻq. ' : `Bufer zaxirasi ${hh(r2.tauStart)} dan boshlab taxminan ${znTauTxt(r2)} ichida tugaydi. `)
+    effect = `${at}Sutkada ${r2.hours} soat (${znSpans(r2.defic)}) bosim yetishmaydi. ${r2.full ? `Shundan ${r2.full} soatda quvur talab qilingan sarfni umuman oʻtkaza olmaydi.` : `Eng past bosim ${znP(r2.minP, r2.low)} ${UE} (${hh(r2.minHour)}${below(r2)}).`} `
+      + (r2.tau === null ? 'Bufer zaxirasi bosim yetishmagan davrda toʻliq tugamaydi. ' : r2.tau === 0 ? 'Bosim chegaradan past boʻlgani uchun foydalanish mumkin boʻlgan bufer zaxirasi yoʻq. ' : `Bufer zaxirasi ${hh(r2.tauStart)} dan boshlab taxminan ${znTauTxt(r2)} ichida tugaydi. `)
       + `Chala yonish, qayta isitish va hisoblagich ogʻishi hisobiga gaz sarfi nominalga nisbatan sutkasiga ${znF(r2.extra, 0)} nm³ (${znF(r2.extraPct, 1)} %), oyiga ${znF(r2.monthExtra, 0)} nm³ ortadi.`
-      + (r1.hours ? ` Boshlangʻich ${p1} ${U} bosimda ham ${r1.hours} soat otsos bor.` : '');
+      + (r1.hours ? ` Boshlangʻich ${p1} ${U} bosimda ham ${r1.hours} soat bosim yetishmaydi.` : '');
   }
   const ok = d.P2 >= opt.safe;
-  const advice = opt.block ? `${blockTxt(R)}${ok ? '' : ` Bundan tashqari, kirish bosimi kamida ${safe} ${U} boʻlishi kerak.`}` : `Otsos boʻlmasligi uchun kirish bosimi kamida ${safe} ${U} boʻlishi kerak (hisobiy chegara ${znP(opt.exact, R.low, R.low ? 1 : 3)} ${U}, zaxira koeffitsientisiz). `
+  const advice = opt.block ? `${blockTxt(R)}${ok ? '' : ` Bundan tashqari, kirish bosimi kamida ${safe} ${U} boʻlishi kerak.`}` : `Bosim yetarli boʻlishi uchun kirish bosimi kamida ${safe} ${U} boʻlishi kerak (hisobiy chegara ${znP(opt.exact, R.low, R.low ? 1 : 3)} ${U}, zaxira koeffitsientisiz). `
     + (ok ? `Tanlangan ${p2} ${U} bu talabga javob beradi.` : `Tanlangan ${p2} ${U} yetarli emas. ${d.P1 >= opt.safe ? `Bosimni ${safe} ${U} dan pastga tushirmaslik tavsiya etiladi.` : `Boshlangʻich ${p1} ${U} ham yetarli emas: bosimni oshirish yoki quvur oʻtkazuvchanligini koʻpaytirish kerak.`}`);
   return [['Sabab', dot(cause)], ['Oqibat', dot(effect)], ['Tavsiya etilgan bosim', dot(advice)]];
 }
 
-const ZN_QUESTIONS = Object.freeze(['Otsos boʻlmasligi uchun minimal bosim necha boʻlishi kerak?', 'Otsos qaysi soatlarda boʻladi?', 'Gaz sarfi qancha ortadi?', 'Kirish bosimi 1,5 boʻlsa nima boʻladi?']);
+const ZN_QUESTIONS = Object.freeze(['Bosim yetarli boʻlishi uchun minimal bosim necha boʻlishi kerak?', 'Bosim qaysi soatlarda yetishmaydi?', 'Gaz sarfi qancha ortadi?', 'Kirish bosimi 1,5 boʻlsa nima boʻladi?']);
 const znQuestions = R => ZN_QUESTIONS.map((q, i) => (i === 3 && R?.low ? 'Kirish bosimi 200 mm boʻlsa nima boʻladi?' : q));
 
 /** Чат: савол матнидан калит сўзлар бўйича жавоб. Кирилл ва лотин ёзуви қабул қилинади. */
@@ -84356,22 +84346,22 @@ function answer(text, R) {
   if (!R?.ok) return 'Avval 5 ta maydonni toʻldirib, «Hisoblash» tugmasini bosing.';
   const s = String(uzLatinOf(String(text || ''))).toLowerCase().replace(/[ʻʼ'‘’`]/g, ''), U = znUnit(R.low), { r2, opt, c, d } = R, UE = znUnit(r2.low), p2 = znIn(R, d.P2);
   const num = /(\d+(?:[.,]\d+)?)/.exec(s);
-  if (/minim|\bmin\b|kamida|eng kam|eng past.*kirish|necha bol|optimal|tavsiya|bolmasligi/.test(s) && !(num && /bolsa/.test(s))) {
+  if (/minim|\bmin\b|kamida|eng kam|eng past.*kirish|necha bol|optimal|tavsiya|bolmasligi|yetarli/.test(s) && !(num && /bolsa/.test(s))) {
     if (opt.block) return blockTxt(R);
     const pe = znEnds(opt.safe, R.Qmax, R.S, c)[r2.crit], safe = znP(opt.safe, R.low, R.low ? 0 : 2);
-    return `Otsos boʻlmasligi uchun kirish bosimi kamida ${safe} ${U} boʻlishi kerak. Pik soatda (${hh(R.peakHour)}, ${znF(R.Qmax, 0)} nm³/soat) ${R.S.length > 1 ? `eng zaif nuqtada (${znPlace(R)})` : 'quvur oxirida'} ${znP(pe, r2.low)} ${UE} qoladi, chegara ${znP(R.crit.lim, r2.low)} ${UE}. ${d.P2 >= opt.safe ? `Hozirgi P2 = ${p2} ${U} yetarli.` : `Hozirgi P2 = ${p2} ${U} yetarli emas.`}`;
+    return `Bosim yetarli boʻlishi uchun kirish bosimi kamida ${safe} ${U} boʻlishi kerak. Pik soatda (${hh(R.peakHour)}, ${znF(R.Qmax, 0)} nm³/soat) ${R.S.length > 1 ? `eng zaif nuqtada (${znPlace(R)})` : 'quvur oxirida'} ${znP(pe, r2.low)} ${UE} qoladi, chegara ${znP(R.crit.lim, r2.low)} ${UE}. ${d.P2 >= opt.safe ? `Hozirgi P2 = ${p2} ${U} yetarli.` : `Hozirgi P2 = ${p2} ${U} yetarli emas.`}`;
   }
   if (num && /bosim|davlen|bolsa|kgs|p2/.test(s)) {
     const P = Number(num[1].replace(',', '.')) / (R.low ? 1e4 : 1);
     if (!(P > 0) || P > 100) return `Bosimni ${U} da musbat son bilan yozing, masalan: «${znQuestions(R)[3]}»`;
     const X = znCalc({ ...d, P1: P + 1, P2: P }, c).r2;
-    return `Kirish bosimi ${znIn(R, P)} ${U} boʻlsa: ${X.hours ? `sutkada ${X.hours} soat otsos (${znSpans(X.otsos)}), sutkalik ortiqcha sarf ${znF(X.extra, 0)} nm³ (${znF(X.extraPct, 1)} %).` : `otsos aniqlanmadi, eng past bosim ${znMinU(X)}.`} Quvurdagi gaz zaxirasi ${znF(X.V)} nm³.`;
+    return `Kirish bosimi ${znIn(R, P)} ${U} boʻlsa: ${X.hours ? `sutkada ${X.hours} soat bosim yetishmaydi (${znSpans(X.defic)}), sutkalik ortiqcha sarf ${znF(X.extra, 0)} nm³ (${znF(X.extraPct, 1)} %).` : `bosim yetarli, eng past bosim ${znMinU(X)}.`} Quvurdagi gaz zaxirasi ${znF(X.V)} nm³.`;
   }
-  if (/tugash|tugay|daqiqa|qancha vaqt|necha minut/.test(s)) return r2.hours ? `Bufer zaxirasi: ${r2.tau === null ? 'otsos davrida toʻliq tugamaydi' : r2.tau === 0 ? 'boshidan yoʻq' : `${hh(r2.tauStart)} dan boshlab taxminan ${znTauTxt(r2)} ichida tugaydi`} (taxminiy formula).` : 'Otsos aniqlanmadi, shuning uchun bufer zaxirasi sarflanmaydi.';
-  if (/sarf|isrof|ortiq|ortad|rasxod|istemol/.test(s)) return r2.hours ? `Sarf nominalga nisbatan sutkasiga ${znF(r2.extra, 0)} nm³ (${znF(r2.extraPct, 1)} %), oyiga ${znF(r2.monthExtra, 0)} nm³ ortadi. Shundan chala yonish ${znF(r2.burnDay, 0)}, qayta isitish ${znF(r2.heatDay, 0)}, hisoblagich ogʻishi ${znF(r2.meterDay, 0)} nm³/sutka.` : `Otsos aniqlanmadi, ortiqcha sarf yoʻq. Sutkalik sarf ${znF(r2.day, 0)} nm³.`;
+  if (/tugash|tugay|daqiqa|qancha vaqt|necha minut/.test(s)) return r2.hours ? `Bufer zaxirasi: ${r2.tau === null ? 'bosim yetishmagan davrda toʻliq tugamaydi' : r2.tau === 0 ? 'boshidan yoʻq' : `${hh(r2.tauStart)} dan boshlab taxminan ${znTauTxt(r2)} ichida tugaydi`} (taxminiy formula).` : 'Bosim yetarli, shuning uchun bufer zaxirasi sarflanmaydi.';
+  if (/sarf|isrof|ortiq|ortad|rasxod|istemol/.test(s)) return r2.hours ? `Sarf nominalga nisbatan sutkasiga ${znF(r2.extra, 0)} nm³ (${znF(r2.extraPct, 1)} %), oyiga ${znF(r2.monthExtra, 0)} nm³ ortadi. Shundan chala yonish ${znF(r2.burnDay, 0)}, qayta isitish ${znF(r2.heatDay, 0)}, hisoblagich ogʻishi ${znF(r2.meterDay, 0)} nm³/sutka.` : `Bosim yetarli, ortiqcha sarf yoʻq. Sutkalik sarf ${znF(r2.day, 0)} nm³.`;
   if (/akkumul|bufer|zaxira|zapas/.test(s)) return `Quvurdagi gaz zaxirasi ${znF(R.r1.V)} dan ${znF(r2.V)} nm³ ga tushadi: ${znF(R.dV)} nm³ (${znF(R.dVpct, 1)} %) yoʻqoladi.`;
-  if (/otsos|soat|qachon/.test(s)) return r2.hours ? `P2 = ${p2} ${U} da otsos: ${znSpans(r2.otsos)}, jami ${r2.hours} soat/sutka.${R.S.length > 1 ? ` Eng zaif nuqta: ${znPlace(R)}.` : ''} Eng past bosim: ${znMinU(r2)}.` : `Otsos aniqlanmadi. Eng past bosim ${znMinU(r2)}, chegara ${znP(R.crit.lim, r2.low)} ${UE}.`;
-  return 'Bu savolga tayyor javob yoʻq. Minimal bosim, otsos soatlari, ortiqcha sarf, gaz zaxirasi yoki boshqa kirish bosimi haqida soʻrang.';
+  if (/yetish|soat|qachon/.test(s)) return r2.hours ? `P2 = ${p2} ${U} da bosim yetishmaydigan soatlar: ${znSpans(r2.defic)}, jami ${r2.hours} soat/sutka.${R.S.length > 1 ? ` Eng zaif nuqta: ${znPlace(R)}.` : ''} Eng past bosim: ${znMinU(r2)}.` : `Bosim yetishmasligi aniqlanmadi. Eng past bosim ${znMinU(r2)}, chegara ${znP(R.crit.lim, r2.low)} ${UE}.`;
+  return 'Bu savolga tayyor javob yoʻq. Minimal bosim, bosim yetishmaydigan soatlar, ortiqcha sarf, gaz zaxirasi yoki boshqa kirish bosimi haqida soʻrang.';
 }
 
 /** Солиштириш жадвали (ойна ва PDF учун бир хил): [кўрсаткич, P1, P2, ўзгариш]. */
@@ -84380,9 +84370,9 @@ function znTable(R) {
   return {
     head: ['Koʻrsatkich', `P1 = ${znIn(R, d.P1)}`, `P2 = ${znIn(R, d.P2)}`, 'Oʻzgarish'],
     rows: [
-      ['Quvur akkumulyatsiyasi, nm³', znF(r1.V), znF(r2.V), `${sg(-R.dV, 2)} (${sg(-R.dVpct, 1)} %)`],
+      ['Quvurdagi gaz zaxirasi, nm³', znF(r1.V), znF(r2.V), `${sg(-R.dV, 2)} (${sg(-R.dVpct, 1)} %)`],
       ['Oʻtkazuvchanlik potensiali Δ(P²), (kgs/sm²)²', znF(r1.dP2, 3), znF(r2.dP2, 3), R.ratio === null ? 'potensial yoʻq' : `${znF(R.ratio, 2)} marta pasayadi`],
-      ['Otsos davomiyligi, soat/sutka', r1.hours ? String(r1.hours) : 'aniqlanmadi', r2.hours ? String(r2.hours) : 'aniqlanmadi', r2.hours === r1.hours ? '0' : sg(r2.hours - r1.hours, 0)],
+      ['Bosim yetishmagan vaqt, soat/sutka', r1.hours ? String(r1.hours) : 'yoʻq', r2.hours ? String(r2.hours) : 'yoʻq', r2.hours === r1.hours ? '0' : sg(r2.hours - r1.hours, 0)],
       [`Eng past bosim${R.S.length > 1 ? `, ${znPlace(R)}` : ''}, ${znUnit(r2.low)} (soat)`, znMinTxt(r1), znMinTxt(r2), r1.full || r2.full ? '—' : `${r2.minP > r1.minP ? '+' : ''}${znP(r2.minP - r1.minP, r2.low)}`],
       ['Bufer tugash vaqti (taxminiy)', znTauTxt(r1), znTauTxt(r2), '—'],
       ['Sutkalik gaz sarfi, nm³', znF(r1.dayReal, 0), znF(r2.dayReal, 0), `${sg(R.dDay, 0)} (${sg(R.dPct, 1)} %)`],
@@ -84392,14 +84382,14 @@ function znTable(R) {
 }
 /** Нуқталар бўйича: ҳар бўлим охиридаги энг паст босим ва чегара. */
 const znPoints = R => R.S.map((s, i) => {
-  const low = s.st === 'low', v = r => (r.secMin[i] === null ? 'toʻliq otsos' : znP(r.secMin[i], low)), h = R.r2.secHours[i];
-  return [s.to === 'END' ? 'Oxirgi xonadon' : s.toName ? `${s.toName} kirishi` : 'Quvur oxiri', znUnit(low), znP(s.lim, low), v(R.r1), v(R.r2), h ? `otsos, ${h} soat` : 'meʼyorda'];
+  const low = s.st === 'low', v = r => (r.secMin[i] === null ? 'sarf oʻtmaydi' : znP(r.secMin[i], low)), h = R.r2.secHours[i];
+  return [s.to === 'END' ? 'Oxirgi xonadon' : s.toName ? `${s.toName} kirishi` : 'Quvur oxiri', znUnit(low), znP(s.lim, low), v(R.r1), v(R.r2), h ? `yetishmaydi, ${h} soat` : 'meʼyorda'];
 });
 const ZN_PT_HEAD = ['Nuqta', 'Birlik', 'Chegara', 'P1 da eng past', 'P2 da eng past', 'Holat (P2)'];
 /** «Taxminiy» қабул қилинган қийматлар рўйхати — ойна ва PDF да. */
 const znAssumptions = (c, R) => [
   `λ — Altshul formulasi, gʻadir-budurlik ${znS(c.keCm)} sm, qovushqoqlik ${znS(c.nu)}·10⁻⁶ m²/s`, `K = ${znS(c.K)}·10⁻⁵`, `bir xonadon sarfi ${znF(c.qHome, 3)} nm³/soat`,
-  'sutkalik profil: ertalabki va kechki pik', `otsosda FIK ${znS(c.etaLow)} %`, `qayta isitish +${znS(c.reheatPct)} %, ${c.reheatH} soat`, `hisoblagich ogʻishi +${znS(c.meterPct)} % (otsos soatlarida)`, `oy ${c.days} kun`, 'bufer tugash vaqti formulasi: 60·(V − Vmin)/(Q − Qcap)',
+  'sutkalik profil: ertalabki va kechki pik', `bosim yetishmaganda FIK ${znS(c.etaLow)} %`, `qayta isitish +${znS(c.reheatPct)} %, ${c.reheatH} soat`, `hisoblagich ogʻishi +${znS(c.meterPct)} % (bosim yetishmagan soatlarda)`, `oy ${c.days} kun`, 'bufer tugash vaqti formulasi: 60·(V − Vmin)/(Q − Qcap)',
   ...(R?.S.some(s => s.st === 'low' && s.to === 'END') ? [`past bosimda xonadondagi eng kam bosim ${znS(c.PminLow)} mm suv ust.`] : []), ...(R?.S.some(s => s.pipes.some(p => p.k !== 1)) ? ['uchastka sarfi ham hudud profili boʻyicha oʻzgaradi'] : []), ...(R?.S.length > 1 ? ['GRP/SHRP chiqish bosimi oʻzgarmas (kirish bosimi yetsa)'] : []),
 ];
 
@@ -84408,7 +84398,7 @@ const znNum = s => { const t = String(s ?? '').replace(/[\s\u00a0]/g, '').replac
 /** Қўшимча созламалар: [код, номи, бирлиги]. */
 const ZN_SET = [
   ['Patm', 'Atmosfera bosimi', 'kgs/sm²'], ['rho0', 'Gaz zichligi ρ0', 'kg/m³'], ['T', 'Gaz harorati T', '°C'], ['Pmin', 'GRP minimal kirish bosimi', 'kgs/sm²'], ['etaNom', 'Nominal FIK', '%'], ['PminLow', 'Past bosimda eng kam bosim', 'mm suv ust.'],
-  ['keCm', 'Gʻadir-budurlik (λ, Altshul)', 'sm'], ['nu', 'Kinematik qovushqoqlik', '10⁻⁶ m²/s'], ['K', 'K koeffitsienti', '10⁻⁵'], ['qHome', 'Bir xonadon sarfi', 'nm³/soat'], ['etaLow', 'Otsosda FIK', '%'],
+  ['keCm', 'Gʻadir-budurlik (λ, Altshul)', 'sm'], ['nu', 'Kinematik qovushqoqlik', '10⁻⁶ m²/s'], ['K', 'K koeffitsienti', '10⁻⁵'], ['qHome', 'Bir xonadon sarfi', 'nm³/soat'], ['etaLow', 'Bosim yetishmaganda FIK', '%'],
   ['reheatPct', 'Qayta isitish (15–25)', '%'], ['reheatH', 'Qayta isitish vaqti (2–3)', 'soat'], ['meterPct', 'Hisoblagich ogʻishi (5–10)', '%'], ['days', 'Oydagi kunlar', 'kun'],
 ];
 
@@ -84529,7 +84519,7 @@ const znIntervals = C => { const n = C.nodes.length, out = []; for (let w = 1; w
 function znBandHTML(o) {
   const { C, from, to, pick, R } = o, tag = i => znNodeTag(C, i), few = C.nodes.length <= 5;
   const node = i => {
-    const n = C.nodes[i], on = i >= from && i <= to, k = i - from - 1, r = R && on ? (i === from ? { t: `${znP(R.d.P2, R.low, R.low ? 0 : 2)} ${znUnit(R.low)}`, c: '' } : { t: R.r2.secMin[k] === null ? 'toʻliq otsos' : `${znP(R.r2.secMin[k], R.S[k].st === 'low', R.S[k].st === 'low' ? 0 : 2)} ${znUnit(R.S[k].st === 'low')}`, c: R.r2.secHours[k] ? 'bad' : 'ok' }) : null;
+    const n = C.nodes[i], on = i >= from && i <= to, k = i - from - 1, r = R && on ? (i === from ? { t: `${znP(R.d.P2, R.low, R.low ? 0 : 2)} ${znUnit(R.low)}`, c: '' } : { t: R.r2.secMin[k] === null ? 'sarf oʻtmaydi' : `${znP(R.r2.secMin[k], R.S[k].st === 'low', R.S[k].st === 'low' ? 0 : 2)} ${znUnit(R.S[k].st === 'low')}`, c: R.r2.secHours[k] ? 'bad' : 'ok' }) : null;
     const nm = n.name && n.name !== tag(i) ? n.name : '';
     return `<div class="zs-n${on ? ' on' : ''}${i === from || i === to ? ' end' : ''}${pick === i ? ' pick' : ''}"><button type="button" data-node="${i}" aria-pressed="${i === from || i === to}" title="${escHtml(nm || tag(i))}: oraliq chegarasi qilib tanlash">${tag(i)}</button><small>${escHtml(nm)}</small>${r ? `<b class="${r.c}">${r.t}</b>` : ''}</div>`;
   };
@@ -84585,10 +84575,10 @@ const __m_zona_pdf_js = (() => {
 const C = { ink: '#14213a', sub: '#4a5a78', line: '#c3cddd', head: '#14294d', zebra: '#f3f6fb', acc: '#d9730d', p1: '#2f6fc4', p2: '#d9730d', nom: '#9db4d6', red: '#c0342b', zone: '#f8d3cf', box: '#fdf1e4', high: '#d1447a', mid: '#d9780f', low: '#1f8f5f' };
 const X0 = 40, X1 = 555, W = X1 - X0, YMAX = 790;
 
-/** Файл номи: Hisobot_Hudud_Bosim_Otsos_YYYY-MM-DD.pdf (маҳаллий сана). */
+/** Файл номи: Hisobot_Bosim_pasayishi_YYYY-MM-DD.pdf (маҳаллий сана). */
 function znPdfName(now = new Date()) {
   const p = n => String(n).padStart(2, '0');
-  return `Hisobot_Hudud_Bosim_Otsos_${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}.pdf`;
+  return `Hisobot_Bosim_pasayishi_${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}.pdf`;
 }
 const stepOf = v => { const e = 10 ** Math.floor(Math.log10(v)), m = v / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; };
 /** Ўқ чегаралари ва қадами — экран ва PDF графиклари учун бир хил. */
@@ -84632,7 +84622,7 @@ function znPdf(R, { jsPDF, fonts, now = new Date() }) {
     tags.forEach((t, i) => {
       const s = R.S[i - 1], low = s ? s.st === 'low' : R.low, end = i === 0 || i === N - 1, m = s && r2.secMin[i - 1], red = s && r2.secHours[i - 1] > 0;
       D.setFillColor(end ? C.acc : C.head); D.rect(x, yb - 9, bw, 18, 'F'); font(t.length > 6 ? 7 : 8.5, true, '#ffffff'); D.text(t, x + bw / 2, yb + 3, { align: 'center' });
-      const v = !s ? znP(d.P2, low, low ? 0 : 2) : m === null ? 'toʻliq otsos' : znP(m, low, low ? 0 : 2);
+      const v = !s ? znP(d.P2, low, low ? 0 : 2) : m === null ? 'sarf oʻtmaydi' : znP(m, low, low ? 0 : 2);
       font(7.5, true, red ? C.red : C.ink); D.text(v, x + bw / 2, yb + 20, { align: 'center' }); if (m !== null) { font(6.5, false, C.sub); D.text(znUnit(low), x + bw / 2, yb + 28.5, { align: 'center' }); }
       x += bw;
       const n = R.S[i]; if (!n) return;
@@ -84646,10 +84636,10 @@ function znPdf(R, { jsPDF, fonts, now = new Date() }) {
     y = yb + 42;
   };
   // ── 1-саҳифа: паспорт ва солиштириш жадвали ──
-  font(8.5, true, C.acc); D.text('AI-YORDAMCHI: HUDUD BOSIMI VA OTSOS TAHLILI', X0, y); font(8.5, false, C.sub); D.text(date, X1, y, { align: 'right' });
+  font(8.5, true, C.acc); D.text('KIRISH BOSIMI PASAYISHI TAHLILI', X0, y); font(8.5, false, C.sub); D.text(date, X1, y, { align: 'right' });
   y += 12;
   para(`Hudud: ${d.name}`, 16, { b: true, lh: 1.25, gap: 2 });
-  para('Kirish bosimi pasayganda gaz zaxirasi, otsos va gaz sarfi oʻzgarishi. Dastlabki muhandislik hisobi.', 9, { col: C.sub, gap: 10 });
+  para('Kirish bosimi pasayganda gaz zaxirasi, bosim va gaz sarfi oʻzgarishi. Dastlabki muhandislik hisobi.', 9, { col: C.sub, gap: 10 });
   h2('1. Hudud pasporti va kiritilgan 5 ta parametr');
   const pipes = R.S.flatMap(s => s.pipes), P1st = pipes[0], one = pipes.length === 1, kinds = [];
   for (const p of pipes) { const k = `${p.D}|${p.din}`, z = kinds.find(x => x[0] === k); if (z) z[2] += p.L; else kinds.push([k, p, p.L]); }
@@ -84664,7 +84654,7 @@ function znPdf(R, { jsPDF, fonts, now = new Date() }) {
   h2('2. Asosiy natijalar: P1 va P2 taqqosi');
   const T = znTable(R); T.head = T.head.map((t, i) => (i === 1 || i === 2 ? `${t} ${znUnit(R.low)}` : t));
   table(T.head, T.rows, [176, 108, 108, 123]);
-  const ok = !r2.hours, vt = ok ? 'Otsos aniqlanmadi' : `Otsos: sutkada ${r2.hours} soat (${znSpans(r2.otsos)})`;
+  const ok = !r2.hours, vt = ok ? 'Bosim yetarli: yetishmasligi aniqlanmadi' : `Bosim yetishmaydi: sutkada ${r2.hours} soat (${znSpans(r2.defic)})`;
   font(12, true); const vl = wrap(vt, W - 24), vh = vl.length * 15 + 30;
   D.setFillColor(ok ? '#e6f3ec' : C.zone); D.rect(X0, y, W, vh, 'F'); font(12, true, ok ? '#1d6b41' : C.red); D.text(vl, X0 + 12, y + 18, { lineHeightFactor: 1.25 });
   font(9.5, false); D.text(`${R.opt.block ? 'Kirish bosimini oshirishning oʻzi yetmaydi, xulosaga qarang' : `Tavsiya etilgan minimal kirish bosimi: ${znP(R.opt.safe, R.low, R.low ? 0 : 2)} ${znUnit(R.low)}`}`, X0 + 12, y + vl.length * 15 + 16);
@@ -84692,18 +84682,18 @@ function znPdf(R, { jsPDF, fonts, now = new Date() }) {
   const poly = (vals, col, X, Y, wd = 1.8) => { D.setDrawColor(col); D.setLineWidth(wd); D.setFillColor(col); for (let i = 0; i < 24; i++) { if (vals[i] === null) continue; if (i && vals[i - 1] !== null) D.line(X(i - 1), Y(vals[i - 1]), X(i), Y(vals[i])); D.circle(X(i), Y(vals[i]), 1.5, 'F'); } };
   const kP = r2.low ? 1e4 : 1, sc = a => a.map(v => (v === null ? null : v * kP)), e1 = sc(r1.pend), e2 = sc(r2.pend), lim = R.crit.lim * kP, pv = [...e1, ...e2].filter(v => v !== null), U = znUnit(R.low);
   chart(`4. ${znPTitle(R)}, 24 soat`, znUnit(r2.low), 196, [...pv, lim, lim * 1.5], {
-    back: ({ y0, h, cw, x0 }) => { D.setFillColor(C.zone); r2.otsos.forEach((o, i) => { if (o) D.rect(x0 + cw * i, y0, cw + 0.2, h, 'F'); }); },
+    back: ({ y0, h, cw, x0 }) => { D.setFillColor(C.zone); r2.defic.forEach((o, i) => { if (o) D.rect(x0 + cw * i, y0, cw + 0.2, h, 'F'); }); },
     front: ({ x0, w, X, Y }) => {
       D.setDrawColor(C.red); D.setLineWidth(1); D.setLineDashPattern([4, 3], 0); D.line(x0, Y(lim), x0 + w, Y(lim)); D.setLineDashPattern([], 0);
       poly(e1, C.p1, X, Y); poly(e2, C.p2, X, Y);
     }, note: znSame(R) ? ZN_SAME : '',
-  }, [[`P1 = ${znIn(R, d.P1)}`, C.p1, 'line'], [`P2 = ${znIn(R, d.P2)}`, C.p2, 'line'], [`chegara ${znP(lim / kP, r2.low, r2.low ? 0 : 2)}`, C.red, 'dash'], [r2.hours ? 'otsos zonasi (P2)' : 'otsos zonasi: aniqlanmadi', C.zone, 'box']]);
-  chart(`5. Nominal va real gaz sarfi, P2 = ${znIn(R, d.P2)} ${U}`, 'nm³/soat', 172, r2.real, {
+  }, [[`P1 = ${znIn(R, d.P1)}`, C.p1, 'line'], [`P2 = ${znIn(R, d.P2)}`, C.p2, 'line'], [`chegara ${znP(lim / kP, r2.low, r2.low ? 0 : 2)}`, C.red, 'dash'], [r2.hours ? 'bosim yetishmaydigan soatlar (P2)' : 'bosim yetishmaydigan soat yoʻq', C.zone, 'box']]);
+  chart(`5. Nominal va haqiqiy gaz sarfi, P2 = ${znIn(R, d.P2)} ${U}`, 'nm³/soat', 172, r2.real, {
     front: ({ X, Y, cw }) => {
       D.setFillColor(C.nom); R.q.forEach((q, i) => D.rect(X(i) - cw * 0.36, Y(q), cw * 0.72, Y(0) - Y(q), 'F'));
       poly(r2.real, C.p2, X, Y);
     },
-  }, [['nominal sarf', C.nom, 'box'], [r2.hours ? 'real sarf (FIK, qayta isitish, hisoblagich)' : 'real sarf (nominalga teng)', C.p2, 'line']]);
+  }, [['nominal sarf', C.nom, 'box'], [r2.hours ? 'haqiqiy sarf (FIK, qayta isitish, hisoblagich)' : 'haqiqiy sarf (nominalga teng)', C.p2, 'line']]);
   h2('6. Xulosa');
   const K = znConclusion(R);
   let sz = 9.8; const hOf = s => K.reduce((a, [, t]) => { font(s); return a + 14 + wrap(t, W - 24).length * s * 1.4 + 5; }, 16);
@@ -84729,7 +84719,7 @@ const __m_zona_xl_js = (() => {
 
 
 
-const ZN_XL_NAME = 'Shablon_5_Hudud_bosimi_otsos.xlsx';
+const ZN_XL_NAME = 'Shablon_5_Bosim_pasayishi.xlsx';
 const MARK = 'gaz-shablon/zona/2', REQ = 'ha', OPT = 'ixtiyoriy';
 const FORM = [
   { g: '1. Hudud va hisob oraligʻi (quvurlar «Uchastkalar» varagʻida)' },
@@ -84777,7 +84767,7 @@ function check(k) {
 }
 const color = (ref, r0, col) => [['✖', 1], [OK, 0], ['●', 2]].map(([ch, d]) => ({ ref, f: `LEFT($${col}${r0},1)="${ch}"`, d }));
 const TERMS = [
-  ['Otsos', 'Quvur oxiridagi bosim chegaradan (0,3 kgs/sm²) past tushishi: gaz isteʼmolchiga yetarli bosim bilan bormaydi.'], ['Quvur akkumulyatsiyasi', 'Quvur ichida bosim ostida turgan gaz zaxirasi, nm³. Bosim pasaysa, zaxira ham kamayadi.'],
+  ['Bosim yetishmasligi', 'Quvur oxiridagi bosimning chegaradan (0,3 kgs/sm²) past tushishi: gaz isteʼmolchiga yetarli bosim bilan bormaydi.'], ['Gaz zaxirasi', 'Quvur ichida bosim ostida turgan gaz zaxirasi, nm³. Bosim pasaysa, zaxira ham kamayadi.'],
   ['Ortiqcha bosim', 'Manometr koʻrsatgan bosim (atmosfera bosimi qoʻshilmagan).'], ['kgs/sm²', 'Bosim birligi: 1 kgs/sm² = 98,0665 kPa.'], ['nm³', 'Normal kub metr: 20 °C va 101,325 kPa sharoitidagi gaz hajmi.'],
   ['GRP', 'Gazni tartibga solish punkti. Unga kirishda minimal bosim saqlanishi kerak.'], ['FIK', 'Foydali ish koeffitsienti: gaz issiqligining foydali qismi, %.'], ['λ', 'Quvurning gidravlik qarshilik koeffitsienti (Altshul formulasi).'], ['SHRP', 'Shkafli gaz tartibga solish punkti: oʻrta bosimni xonadonlar uchun past bosimga tushiradi.'], ['Uchastka', 'Quvurning diametri bir xil boʻlagi. Diametr oʻzgarsa, yangi uchastka boshlanadi.'], ['mm suv ust.', 'Past bosim birligi: 10 000 mm suv ust. = 1 kgs/sm².'], ['Taxminiy', 'Texnik topshiriqda berilmagan, vaqtincha qabul qilingan qiymat. Buyurtmachi tasdiqlashi kerak.'],
 ];
@@ -84794,7 +84784,7 @@ function znXlSheets(V = {}) {
     return [mid(++n), cell(t), { v: V[k] ?? '', s: 'input' }, mid(req), cell(hint), { v: k, s: 'cell' }, { f: check(k), v: V[k] ? OK : k === 'N' && !V.Q ? '● N yoki Q ni toʻldiring' : req === REQ ? TODO : '', s: 'cell' }, cell(ex)];
   });
   const malumot = { name: 'Malumot', cols: [5, 44, 26, 13, 48, 11, 30, 18], landscape: true, merges: ['A1:H1', 'A2:H2', 'A3:H3', ...FORM.map((f, i) => (f.g ? `A${F0 + i}:H${F0 + i}` : '')).filter(Boolean)], heights: { 1: 30, 2: 34 }, freeze: 4, valid, cond: color(`C${F0}:C${end}`, F0, 'G').concat(color(`G${F0}:G${end}`, F0, 'G')),
-    rows: [t1('5. Hudud bosimi va otsos tahlili — Excel shabloni'), nt('Faqat sariq kataklarni toʻldiring. «Kod» ustunini va varaq nomlarini oʻzgartirmang. Oʻnlik son vergul yoki nuqta bilan yoziladi.'), mk, ['№', 'Koʻrsatkich', 'Qiymat', 'Majburiymi', 'Qanday toʻldiriladi', 'Kod', 'Tekshiruv', 'Namuna'].map(h), ...rows] };
+    rows: [t1('5. Kirish bosimi pasayishi tahlili — Excel shabloni'), nt('Faqat sariq kataklarni toʻldiring. «Kod» ustunini va varaq nomlarini oʻzgartirmang. Oʻnlik son vergul yoki nuqta bilan yoziladi.'), mk, ['№', 'Koʻrsatkich', 'Qiymat', 'Majburiymi', 'Qanday toʻldiriladi', 'Kod', 'Tekshiruv', 'Namuna'].map(h), ...rows] };
   const pEnd = PR0 + 23;
   const PZ = 5, v = (k, d) => If(blank(`Malumot!${AT[k]}`), d, num(`Malumot!${AT[k]}`));
   const profil = { name: 'Profil', cols: [16, 20, 20, 10, 30], merges: ['A1:E1', 'A2:E2', 'A3:E3'], heights: { 1: 30, 2: 50 }, freeze: 4, cond: color(`B${PR0}:B${pEnd}`, PR0, 'E').concat(color(`E${PR0}:E${pEnd}`, PR0, 'E')), valid: [{ ref: `B${PR0}:B${pEnd}`, title: 'Soatlik ulush', prompt: 'Eng yuklangan soat = 1. Boʻsh qolsa, standart ulush olinadi.' }],
@@ -84819,7 +84809,7 @@ function znXlSheets(V = {}) {
   const sec = k => ['P1', 'P2'].map(p => res(k === 1 ? `IF(${FI}=1,${Pin(p)},"—")` : k === 2 ? `IF(${TI}<2,"—",IF(${FI}=2,${Pin(p)},IF(${FI}=1,MIN(${sG},${Pin(p)}),"—")))` : `IF(${TI}<3,"—",IF(${FI}=3,${Pin(p)},IF(${FI}=2,MIN(${sS},${Pin(p)}),MIN(${sS},${sG},${Pin(p)}))))`, 'TRUE'));
   const pair = (t, a, b, f) => [cell(t), res(a), res(b), cell(f)], mono = (t, a, f) => [cell(t), res(a), cell(''), cell(f)];
   const natija = { name: 'Natija', landscape: true, cols: [58, 20, 20, 60], merges: ['A1:D1', 'A2:D2'], heights: { 1: 30, 2: 34 },
-    rows: [t1('Dastlabki natija (Excel oʻzi hisoblaydi)'), nt('«Malumot» va «Uchastkalar» toʻldirilgach chiqadi. Otsos soatlari, bufer vaqti, ortiqcha sarf, grafiklar va PDF: faylni dasturga yuklagandan keyin.'), [], ['Koʻrsatkich', 'P1 da', 'P2 da', 'Formula'].map(h),
+    rows: [t1('Dastlabki natija (Excel oʻzi hisoblaydi)'), nt('«Malumot» va «Uchastkalar» toʻldirilgach chiqadi. Bosim yetishmaydigan soatlar, bufer vaqti, ortiqcha sarf, grafiklar va PDF: faylni dasturga yuklagandan keyin.'), [], ['Koʻrsatkich', 'P1 da', 'P2 da', 'Formula'].map(h),
       [cell('GTS → GRP boshidagi bosim, kgs/sm²'), ...sec(1), cell('oraliq boshi P1, P2')], [cell('GRP → SHRP boshidagi bosim, kgs/sm²'), ...sec(2), cell('GRP chiqish bosimi (kirish bosimidan yuqori emas)')], [cell('SHRP → Xonadon boshidagi bosim, kgs/sm²'), ...sec(3), cell('SHRP chiqish bosimi / 10 000')],
       pair('Gaz zaxirasi, nm³', col('J'), col('K'), 'Σ V·(P + Patm)/Patm · 293,15/(273,15 + T)'),
       pair('Δ(P²) birinchi uchastkada, (kgs/sm²)²', `(${Pin('P1')}+${Pat})^2-(${lim}+${Pat})^2`, `(${Pin('P2')}+${Pat})^2-(${lim}+${Pat})^2`, '(P + Patm)² − (Pmin + Patm)²'),
@@ -84827,9 +84817,9 @@ function znXlSheets(V = {}) {
   const cnt = (ref, ch) => `COUNTIF(${ref},"${ch}*")`, G = `Malumot!$G$${F0}:$G$${end}`, E = `Profil!$E$${PR0}:$E$${pEnd}`, UG = `Uchastkalar!$G$${U0}:$G$${uEnd}`;
   const st = (ref, z) => If(`${cnt(ref, '✖')}>0`, `"✖ xato: "&${cnt(ref, '✖')}`, If(`${cnt(ref, '●')}>0`, `"● boʻsh: "&${cnt(ref, '●')}`, z));
   const need = Object.keys(V).length ? 0 : FORM.filter(f => f[2] === REQ).length + 1, needU = V.pipes?.length ? 0 : 1;
-  const B = [t1('5. Hudud bosimi va otsos tahlili — qanday toʻldiriladi'), nt('Kirish bosimi P1 dan P2 ga tushirilganda gaz zaxirasi, otsos soatlari va ortiqcha gaz sarfi.'), [], [{ v: 'RANGLAR', s: 'bold' }],
+  const B = [t1('5. Kirish bosimi pasayishi tahlili — qanday toʻldiriladi'), nt('Kirish bosimi P1 dan P2 ga tushirilganda gaz zaxirasi, bosim yetishmaydigan soatlar va ortiqcha gaz sarfi.'), [], [{ v: 'RANGLAR', s: 'bold' }],
     [{ v: 'sariq', s: 'input' }, cell('shu yerga yoziladi')], [{ v: 'yashil', s: 'ok' }, cell('toʻgʻri kiritildi')], [{ v: 'qizil', s: 'bad' }, cell('xato: sababi «Tekshiruv» ustunida')], [], [{ v: 'QADAMLAR', s: 'bold' }],
-    ...['«Malumot» varagʻida hisob oraligʻini (masalan, GTS → SHRP), bosim va sarfni kiriting. Katak bosilganda yonida izoh chiqadi.', '«Uchastkalar» varagʻida quvurlarni gaz yoʻli boʻyicha yozing: diametr oʻzgarsa, yangi qator.', '«Tekshiruv» ustunida «✔» boʻlishi kerak. «✖» boʻlsa, yonida sababi yozilgan.', 'Maʼlumot topilmasa, katakni boʻsh qoldiring. Taxminiy son yozmang.', 'Faylni saqlang va dasturda «AI-yordamchi» oynasidagi «Excel yuklash» tugmasi bilan tanlang. Hisob oʻzi bajariladi.'].map((s, i) => [mid(i + 1), cell(s)]), [], ['Varaq (bosing)', 'Mazmuni', 'Holati'].map(h)];
+    ...['«Malumot» varagʻida hisob oraligʻini (masalan, GTS → SHRP), bosim va sarfni kiriting. Katak bosilganda yonida izoh chiqadi.', '«Uchastkalar» varagʻida quvurlarni gaz yoʻli boʻyicha yozing: diametr oʻzgarsa, yangi qator.', '«Tekshiruv» ustunida «✔» boʻlishi kerak. «✖» boʻlsa, yonida sababi yozilgan.', 'Maʼlumot topilmasa, katakni boʻsh qoldiring. Taxminiy son yozmang.', 'Faylni saqlang va dasturda «Loyiha va uchastka hisobi» → «Kirish bosimi pasayishi tahlili» oynasidagi «Excel yuklash» tugmasi bilan tanlang. Hisob oʻzi bajariladi.'].map((s, i) => [mid(i + 1), cell(s)]), [], ['Varaq (bosing)', 'Mazmuni', 'Holati'].map(h)];
   const r0 = B.length + 1, L = [['Malumot', 'Hudud, hisob oraligʻi, bosim, sarf va qoʻshimcha sozlamalar.', { f: st(G, q('✔ tayyor')), v: need ? `● boʻsh: ${need}` : '✔ tayyor', s: 'cell' }], ['Uchastkalar', 'Quvur boʻlaklari: diametr, uzunlik, sarf (20 tagacha).', { f: st(UG, If(`${cnt(UG, '✔')}=0`, q('● boʻsh: 1'), `"✔ "&${cnt(UG, '✔')}&" ta uchastka"`)), v: needU ? '● boʻsh: 1' : `✔ ${V.pipes.length} ta uchastka`, s: 'cell' }], ['Profil', 'Soatlik sarf ulushlari (ixtiyoriy).', { f: st(E, If(`COUNTA(Profil!$B$${PR0}:$B$${pEnd})=0`, q('ixtiyoriy, boʻsh'), q('✔ tayyor'))), v: 'ixtiyoriy, boʻsh', s: 'cell' }], ['Natija', 'Excel hisoblagan dastlabki sonlar.', cell('')], ['Atamalar', 'Tushunarsiz soʻz uchrasa, shu yerdan qarang.', cell('')]];
   for (const [nm, t, s] of L) B.push([{ v: nm, s: 'link' }, cell(t), s]);
   return [
@@ -84846,7 +84836,7 @@ function znXlRead(wb) {
   const errors = [], fail = t => ({ ok: false, errors: [t] }), find = n => { const k = (wb?.SheetNames || []).find(x => String(x).trim().toLowerCase() === n); return k ? wb.Sheets[k] : null; };
   const raw = c => (c && c.v !== undefined && c.v !== null ? String(c.v).trim() : ''), marks = (wb?.SheetNames || []).flatMap(n => Object.entries(wb.Sheets[n] || {}).filter(([a]) => a[0] !== '!').map(([, c]) => raw(c))).filter(s => /^gaz-shablon\//.test(s));
   if (!marks.length) return fail('Bu fayl dastur shabloni emas. «Excel shabloni» tugmasi bilan yuklab olib toʻldiring.');
-  if (!marks.includes(MARK)) return fail(marks.some(s => s.startsWith('gaz-shablon/zona/')) ? 'Shablon versiyasi mos emas: yangi shablonni yuklab oling.' : 'Bu boshqa boʻlim shabloni. Bu yerga «Hudud bosimi va otsos tahlili» shabloni kerak.');
+  if (!marks.includes(MARK)) return fail(marks.some(s => s.startsWith('gaz-shablon/zona/')) ? 'Shablon versiyasi mos emas: yangi shablonni yuklab oling.' : 'Bu boshqa boʻlim shabloni. Bu yerga «Kirish bosimi pasayishi tahlili» shabloni kerak.');
   const text = (c, where) => {
     if (raw(c) === '') return '';
     const bad = t => { errors.push(`${where}: ${t}`); return ''; };
@@ -84897,7 +84887,7 @@ const { ZN_XL_NAME, znXlSheets, znXlTemplate, znXlRead } = __m_zona_xl_js;
 
 // ===== app_zona.js =====
 const __m_app_zona_js = (() => {
-// «AI-yordamchi: hudud bosimi va otsos tahlili» ойнаси (ТЗ-2026/ГАЗ-ИИ-МИНИМАЛ). Чапда — 5 майдон ва созламалар, ўнгда —
+// «Kirish bosimi pasayishi tahlili» ойнаси (ТЗ-2026). Чапда — 5 майдон ва созламалар, ўнгда —
 // 4 кўрсаткич, 2 график, хулоса ва чат. Ҳисоб — eng_zona.js, матнлар — zona_matn.js, PDF — zona_pdf.js. Тармоқ (интернет)
 // керак эмас. Юқорида — ҳисоб оралиғи схемаси (zona_sxema.js). Асосий моделга ёзилмайди: ундан кўча занжири (zona_net.js),
 // ҳудуд номлари ва хонадонлар сони ўқилади.
@@ -84955,8 +84945,8 @@ const badge = '<em class="zn-tx">taxminiy</em>';
 function build() {
   const root = Z.root = document.createElement('div'); root.id = 'znWin'; root.tabIndex = -1; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-labelledby', 'znTitle');
   const cell = ([k, t, u]) => `<label class="zn-s" data-f="${k}"><span>${t}${ZN_ASSUMED.includes(k) ? badge : ''}</span><b><input type="text" inputmode="decimal" id="zn_${k}" data-c="${k}"><u>${u}</u></b><p class="zn-e" id="zn_e_${k}" role="alert" hidden></p></label>`;
-  root.innerHTML = `<header class="zn-top"><img src="${HGT_LOGO}" alt="${esc1(HGT_NAME)}" draggable="false"><h2 id="znTitle">AI-yordamchi: hudud bosimi va otsos tahlili</h2>
-      <button type="button" class="zn-b zn-pdf" data-z="pdf" disabled>Hisobotni PDF yuklash</button><button type="button" class="zn-b" data-z="close" title="Yopish: kiritilgan maʼlumot saqlanib turadi (Esc)">✕ Yopish</button></header>
+  root.innerHTML = `<header class="zn-top"><img src="${HGT_LOGO}" alt="${esc1(HGT_NAME)}" draggable="false"><h2 id="znTitle">Kirish bosimi pasayishi tahlili</h2>
+      <button type="button" class="zn-b zn-pdf" data-z="pdf" disabled>Hisobotni PDF yuklash</button><button type="button" class="zn-b" data-z="close" title="Loyiha va uchastka hisobi oynasiga qaytish: kiritilgan maʼlumot saqlanib turadi (Esc)">← Ish markazi</button></header>
     <div class="zs" id="znBand"></div><div class="zn-main"><form class="zn-left" id="znForm" novalidate>
       ${fld('name', 1, 'Hudud nomi', '<input type="text" id="zn_name" data-k="name" list="znZones" maxlength="120" autocomplete="off" placeholder="Masalan: «Namuna» MFY"><datalist id="znZones"></datalist>', '<span id="znZh"></span>')}
       <div class="zn-f" data-f="L"><div id="znRows"></div><small class="zn-h">Devor qalinligi GOST 10704-91 boʻyicha avtomatik. Sarf boʻsh qolsa, hudud sarfiga teng.</small></div>
@@ -85143,6 +85133,8 @@ async function pdf() {
   } catch (e) { toast(`PDF tayyorlanmadi: ${e?.message || e}`, 8000); } finally { Z.busy = false; }
 }
 
+/** «Иш маркази» карточкасидан: шаблон, файл ёки фақат ойна. */
+function zonaXl(cmd, file) { if (cmd === 'tpl') return template(); zonaOpen(); return file ? upload(file) : undefined; }
 /** Excel шаблони (скелет) ва тўлдирилган файл. */
 async function template() {
   try { const t = znXlTemplate(); if (await saveFile(t.name, new Blob([t.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })) !== false) toast(`Tayyor: ${t.name}`, 5000); } catch (e) { toast(`Shablon tayyorlanmadi: ${e?.message || e}`, 8000); }
@@ -85166,22 +85158,22 @@ function svg(kind) {
   const A = znAxis(R ? (p ? [...pv, lim, lim * 1.5] : R.r2.real) : p ? [4] : [1000]), Y = v => MT + H - (v - A.lo) / (A.hi - A.lo) * H;
   const line = (v, c) => { let d = ''; v.forEach((y, i) => { if (y !== null) d += `${i && v[i - 1] !== null ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(y).toFixed(1)}`; }); return `<path d="${d}" class="${c}"/>${v.map((y, i) => (y === null ? '' : `<circle cx="${X(i).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="2.4" class="${c}d"/>`)).join('')}`; };
   let b = '';
-  if (R && p) b += R.r2.otsos.map((o, i) => (o ? `<rect x="${(ML + cw * i).toFixed(1)}" y="${MT}" width="${(cw + 0.3).toFixed(1)}" height="${H}" class="zn-zone"/>` : '')).join('');
+  if (R && p) b += R.r2.defic.map((o, i) => (o ? `<rect x="${(ML + cw * i).toFixed(1)}" y="${MT}" width="${(cw + 0.3).toFixed(1)}" height="${H}" class="zn-zone"/>` : '')).join('');
   b += A.ticks.map(t => `<line x1="${ML}" x2="${VW - MR}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" class="${Math.abs(t) < 1e-9 ? 'zn-ax' : 'zn-gr'}"/>${R ? `<text x="${ML - 7}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end">${znF(t, A.dig)}</text>` : ''}`).join('');
   b += Array.from({ length: 12 }, (_, i) => `<text x="${X(i * 2).toFixed(1)}" y="${VH - 8}" text-anchor="middle">${String(i * 2).padStart(2, '0')}</text>`).join('');
   b += `<text x="2" y="11">${p ? znUnit(R?.r2.low) : 'nm³/soat'}</text>`;
   if (R && p) b += `<line x1="${ML}" x2="${VW - MR}" y1="${Y(lim).toFixed(1)}" y2="${Y(lim).toFixed(1)}" class="zn-lim"/>${line(e1, 'zn-l1')}${line(e2, 'zn-l2')}`;
   if (R && !p) b += R.q.map((q, i) => `<rect x="${(X(i) - cw * 0.36).toFixed(1)}" y="${Y(q).toFixed(1)}" width="${(cw * 0.72).toFixed(1)}" height="${(Y(0) - Y(q)).toFixed(1)}" class="zn-nom"/>`).join('') + line(R.r2.real, 'zn-l2');
   if (R) b += Array.from({ length: 24 }, (_, i) => `<rect x="${(ML + cw * i).toFixed(1)}" y="${MT}" width="${cw.toFixed(1)}" height="${H}" class="zn-hit" data-tip="${i}"/>`).join('');
-  return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${p ? 'Quvur oxiridagi bosim, 24 soat' : 'Nominal va real gaz sarfi, 24 soat'}">${b}</svg>`;
+  return `<svg viewBox="0 0 ${VW} ${VH}" role="img" aria-label="${p ? 'Quvur oxiridagi bosim, 24 soat' : 'Nominal va haqiqiy gaz sarfi, 24 soat'}">${b}</svg>`;
 }
 const kpi = (t, v, s, cls = '') => `<div class="zn-k ${cls}"><span>${t}</span><b>${v}</b><small>${s}</small></div>`;
 function kpis(R) {
-  if (!R) return kpi('Gaz zaxirasi kamayishi', '—', 'ΔV, nm³') + kpi('Oʻtkazuvchanlik potensiali', '—', 'Δ(P²) pasayishi') + kpi('Otsos davomiyligi', '—', 'soat/sutka') + kpi('Ortiqcha gaz sarfi', '—', 'nm³/sutka va oy');
+  if (!R) return kpi('Gaz zaxirasi kamayishi', '—', 'ΔV, nm³') + kpi('Oʻtkazuvchanlik potensiali', '—', 'Δ(P²) pasayishi') + kpi('Bosim yetishmagan vaqt', '—', 'soat/sutka') + kpi('Ortiqcha gaz sarfi', '—', 'nm³/sutka va oy');
   const { r1, r2 } = R;
   return kpi('Gaz zaxirasi kamayishi', `${znF(R.dV)} <i>nm³</i>`, `${znF(r1.V)} → ${znF(r2.V)} nm³, −${znF(R.dVpct, 1)} %`)
     + kpi('Oʻtkazuvchanlik potensiali', R.ratio === null ? 'yoʻq' : `${znF(R.ratio)} <i>marta past</i>`, `Δ(P²): ${znF(r1.dP2, R.low ? 4 : 2)} → ${znF(r2.dP2, R.low ? 4 : 2)}`)
-    + (r2.hours ? kpi('Otsos davomiyligi', `${r2.hours} <i>soat/sutka</i>`, `${R.S.length > 1 ? `${znPlace(R)}: ` : 'Eng past bosim: '}${znMinU(r2)}. Bufer: ${znTauTxt(r2)}${badge}`, 'red') : kpi('Otsos davomiyligi', '<em>Otsos aniqlanmadi</em>', `${R.S.length > 1 ? `${znPlace(R)}: ` : 'Eng past bosim: '}${znMinU(r2)}`, 'ok'))
+    + (r2.hours ? kpi('Bosim yetishmagan vaqt', `${r2.hours} <i>soat/sutka</i>`, `${R.S.length > 1 ? `${znPlace(R)}: ` : 'Eng past bosim: '}${znMinU(r2)}. Bufer: ${znTauTxt(r2)}${badge}`, 'red') : kpi('Bosim yetishmagan vaqt', '<em>Bosim yetarli</em>', `${R.S.length > 1 ? `${znPlace(R)}: ` : 'Eng past bosim: '}${znMinU(r2)}`, 'ok'))
     + kpi('Ortiqcha gaz sarfi', `${r2.extra > 0 ? '+' : ''}${znF(r2.extra, 0)} <i>nm³/sutka</i>`, r2.hours ? `+${znF(r2.extraPct, 1)} %, oyiga +${znF(r2.monthExtra, 0)} nm³${badge}` : `Oyiga 0 nm³. Sutkalik sarf ${znF(r2.day, 0)} nm³`, r2.hours ? 'red' : '');
 }
 const segName = (R, i) => { const [a] = R.d.iv.split(' → '); return `${i ? R.S[i - 1].toName : a} → ${R.S[i].toName}`; };
@@ -85192,14 +85184,14 @@ function draw() {
   Z.root.querySelector('.zn-pdf').disabled = !R || Z.stale;
   el.classList.toggle('stale', Z.stale);
   el.innerHTML = `${Z.stale ? '<p class="zn-note" role="status">Maʼlumot oʻzgardi. «Hisoblash» tugmasini qayta bosing.</p>' : ''}<div class="zn-ks">${kpis(R)}</div>
-    <div class="zn-2"><section class="zn-c"><h3>${znPTitle(R)}, 24 soat</h3>${svg('p')}<div class="zn-lg">${R ? leg('a', `P1 = ${znIn(R, R.d.P1)}`) + leg('b', `P2 = ${znIn(R, R.d.P2)}`) + leg('d', `chegara ${znP(R.crit.lim, R.r2.low, R.r2.low ? 0 : 2)}`) + (R.r2.hours ? leg('z', `otsos: ${znSpans(R.r2.otsos)}`) : '<span>Otsos aniqlanmadi</span>') + (znSame(R) ? `<span>${ZN_SAME}</span>` : '') : '<span>Hisobdan keyin chiziladi</span>'}</div></section>
-      <section class="zn-c"><h3>Nominal va real gaz sarfi</h3>${svg('q')}<div class="zn-lg">${R ? leg('n', 'nominal sarf') + leg('b', R.r2.hours ? `real sarf, P2 = ${znIn(R, R.d.P2)}` : 'real sarf (nominalga teng)') : '<span>Hisobdan keyin chiziladi</span>'}</div></section></div>
-    <div class="zn-2"><section class="zn-c zn-con"><h3>Yordamchi xulosasi</h3>${R ? znConclusion(R).map(([h, t]) => `<p><b>${h}.</b> ${esc1(t)}</p>`).join('') : '<ol><li>Chapda 5 ta maydonni toʻldiring.</li><li>«Hisoblash» tugmasini bosing.</li><li>Natijani koʻring va PDF hisobotni yuklab oling.</li></ol><p>Sinab koʻrish uchun «Namuna» tugmasini bosing.</p>'}</section>
+    <div class="zn-2"><section class="zn-c"><h3>${znPTitle(R)}, 24 soat</h3>${svg('p')}<div class="zn-lg">${R ? leg('a', `P1 = ${znIn(R, R.d.P1)}`) + leg('b', `P2 = ${znIn(R, R.d.P2)}`) + leg('d', `chegara ${znP(R.crit.lim, R.r2.low, R.r2.low ? 0 : 2)}`) + (R.r2.hours ? leg('z', `bosim yetishmaydi: ${znSpans(R.r2.defic)}`) : '<span>bosim yetarli</span>') + (znSame(R) ? `<span>${ZN_SAME}</span>` : '') : '<span>Hisobdan keyin chiziladi</span>'}</div></section>
+      <section class="zn-c"><h3>Nominal va haqiqiy gaz sarfi</h3>${svg('q')}<div class="zn-lg">${R ? leg('n', 'nominal sarf') + leg('b', R.r2.hours ? `haqiqiy sarf, P2 = ${znIn(R, R.d.P2)}` : 'haqiqiy sarf (nominalga teng)') : '<span>Hisobdan keyin chiziladi</span>'}</div></section></div>
+    <div class="zn-2"><section class="zn-c zn-con"><h3>Muhandislik xulosasi</h3>${R ? znConclusion(R).map(([h, t]) => `<p><b>${h}.</b> ${esc1(t)}</p>`).join('') : '<ol><li>Chapda 5 ta maydonni toʻldiring.</li><li>«Hisoblash» tugmasini bosing.</li><li>Natijani koʻring va PDF hisobotni yuklab oling.</li></ol><p>Sinab koʻrish uchun «Namuna» tugmasini bosing.</p>'}</section>
       <section class="zn-c zn-chat"><h3>Savol-javob</h3><div class="zn-log" id="znLog" role="log" aria-live="polite"></div><div class="zn-qs">${(R ? znQuestions(R) : ZN_QUESTIONS).map((q, i) => `<button type="button" data-q="${i}"${R ? '' : ' disabled'}>${q}</button>`).join('')}</div>
         <form class="zn-ask"><input type="text" id="znAsk" maxlength="300" autocomplete="off" aria-label="Savol" placeholder="Savol yozing"${R ? '' : ' disabled'}><button type="submit" class="zn-b"${R ? '' : ' disabled'}>Soʻrash</button></form></section></div>
     ${R ? `<details class="zn-d" data-d="t"><summary>P1 va P2 taqqosi</summary>${tbl(T.head, T.rows)}</details>
       <details class="zn-d" data-d="s"><summary>Nuqtalar va uchastkalar: ${znRoute(R)}</summary>${tbl(ZN_PT_HEAD, znPoints(R))}${tbl(['Uchastka', 'Ichki Ø, mm', 'Uzunligi, m', 'Pik sarf, nm³/soat', 'Bosim'], R.S.flatMap((s, i) => s.pipes.map(p => [`${esc1(segName(R, i))}, ${znPipe(p)}`, znF(p.din * 1000, 1), znF(p.L, 1), znF(R.Qmax * p.k, 1), { high: 'yuqori', mid: 'oʻrta', low: 'past' }[s.st] || ''])))}</details>
-      <details class="zn-d" data-d="h"><summary>Soatlik natijalar, P2 = ${znIn(R, R.d.P2)} ${znUnit(R.low)}</summary>${tbl(['Soat', 'Nominal sarf, nm³/soat', `${R.S.length > 1 ? znPlace(R) : 'Oxiridagi'} bosim${R.S.length > 1 ? 'i' : ''}, ${znUnit(R.r2.low)}`, 'Holat', 'Real sarf, nm³/soat'], R.q.map((q, h) => [`${String(h).padStart(2, '0')}:00`, znF(q, 0), R.r2.pend[h] === null ? 'toʻliq otsos' : znP(R.r2.pend[h], R.r2.low), R.r2.otsos[h] ? 'otsos' : R.r2.reheat[h] ? 'qayta isitish' : 'meʼyorda', znF(R.r2.real[h], 0)]))}</details>
+      <details class="zn-d" data-d="h"><summary>Soatlik natijalar, P2 = ${znIn(R, R.d.P2)} ${znUnit(R.low)}</summary>${tbl(['Soat', 'Nominal sarf, nm³/soat', `${R.S.length > 1 ? znPlace(R) : 'Oxiridagi'} bosim${R.S.length > 1 ? 'i' : ''}, ${znUnit(R.r2.low)}`, 'Holat', 'Haqiqiy sarf, nm³/soat'], R.q.map((q, h) => [`${String(h).padStart(2, '0')}:00`, znF(q, 0), R.r2.pend[h] === null ? 'sarf oʻtmaydi' : znP(R.r2.pend[h], R.r2.low), R.r2.defic[h] ? 'bosim yetishmaydi' : R.r2.reheat[h] ? 'qayta isitish' : 'meʼyorda', znF(R.r2.real[h], 0)]))}</details>
       <details class="zn-d" data-d="a"><summary>Qabul qilingan qiymatlar${badge}</summary><ul>${znAssumptions(R.c, R).map(x => `<li>${esc1(x)}</li>`).join('')}</ul></details>` : ''}<div class="zn-tip" id="znTip" hidden></div>`;
   for (const k of open) { const d = el.querySelector(`[data-d="${k}"]`); if (d) d.open = true; }
   drawChat();
@@ -85213,8 +85205,8 @@ function drawChat() {
 function tip(e) {
   const t = Z.root.querySelector('#znTip'), h = e?.target?.closest?.('[data-tip]'); if (!t) return;
   if (!h || !Z.R) { t.hidden = true; return; }
-  const i = Number(h.dataset.tip), { r1, r2, q, d } = Z.R, pv = r => (r.pend[i] === null ? 'toʻliq otsos' : `${znP(r.pend[i], r2.low)} ${znUnit(r2.low)}`);
-  t.innerHTML = `<b>${String(i).padStart(2, '0')}:00</b>P1 = ${znIn(Z.R, d.P1)}: ${pv(r1)}<br>P2 = ${znIn(Z.R, d.P2)}: ${pv(r2)}<br>Nominal: ${znF(q[i], 0)} nm³/soat<br>Real (P2): ${znF(r2.real[i], 0)} nm³/soat${r2.otsos[i] ? '<br><strong>Otsos</strong>' : r2.reheat[i] ? '<br>Qayta isitish' : ''}`;
+  const i = Number(h.dataset.tip), { r1, r2, q, d } = Z.R, pv = r => (r.pend[i] === null ? 'sarf oʻtmaydi' : `${znP(r.pend[i], r2.low)} ${znUnit(r2.low)}`);
+  t.innerHTML = `<b>${String(i).padStart(2, '0')}:00</b>P1 = ${znIn(Z.R, d.P1)}: ${pv(r1)}<br>P2 = ${znIn(Z.R, d.P2)}: ${pv(r2)}<br>Nominal: ${znF(q[i], 0)} nm³/soat<br>Haqiqiy (P2): ${znF(r2.real[i], 0)} nm³/soat${r2.defic[i] ? '<br><strong>Bosim yetishmaydi</strong>' : r2.reheat[i] ? '<br>Qayta isitish' : ''}`;
   t.hidden = false;
   t.style.left = `${Math.min(e.clientX + 14, window.innerWidth - t.offsetWidth - 8)}px`; t.style.top = `${Math.min(e.clientY + 14, window.innerHeight - t.offsetHeight - 8)}px`;
 }
@@ -85250,9 +85242,9 @@ function zonaCss() {
   s.textContent += ZN_BAND_CSS; document.head.appendChild(s);
 }
 
-return { zonaState, zonaOpen, zonaClose };
+return { zonaState, zonaOpen, zonaClose, zonaXl };
 })();
-const { zonaState, zonaOpen, zonaClose } = __m_app_zona_js;
+const { zonaState, zonaOpen, zonaClose, zonaXl } = __m_app_zona_js;
 
 // ===== app.js =====
 const __m_app_js = (() => {
@@ -85517,7 +85509,7 @@ function applySizing(mode) {
 async function onAction(act, btn = null) {
   // тўқ қобиқ доимий — тугмалар уни ёпмайди (реконструкция ойнаси қобиқ устида очилади)
   // «Реконструкция ва янги қувур гидравлик ҳисоби» — алоҳида ойна; асосий моделдан маълумот олмайди
-  if (act === 'lphOpen') { lphOpen(); return; } if (act === 'zonaOpen') { zonaOpen(); return; }
+  if (act === 'lphOpen') { lphOpen(); return; }
   if (act === 'lphTransfer') { lphTransferCurrent(); return; }   // ойнада тугма йўқ; дастур ичидаги амал (синов)   // «Лойиҳа ва участка ҳисоби» — ягона ойна (app_lph.js): МФЙ / кўча ва тармоқ реконструкцияси
   if (act === 'rekon') { lphOpen('gl'); return; }
   if (act === 'mfyOpen') { lphOpen('mfy'); return; }   // «Кичик участка (МФЙ / кўча) гидравлик ҳисоби» — app_mfy.js   // газ қувури гидравлик ҳисоби модули (эски ойна алмаштирилди)
