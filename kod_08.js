@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.28 21:38';
+const BUILD = '2026.12.28 21:44';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -15739,7 +15739,7 @@ function glRunRing(d, K = glConst(), set = {}) {
     const code = base.error || 'R21', out = { kind: 'ring', d, K, code, error: code === 'R21' ? share() : why };
     if (code === 'R21' && d.work === 'recon') {
       out.recon = glRingRecon(d, K, set); const b = out.recon.best;
-      const ch = b ? b.net.pipes.filter(p => { const o = d.net.pipes.find(q => q.id === p.id); return !o || o.D !== p.D || o.s !== p.s; }).map(p => `${p.from}–${p.to}: Ø${p.D}×${p.s}`) : [];
+      const ch = b ? b.net.pipes.filter(p => { const o = d.net.pipes.find(q => q.id === p.id); return !o || o.D !== p.D || o.s !== p.s; }).map(p => `${p.from}–${p.to}: Ø${String(p.D).replace('.', ',')}×${String(p.s).replace('.', ',')}`) : [];
       out.error += b ? ` Кучайтириш варианти («${b.name}»): ${ch.join('; ')}.` : ' Сортаментдаги қувурлар билан кучайтириш варианти топилмади.';
     }
     return out;
@@ -15891,7 +15891,8 @@ function fV(v, lim = null) {
 }
 const km = m => glFmt(m / 1000, 2).replace(/,?0+$/, '').replace(/,$/, '') || '0';
 const kmx = m => { const s = glFmt(m / 1000, 1); return s; };
-const pipeLbl = z => `Ø${z.D}×${String(z.s).replace('.', ',')}`;   // ўнлик белги — вергул: нуқтани glVerifyPdf рад этади (57×3,5)
+const kSz = v => String(v).replace('.', ',');   // киритилган ўлчам: вергул билан, нуқтани glVerifyPdf рад этади (57×3,5; 88,9)
+const pipeLbl = z => `Ø${kSz(z.D)}×${kSz(z.s)}`;
 const today = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`; };
 
 // ── дизайн (7.1) ──
@@ -16113,7 +16114,7 @@ function glReportNew(R, { jsPDF, fonts, meta = {} }) {
   if (!cols.length) D.para('Мос вариант йўқ — ҳисоб натижаси 04-бетдаги уринишлар жадвалида.');
   if (pr) D.para(`${pipeLbl(pr.a)} мм қувурда умумий босим пасайиши ${D.n(fD(d.p1 - pr.p2))} кгс/см²; охирги босим захираси ${D.n(fD(pr.p2 - d.p2min))} кгс/см².${sc ? ` Икки диаметрли вариантда захира ${D.n(fD(sc.p2 - d.p2min))} кгс/см². Биринчи қисм чиқишида тезлик ${D.n(fV(sc.sections[0].v2, vLim))} м/с га етади.` : ''}`);
   D.newPage(); D.label('04', 'ВАРИАНТЛАР ВА ТЕЖАМ'); D.title('Иқтисодий ечимларни таққослаш');
-  const vrow = v => [v.kind === 'single' ? `${pipeLbl(v.a)}, ${kmx(d.L)} км` : `Ø${v.a.D}/${v.b.D}, ${kmx(v.x)}/${kmx(d.L - v.x)} км`,
+  const vrow = v => [v.kind === 'single' ? `${pipeLbl(v.a)}, ${kmx(d.L)} км` : `Ø${kSz(v.a.D)}/${kSz(v.b.D)}, ${kmx(v.x)}/${kmx(d.L - v.x)} км`,
     v.fail ? 'етмайди' : D.n(fP(v.p2)), v.fail ? '—' : D.n(fV(v.vmax, vLim)), D.n(fM(v.mass)), v.ok ? 'мос' : 'ўтмади', v.vMargin === null || v.fail || !v.ok ? '—' : glFmt(v.vMargin, 2)];
   D.table(['Вариант', 'p¹', 'v²', 'Масса, т', 'Ҳолат', 'Тезлик захираси, %'], [...R.rows, ...R.dRows].map(vrow), [150, 65, 65, 80, 66, 85]);
   D.para('¹ кгс/см², ортиқча; ² м/с', 8);
@@ -16130,7 +16131,7 @@ function glReportNew(R, { jsPDF, fonts, meta = {} }) {
   D.newPage(); D.label('05', 'БЎЙЛАМА ГРАФИК'); D.title('Трасса бўйича газ босими');
   const series = [], vser = [];
   const nextBig = pr ? R.X.singles.filter(v => v.a.D > pr.a.D).sort((u, v) => u.a.D - v.a.D)[0] : null;
-  for (const [v, nm, col, dash] of [[pr, pr && `Бир диаметрли ${pipeLbl(pr.a)}`, C.brand], [sc, sc && `Икки диаметрли ${pipeLbl(sc.a)}/${sc.b.D}`, C.head, true], [nextBig, nextBig && `Каттароқ ${pipeLbl(nextBig.a)}`, '#7F8C8D', true]]) {
+  for (const [v, nm, col, dash] of [[pr, pr && `Бир диаметрли ${pipeLbl(pr.a)}`, C.brand], [sc, sc && `Икки диаметрли ${pipeLbl(sc.a)}/${kSz(sc.b.D)}`, C.head, true], [nextBig, nextBig && `Каттароқ ${pipeLbl(nextBig.a)}`, '#7F8C8D', true]]) {
     if (!v || v.fail) continue; const P = profile(v, K); series.push({ name: nm, pts: P.pts, color: col, dash }); vser.push({ name: nm, pts: P.vel, color: col, dash }); }
   const vl = [...(sc ? [{ x: sc.x / 1000, label: `ўтиш ${kmx(sc.x)} км` }] : []), ...d.taps.map(t => ({ x: t.x / 1000, label: t.name }))];
   if (series.length) {
@@ -16144,7 +16145,7 @@ function glReportNew(R, { jsPDF, fonts, meta = {} }) {
   D.newPage(); D.label('07', 'СЕЗГИРЛИК'); D.title('Асосий вариант тургунлиги');
   const sv = [pr, sc].filter(Boolean);
   if (sv.length) {
-    const nm = v => (v.kind === 'single' ? pipeLbl(v.a) : `Ø${v.a.D}/${v.b.D} ${kmx(v.x)}/${kmx(d.L - v.x)}`);
+    const nm = v => (v.kind === 'single' ? pipeLbl(v.a) : `Ø${kSz(v.a.D)}/${kSz(v.b.D)} ${kmx(v.x)}/${kmx(d.L - v.x)}`);
     const rows = sv[0].sens.map((s, i) => [s.name, ...sv.map(v => { const x = v.sens[i]; return x.fail ? 'босим етмайди' : `${D.n(fP(x.p2))} / ${D.n(fV(x.vmax, vLim))} — ${x.ok ? 'мос' : 'ўтмади'}`; })]);
     rows.push(['Сарф захираси', ...sv.map(v => `${D.n(glFmt(v.flowMargin, 2))} %`)]);
     D.table(['Сценарий', ...sv.map(v => `${nm(v)}: p / v`)], rows, [170, ...sv.map(() => 341 / sv.length)]);
@@ -16197,7 +16198,7 @@ function glReportRecon(R, { jsPDF, fonts, meta = {} }) {
     ['Охиридаги минимал босим, кгс/см²', D.n(fP(d.p2min))], ['Қувурнинг умумий узунлиги, м', D.n(glFmt(d.L, 0))], ['Охирги нуқтада газ олиш (реконструкциядан кейин), м³/соат', D.n(glFmt(d.Qend, 0))],
     ['Қувур жойлашуви', d.above ? 'Ер усти' : 'Ер ости'], ['Оралиқ уланишлар', d.taps.length ? d.taps.map(t => `${t.name}: ${glFmt(t.x, 0)} м, ${glFmt(t.q, 0)} м³/соат`).join('; ') : 'йўқ']], [300, 211]);
   D.sub('Мавжуд қувур қисмлари');
-  D.table(['Бошланиш, м', 'Тугаш, м', 'D, мм', 's, мм', 'Ҳолат', 'k, мм'], d.parts.map(p => [glFmt(p.x0, 0), glFmt(p.x1, 0), String(p.D), String(p.s), st(p.state), glFmt(p.kMeas ?? (p.state === 'used' ? K.kUsed : K.kNew), 2) + (p.kMeas ? ' (ўлчанган)' : '')]), [80, 80, 70, 70, 131, 80]);
+  D.table(['Бошланиш, м', 'Тугаш, м', 'D, мм', 's, мм', 'Ҳолат', 'k, мм'], d.parts.map(p => [glFmt(p.x0, 0), glFmt(p.x1, 0), kSz(p.D), kSz(p.s), st(p.state), glFmt(p.kMeas ?? (p.state === 'used' ? K.kUsed : K.kNew), 2) + (p.kMeas ? ' (ўлчанган)' : '')]), [80, 80, 70, 70, 131, 80]);
   for (const w of R.warn) D.para(w.text, 9, C.red);
   D.newPage(); methodPage(D, K, D.meta, [['Параллел қувур (В)', 'A₁(q₁) = A₂(q − q₁), q₁ бўлиш усулида; тезлик иккала қувурда чиқишда']], critRows(d.category, vLim, d.above, d.p2min));
   D.newPage(); D.label('03', 'МАВЖУД ҲОЛАТ'); D.title('Мавжуд қувурни текшириш натижаси');
@@ -16348,19 +16349,23 @@ function glPdfText(pdf) {
     pages.push(out.join('').replace(/\n+/g, '\n')); }
   return pages;
 }
+/** Формадаги номлар (бошланғич/охирги нуқта, уланиш, тугун, ҳалқа): glVerifyPdf уларни ўлчам деб ҳисобламайди. */
+const glNames = P => [P?.pipe?.B4, P?.pipe?.B5, P?.ring?.name, ...[P?.taps, P?.nodes].flatMap(a => (a || []).map(x => x?.name))].filter(Boolean).map(x => String(x).trim());
 /** Ҳар бир кутилган рақам ПДФ матнида бор; «e+» ва нуқтали ўнлик сон йўқ. { ok, missing, bad }. */
-function glVerifyPdf(pdf, expect) {
+function glVerifyPdf(pdf, expect, names = []) {
   const text = glPdfText(pdf).join('\n'), flat = text.replace(/\n/g, ' ');
   const missing = expect.filter(e => !flat.includes(e));
   // нуқтали ўнлик сон: саналар, меъёр бандлари (2.04.08-22), версиялар (2026.11.18-v1) ўнлик эмас — чиқарилади
-  const plain = flat.replace(/\b\d{1,2}\.\d{1,2}\.\d{4}\b/g, ' ').replace(/\b\d{4}\.\d{2}\.\d{2}\b/g, ' ').replace(/\b\d+(?:\.\d+){2,}(?:-\d+)?/g, ' ');
+  // фойдаланувчи берган номлар («ГРП 1.2») ҳам ўлчам эмас
+  const own = names.flatMap(x => [String(x), String(x).toUpperCase()]).filter(x => /\d\.\d/.test(x)).sort((x, y) => y.length - x.length).reduce((t, x) => t.split(x).join(' '), flat);
+  const plain = own.replace(/\b\d{1,2}\.\d{1,2}\.\d{4}\b/g, ' ').replace(/\b\d{4}\.\d{2}\.\d{2}\b/g, ' ').replace(/\b\d+(?:\.\d+){2,}(?:-\d+)?/g, ' ');
   const bad = [...flat.matchAll(/\d[eE][+-]\d/g), ...plain.matchAll(/\b\d+\.\d+\b/g)].map(m => m[0]);
   return { ok: !missing.length && !bad.length, missing, bad, text };
 }
 
-return { glFmt, fP, fM, fL, fA, fV, glTableProbe, glReportNew, glReportRecon, glReportRing, glPdfText, glVerifyPdf };
+return { glFmt, fP, fM, fL, fA, fV, glTableProbe, glReportNew, glReportRecon, glReportRing, glPdfText, glNames, glVerifyPdf };
 })();
-const { glFmt, fP, fM, fL, fA, fV, glTableProbe, glReportNew, glReportRecon, glReportRing, glPdfText, glVerifyPdf } = __m_gl_report_js;
+const { glFmt, fP, fM, fL, fA, fV, glTableProbe, glReportNew, glReportRecon, glReportRing, glPdfText, glNames, glVerifyPdf } = __m_gl_report_js;
 
 // ===== mfy_norms.js =====
 const __m_mfy_norms_js = (() => {
@@ -66886,7 +66891,7 @@ async function calc() {
     const shaOf = o => { try { return sha256Hex(JSON.stringify(o)); } catch { return ''; } };     // ҳисоб изи: кириш маълумоти ва натижа
     const meta = { date: new Date().toLocaleDateString('ru-RU'), version: typeof BUILD !== 'undefined' ? BUILD : '', shaIn: shaOf(d), shaOut: shaOf(R) };
     const X = d.cat === 'new' ? glReportNew(R, { jsPDF, fonts: fontsB64(), meta }) : d.cat === 'recon' ? glReportRecon(R, { jsPDF, fonts: fontsB64(), meta }) : glReportRing(R, { jsPDF, fonts: fontsB64(), meta });
-    const verify = glVerifyPdf(X.pdf, X.expect);
+    const verify = glVerifyPdf(X.pdf, X.expect, glNames(U.P));
     const end = d.cat === 'ring' ? d.name : d.end;
     const name = `Гидравлик_ҳисоб_${String(end).replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_')}_${ymd()}.pdf`;
     U.out = { R, verify, name, saved: false };
