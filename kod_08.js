@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.28 19:11';
+const BUILD = '2026.12.28 21:38';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -11971,7 +11971,8 @@ function collectProblems(/** @type {Model} */ M, /** @type {ModeResult[]} */ res
     M.pipes.forEach((p, e) => {
       const r = R.pipes[e];
       if (r && r.st === 'fast') add('V:' + p.id, { kind: 'Газ тезлиги', type: 'pipe', id: p.id, name: `${p.from} → ${p.to}`, unit: 'м/с',
-        measure: 'Диаметрни ошириш ёки параллел қувур', term: 'ўрта' }, ri, r.vMax ?? r.v, higher);
+        // ШНҚ 2.04.08-22, 47-банд: 7 / 15 / 25 м/с — ер усти ва ички газ қувурлари учун; ер остида текширув эҳтиёт учун қолади
+        measure: `Диаметрни ошириш ёки параллел қувур${/ости|osti|подзем/i.test(String(p.lay ?? '')) ? ' (ер ости қувури: 47-банд чегараси ер усти ва ички қувурлар учун, бу ерда — маълумот учун)' : ''}`, term: 'ўрта' }, ri, r.vMax ?? r.v, higher);
     });
     (M.regs || []).forEach((g, t) => {
       const r = R.regs[t];
@@ -14963,8 +14964,20 @@ function glConst(over = {}) {
   return { ...K, ...over };
 }
 function glSetting(key, over = {}) { return over[key] ?? GLCFG.settings[key].value; }
-/** Стандартдан фарқланган доимийлар рўйхати. */
+/** Паст босим чегараси, кПа — ШНҚ 2.04.08-22, 12-банд (0,005 МПа). */
+const P_LOW_KPA = 5;
+/**
+ * Норматив газ хоссалари (асосий дастур ва «МФЙ / кўча» билан бир хил): сарф ва зичлик 0 °C ва 101,325 кПа да — ШНҚ 2.04.08-22,
+ * 25-банд; шунинг учун T = T₀. gas — очиқ лойиҳадаги { rho, nu, loc }, берилмаса — дастур стандарти (ГОСТ 30319 бўйича).
+ */
+function glStdGas({ rho = 0.73, nu = 14.04, loc = 10 } = {}) {
+  const c = x => String(x).replace('.', ',');
+  return { rho0: rho, T: GLCFG.constants.T0.value, mu: nu * 1e-6 * rho, lenFactor: 1 + loc / 100, lamLaw: 'shnq',
+    src: `лойиҳа параметрлари: ρ₀ = ${c(rho)} кг/м³, ν = ${c(nu)}·10⁻⁶ м²/с (0 °C, 101,325 кПа — ШНҚ 25-банд)` };
+}
+/** Стандартдан фарқланган доимийлар рўйхати (норматив усулда газ хоссалари лойиҳадан олинади — фарқ ҳисобланмайди). */
 function glNonStandard(K) {
+  if (K.lamLaw === 'shnq') return ['kNew', 'kUsed', 'rhoSteel'].filter(k => K[k] !== undefined && K[k] !== GLCFG.constants[k].value);
   return Object.entries(GLCFG.constants).filter(([k, v]) => K[k] !== undefined && K[k] !== v.value).map(([k]) => k);
 }
 
@@ -14986,19 +14999,43 @@ function glVLimit(p, above) {
 /** Қувур массаси, т (ТЗ 5.2): M = π ρ_st s (D − s) L / 1000; D, s — мм, L — м. */
 function glMass(D, s, L, K = glConst()) { return PI * K.rhoSteel * (s / 1000) * ((D - s) / 1000) * L / 1000; }
 
+/** Паст босим қонуни (ШНҚ (4)) фақат норматив усулда ва паст босим тоифасида (5 кПа гача, 12-банд). */
+const lowLaw = K => K.lamLaw === 'shnq' && !!K.low;
+/**
+ * Ҳисобий узунлик, м. Одатда L_ҳ = k_L·L (ШНҚ 39-банд, 5–10 %). Маҳаллий қаршиликлар йиғиндиси берилса (K.xiM = Σξ/L, 1/м) —
+ * ШНҚ 40-банд, (12): l = l₁ + d/(100·λ)·Σξ (d — см), яъни метрда L + d/λ·Σξ.
+ */
+const glLen = (lam, L, d, K) => (K.xiM > 0 && lam > 0 ? L * (1 + d / lam * K.xiM) : K.lenFactor * L);
+/** Q² коэффициенти учун бирликлар: q [м³/с] → Q [м³/соат], d [м] → [см]. */
+const q2d5 = (q, d) => (q * 3600) ** 2 / Math.pow(d * 100, 5);
+/**
+ * A = P₁² − P₂², Па². Норматив усулда — ШНҚ (3): 1,2687·10⁻⁴·λ·Q²·ρ₀·l/d⁵ (МПа²), коэффициент нормадаги яхлитланган қийматда
+ * (асосий ядро билан бир хил); модуль ТЗ усулида — аниқ P₀/(81π²) кўринишида. T/T₀ ва Z нормада 1.
+ */
+function glDrop(lam, L, q, d, K) {
+  const Lh = glLen(lam, L, d, K), tz = K.T / K.T0 * (K.Z > 0 ? K.Z : 1);
+  return K.lamLaw === 'shnq' ? LOSS_C.midHigh * 1e12 * lam * q2d5(q, d) * K.rho0 * Lh * tz : 16 * lam * Lh * K.rho0 * K.P0 * q * q * tz / (PI * PI * Math.pow(d, 5));
+}
+/** Паст босим: P₁ − P₂ = 626,1·λ·Q²·ρ₀·l/d⁵, Па — ШНҚ (4). */
+const glDropLow = (lam, L, q, d, K) => LOSS_C.low * lam * q2d5(q, d) * K.rho0 * glLen(lam, L, d, K) * K.T / K.T0;
+/** Газ тезлиги P (абсолют, Па) даги ҳақиқий ҳажм бўйича, м/с. */
+const glSpeed = (q, d, P, K) => 4 * q * K.P0 * K.T * (K.Z > 0 ? K.Z : 1) / (PI * d * d * P * K.T0);
+
 /**
  * Битта ҳисоб қисми. D, s — мм; L — м; Q — м³/соат (база шароити); P1 — абсолют, Па; k — мм.
  * Қайтаради { d, q, Lh, Re, lam, A, P1, P2, p1, p2, v2, mass, fail } — fail = 'pressure' (P₁² < A) бўлса P2/v2 = null.
  */
 function glSection({ D, s, L, Q, P1, k }, K = glConst()) {
-  const d = (D - 2 * s) / 1000, q = Q / 3600, Lh = K.lenFactor * L;
+  const d = (D - 2 * s) / 1000, q = Q / 3600;
   const { Re, lam } = q > 0 ? glLambda(q, d, k, K) : { Re: 0, lam: null };
-  const A = q > 0 ? 16 * lam * Lh * K.rho0 * K.P0 * q * q * K.T / (PI * PI * Math.pow(d, 5) * K.T0) : 0;
+  const Lh = glLen(lam, L, d, K);
+  const dLow = lowLaw(K) && q > 0 ? glDropLow(lam, L, q, d, K) : null;          // паст босим: ШНҚ (4), P₁ − P₂, Па
+  const A = !(q > 0) ? 0 : dLow === null ? glDrop(lam, L, q, d, K) : dLow <= P1 ? P1 * P1 - (P1 - dLow) ** 2 : P1 * dLow;
   const mass = glMass(D, s, L, K);
-  const out ={ D, s, L, Q, d, q, Lh, Re, lam, A, P1, p1: glGauge(P1, K), mass, P2: null, p2: null, v2: null, fail: null };
+  const out ={ D, s, L, Q, d, q, Lh, Re, lam, A, P1, p1: glGauge(P1, K), mass, P2: null, p2: null, v2: null, fail: null, ...(dLow !== null ? { dPlow: dLow } : {}) };
   if (P1 * P1 < A) { out.fail = 'pressure'; return out; }
   out.P2 = Math.sqrt(P1 * P1 - A); out.p2 = glGauge(out.P2, K);
-  out.v2 = 4 * q * K.P0 * K.T / (PI * d * d * out.P2 * K.T0);
+  out.v2 = glSpeed(q, d, out.P2, K);
   return out;
 }
 
@@ -15104,61 +15141,102 @@ function glLambda(q, d, k, K = glConst()) {
 
 // ─────────────────────────── Ҳалқали тармоқ (ТЗ 12.4) ───────────────────────────
 /**
- * Тугун босимлари усули: номаълум — Π = P² (Па²) ҳар бир тугунда, манбада берилган. Участка: Π_i − Π_j = r_ij·q|q|,
- * r_ij = 16 λ L_h ρ₀ P₀ T / (π² d⁵ T₀), λ = 0,11 (k/d + 68/Re)^0,25 — ҳар итерацияда жорий оқимдан (оқим 0 → 1 м³/соат).
- * Ньютон — Рафсон (Якобиан dq/dΠ = 1/(2 r |q|)), чизиқли тизим Гаусс усулида. Тўхташ: |ΔΠ| < 1 Па² ва тугундаги мутаносиблик хатоси < 0,01 м³/соат;
- * энг кўпи 100 итерация. Яқинлашмаса ёки Π ≤ 0 бўлса — { error: 'R20' }, тахминий натижа берилмайди.
+ * Тугун босимлари усули: номаълум — Π = P² (Па²) ҳар бир тугунда, манбада берилган; паст босимда ШНҚ (4) формула бўйича
+ * чизиқли: номаълум — P (K.low). Участка: Π_i − Π_j = r·q|q|, r = 16 λ L_ҳ ρ₀ P₀ T / (π² d⁵ T₀), λ — glLambda.
+ *
+ * Ечим ягона: участка қонуни q(ΔΠ) узлуксиз ва камаймайди, шунинг учун масала — қавариқ функция минимуми. Ҳар қадамда:
+ *   • q берилган ΔΠ учун аниқ топилади (law.inv: ln q бўйича хорда + ярмига бўлиш; λ сакрашида q ўзгармай туради);
+ *   • Ньютон йўналиши, кейин йўналиш бўйича қидирув (Иллинойс усули) — оғиш ошиб кетмайди, тебраниш йўқ.
+ * Π манбадан фарқ кўринишида сақланади (кичик сарфларда яхлитлаш хатоси камаяди). Манфий Π га итерация пайтида йўл қўйилади:
+ * ечим топилгач Π ≤ 0 бўлса, демак қувур шу сарфни ўтказа олмайди — { error: 'R21' } ва энг тор участка номи.
+ * Яқинлашмаса ёки тармоқ боғланмаган бўлса — { error: 'R20' }; тахминий натижа берилмайди.
  * net: { nodes: [{ id, type: 'source'|'consumer'|'transit', Q }], pipes: [{ id, from, to, L, D, s, k }], pSource }.
  */
 function glRingSolve(net, K = glConst(), { flowMult = 1, off = null, set = {} } = {}) {
   const nodes = net.nodes, idx = new Map(nodes.map((n, i) => [String(n.id), i]));
   const pipes = net.pipes.filter(p => String(p.id) !== String(off ?? '\u0000'));
-  const src = nodes.findIndex(n => n.type === 'source');
-  const Ps = glAbs(net.pSource, K), PiS = Ps * Ps;
+  const src = nodes.findIndex(n => n.type === 'source'), low = lowLaw(K);
+  const Ps = glAbs(net.pSource, K), top = low ? Ps : Ps * Ps;
   const dem = nodes.map(n => (n.type === 'consumer' ? n.Q * flowMult : 0) / 3600);   // м³/с
-  const N = nodes.length, Pi = new Array(N).fill(PiS);
-  const P = pipes.map(p => ({ ...p, i: idx.get(String(p.from)), j: idx.get(String(p.to)), d: (p.D - 2 * p.s) / 1000, Lh: K.lenFactor * p.L }));
-  const q0 = glSetting('ringZeroFlow', set) / 3600;
-  const rOf = (p, q) => { const qa = Math.max(Math.abs(q), q0), { Re, lam } = glLambda(qa, p.d, p.k, K);
-    return { r: 16 * lam * p.Lh * K.rho0 * K.P0 * K.T / (PI * PI * Math.pow(p.d, 5) * K.T0), lam, Re }; };
-  let q = P.map(() => 0), it = 0, conv = false, maxF = Infinity, maxD = Infinity;
-  const tolPi = glSetting('ringTolPi', set), tolQ = glSetting('ringTolQ', set) / 3600, maxIt = glSetting('ringMaxIter', set);
-  const flows = () => P.map((p, e) => { const { r } = rOf(p, q[e]), dPi = Pi[p.i] - Pi[p.j]; return Math.sign(dPi) * Math.sqrt(Math.abs(dPi) / r); });
-  // бошланғич: чизиқли ўтказувчанлик билан бир неча қадам (Π бир хил бўлганда Ньютон Якобиани чексиз)
-  for (it = 0; it < maxIt; it++) {
-    const qn = flows();
-    const F = new Array(N).fill(0);
-    const J = Array.from({ length: N }, () => new Array(N).fill(0));
-    P.forEach((p, e) => {
-      const { r } = rOf(p, qn[e]), g = 1 / (2 * r * Math.max(Math.abs(qn[e]), q0));
-      F[p.i] += qn[e]; F[p.j] -= qn[e];
-      J[p.i][p.i] += g; J[p.i][p.j] -= g; J[p.j][p.j] += g; J[p.j][p.i] -= g;
-    });
-    for (let n = 0; n < N; n++) F[n] += dem[n];   // оқимлар мутаносиблиги: чиқувчи оқим − кирувчи + истеъмол = 0
-    maxF = Math.max(...F.map((f, n) => (n === src ? 0 : Math.abs(f))));
-    const free = [...Array(N).keys()].filter(n => n !== src);
-    const A = free.map(a => free.map(b => J[a][b])), rhs = free.map(a => -F[a]);
-    const x = gauss(A, rhs);
+  const N = nodes.length, Qsum = dem.reduce((a, x) => a + Math.abs(x), 0);
+  const P = pipes.map(p => ({ ...p, i: idx.get(String(p.from)), j: idx.get(String(p.to)), d: (p.D - 2 * p.s) / 1000 }));
+  const law = P.map(p => pipeLaw(p, K, low));
+  const free = [...Array(N).keys()].filter(n => n !== src), at = new Map(free.map((n, a) => [n, a]));
+  const tolPi = glSetting('ringTolPi', set) / (low ? 2 * Ps : 1), tolQ = Math.min(glSetting('ringTolQ', set) / 3600, Math.max(1e-6 * Qsum, 1e-12)), maxIt = glSetting('ringMaxIter', set);
+  const flowsAt = D => P.map((p, e) => law[e].inv(D[p.i] - D[p.j]));
+  const netF = q => { const F = dem.slice(); P.forEach((p, e) => { F[p.i] += q[e]; F[p.j] -= q[e]; }); return F; };   // чиқувчи − кирувчи + истеъмол
+  const solve = (g, F) => {
+    const J = free.map(() => new Array(free.length).fill(0));
+    P.forEach((p, e) => { const a = at.get(p.i), b = at.get(p.j); if (a !== undefined) J[a][a] += g[e]; if (b !== undefined) J[b][b] += g[e]; if (a !== undefined && b !== undefined) { J[a][b] -= g[e]; J[b][a] -= g[e]; } });
+    return gauss(J, free.map(n => -F[n]));
+  };
+  // бошланғич: умумий сарфдаги чизиқли ўтказувчанлик билан (Π ҳамма жойда бир хил бўлса, Ньютон Якобиани чексиз)
+  const q00 = Math.max(Qsum, 1e-9);
+  let D = new Array(N).fill(0), it = 0, conv = Qsum === 0, maxF = Qsum ? Infinity : 0, maxD = Qsum ? Infinity : 0;
+  if (Qsum) { const x = solve(P.map((p, e) => q00 / law[e].drop(q00)), dem); if (!x) return { error: 'R20', why: 'чизиқли тизим ечилмади (тармоқ боғланмаган?)' }; free.forEach((n, a) => { D[n] = x[a]; }); }
+  let q = flowsAt(D), F = netF(q);
+  for (it = 0; !conv && it < maxIt; it++) {
+    const x = solve(P.map((p, e) => law[e].slope(q[e], D[p.i] - D[p.j], q00)), F);
     if (!x) return { error: 'R20', why: 'чизиқли тизим ечилмади (тармоқ боғланмаган?)' };
-    // қадам: тўлиқ Ньютон, Π мусбат қолмаса ярмига камайтирилади
-    let t = 1;
-    while (t > 1e-6 && free.some((n, a) => Pi[n] + t * x[a] <= 0)) t /= 2;
-    maxD = 0;
-    free.forEach((n, a) => { Pi[n] += t * x[a]; maxD = Math.max(maxD, Math.abs(t * x[a])); });
-    q = flows();
-    if (maxD < tolPi && maxF < tolQ) { conv = true; break; }
+    const step = t => { const D2 = D.slice(); free.forEach((n, a) => { D2[n] += t * x[a]; }); const q2 = flowsAt(D2), F2 = netF(q2); return { t, D: D2, q: q2, F: F2, h: free.reduce((u, n, a) => u + F2[n] * x[a], 0) }; };
+    // h(t) — йўналиш бўйича ҳосила: t = 0 да манфий, камаймайди; нолга яқин t қидирилади
+    const h0 = free.reduce((u, n, a) => u + F[n] * x[a], 0);
+    let S = step(1), lo = { t: 0, h: h0 };
+    while (S.h < 0.5 * h0 && S.t < 1024) { lo = S; S = step(2 * S.t); }
+    if (S.h > -0.3 * h0) { let hi = S, a = lo.h, b = hi.h; for (let i = 0; i < 40 && Math.abs(S.h) > -0.1 * h0; i++) { const t = (lo.t * b - hi.t * a) / (b - a); S = step(t > lo.t && t < hi.t ? t : (lo.t + hi.t) / 2); if (S.h < 0) { lo = S; a = S.h; b /= 2; } else { hi = S; b = S.h; a /= 2; } } }
+    maxD = Math.max(0, ...free.map(n => Math.abs(S.D[n] - D[n])));
+    D = S.D; q = S.q; F = S.F; maxF = Math.max(0, ...free.map(n => Math.abs(F[n])));
+    if (maxF < tolQ && maxD < Math.max(tolPi, 1e-9 * Math.max(...D.map(Math.abs)))) { conv = true; it++; break; }
   }
-  if (!conv || Pi.some(v => !(v > 0))) return { error: 'R20', why: `яқинлашмади (${it} итерация, max|ΔΠ| = ${maxD.toExponential(2)} Па², мутаносиблик хатоси ${(maxF * 3600).toExponential(2)} м³/соат)` };
-  const Pn = Pi.map(Math.sqrt);
-  const nodeOut = nodes.map((n, i) => ({ id: n.id, type: n.type, Q: n.type === 'consumer' ? n.Q * flowMult : 0, Pi: Pi[i], P: Pn[i], p: glGauge(Pn[i], K) }));
+  if (!conv) return { error: 'R20', why: `яқинлашмади (${it} итерация, max|ΔΠ| = ${maxD.toExponential(2)} Па${low ? '' : '²'}, мутаносиблик хатоси ${(maxF * 3600).toExponential(2)} м³/соат)` };
+  const Y = D.map(x => top + x);
+  if (Y.some(v => !(v > 0))) {
+    const n = Y.indexOf(Math.min(...Y)), e = P.reduce((m, p, i) => (Math.abs(D[p.i] - D[p.j]) / p.L > Math.abs(D[P[m].i] - D[P[m].j]) / P[m].L ? i : m), 0), z = P[e];
+    return { error: 'R21', why: `қувурлар бу сарфни ўтказа олмайди: «${nodes[n].id}» тугунига босим етмайди. Энг тор участка: ${z.from}–${z.to} (Ø${z.D}×${z.s}), ундан ${(Math.abs(q[e]) * 3600).toFixed(1).replace('.', ',')} м³/соат ўтиши керак`,
+      nodes: nodes.map((m, i) => ({ id: m.id, type: m.type, p: glGauge(low ? Y[i] : Math.sign(Y[i]) * Math.sqrt(Math.abs(Y[i])), K) })), narrow: z.id };
+  }
+  const Pn = low ? Y : Y.map(Math.sqrt);
+  const nodeOut = nodes.map((n, i) => ({ id: n.id, type: n.type, Q: n.type === 'consumer' ? n.Q * flowMult : 0, Pi: Pn[i] * Pn[i], P: Pn[i], p: glGauge(Pn[i], K) }));
   const pipeOut = P.map((p, e) => {
-    const { r, lam, Re } = rOf(p, q[e]), Pmin = Math.min(Pn[p.i], Pn[p.j]);
-    return { id: p.id, from: p.from, to: p.to, D: p.D, s: p.s, L: p.L, d: p.d, Q: q[e] * 3600, r, lam, Re,
-      v: 4 * Math.abs(q[e]) * K.P0 * K.T / (PI * p.d * p.d * Pmin * K.T0), dp: Math.abs(glGauge(Pn[p.i], K) - glGauge(Pn[p.j], K)) };
+    const qa = Math.abs(q[e]), { Re, lam } = glLambda(Math.max(qa, 1e-12), p.d, p.k, K), Pmin = Math.min(Pn[p.i], Pn[p.j]);
+    // r — айнан шу ечимдаги боғланишдан: паст босимда ҳам, λ сакраши устида ҳам Π_i − Π_j = r·q|q| бажарилади
+    const dPi = low ? (D[p.i] - D[p.j]) * (Pn[p.i] + Pn[p.j]) : D[p.i] - D[p.j], r0 = glDrop(lam, p.L, 1, p.d, K);
+    return { id: p.id, from: p.from, to: p.to, D: p.D, s: p.s, L: p.L, d: p.d, Q: q[e] * 3600, r: qa > 1e-9 ? Math.abs(dPi) / (qa * qa) : r0, lam, Re,
+      v: glSpeed(qa, p.d, Pmin, K), dp: Math.abs(glGauge(Pn[p.i], K) - glGauge(Pn[p.j], K)) };
   });
-  // текширув: тугундаги оқимлар мутаносиблиги (м³/соат)
-  const bal = nodes.map((n, i) => (i === src ? 0 : pipeOut.reduce((u, p) => u + (idx.get(String(p.from)) === i ? p.Q : idx.get(String(p.to)) === i ? -p.Q : 0), 0) + nodeOut[i].Q));
-  return { nodes: nodeOut, pipes: pipeOut, iterations: it + 1, flowErrMax: Math.max(...bal.map(Math.abs)), off: off ?? null };
+  return { nodes: nodeOut, pipes: pipeOut, iterations: Math.max(1, it), flowErrMax: Math.max(0, ...free.map(n => Math.abs(F[n]))) * 3600, off: off ?? null };
+}
+/** Участка қонуни: drop(q) — йўқотиш (Па² ёки паст босимда Па), inv(y) — унга тескари (ишора билан), slope — dq/dy. */
+function pipeLaw(p, K, low) {
+  const f = q => { const { lam } = glLambda(q, p.d, p.k, K); return low ? glDropLow(lam, p.L, q, p.d, K) : glDrop(lam, p.L, q, p.d, K); };
+  const inv = y => {
+    const a = Math.abs(y); if (!(a > 1e-300)) return 0;
+    let x = 0.5 * Math.log(a / f(1)), lo = -Infinity, hi = Infinity, xp = NaN, gp = NaN;
+    for (let i = 0; i < 200; i++) {
+      const g = Math.log(f(Math.exp(x)) / a);
+      if (Math.abs(g) < 1e-14) break;
+      if (g > 0) hi = x; else lo = x;
+      if (hi - lo < 1e-15 * Math.max(1, Math.abs(x))) break;
+      const m = Number.isFinite(gp) && x !== xp ? Math.min(2.4, Math.max(0.9, (g - gp) / (x - xp))) : 1.9;
+      xp = x; gp = g; let nx = x - g / m;
+      if (!(nx > lo && nx < hi) || i > 12) nx = Number.isFinite(lo) && Number.isFinite(hi) ? (lo + hi) / 2 : nx;
+      if (nx === x) break; x = nx;
+    }
+    return Math.sign(y) * Math.exp(x);
+  };
+  // даража m = d ln(drop)/d ln(q): 1 (ламинар) … 2,33; нолга яқин оқимда қиялик чекланади (q_мин — умумий сарфнинг 10⁻⁷ улуши)
+  const slope = (q, y, ref) => { const qa = Math.max(Math.abs(q), 1e-7 * ref), ya = f(qa), m = Math.min(2.4, Math.max(1, Math.log(f(qa * 1.0001) / ya) / Math.log(1.0001))); return qa / (ya * m); };
+  return { drop: f, inv, slope };
+}
+/**
+ * Қувурлар ўтказа оладиган энг катта сарф, берилган сарфларга нисбатан улуш (R21 дан кейин тушунтириш учун): шу улушда ҳали
+ * ҳамма тугунда p ≥ 0 (ортиқча). 0,1 % аниқликда; ўтмаса — 0.
+ */
+function glRingCapacity(net, K = glConst(), opt = {}) {
+  const ok = m => { const R = glRingSolve(net, K, { ...opt, flowMult: m }); return !R.error && R.nodes.every(n => n.p >= 0); };
+  let lo = 0, hi = 1; if (ok(1)) return 1;
+  for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+  return lo;
 }
 
 function gauss(A, b) {
@@ -15174,9 +15252,9 @@ function gauss(A, b) {
   return x;
 }
 
-return { GL_CONFIG, glConst, glSetting, glNonStandard, glAbs, glGauge, glCategory, glVLimit, glMass, glSection, glChain, glOk, glSearchNew, glFlowMargin, glSensitivity, glLambda, glRingSolve };
+return { GL_CONFIG, glConst, glSetting, P_LOW_KPA, glStdGas, glNonStandard, glAbs, glGauge, glCategory, glVLimit, glMass, glLen, glDrop, glDropLow, glSpeed, glSection, glChain, glOk, glSearchNew, glFlowMargin, glSensitivity, glLambda, glRingSolve, glRingCapacity };
 })();
-const { GL_CONFIG, glConst, glSetting, glNonStandard, glAbs, glGauge, glCategory, glVLimit, glMass, glSection, glChain, glOk, glSearchNew, glFlowMargin, glSensitivity, glLambda, glRingSolve } = __m_gl_core_js;
+const { GL_CONFIG, glConst, glSetting, P_LOW_KPA, glStdGas, glNonStandard, glAbs, glGauge, glCategory, glVLimit, glMass, glLen, glDrop, glDropLow, glSpeed, glSection, glChain, glOk, glSearchNew, glFlowMargin, glSensitivity, glLambda, glRingSolve, glRingCapacity } = __m_gl_core_js;
 
 // ===== gl_schema.js =====
 const __m_gl_schema_js = (() => {
@@ -15185,7 +15263,11 @@ const __m_gl_schema_js = (() => {
 // все ошибки сразу одним списком, каждая указывает ячейку; при ошибке расчёт не начинается. Скрытых значений нет:
 // пустая ячейка не заменяется средним или типичным значением. Числа принимаются с запятой или точкой.
 
+const KGF_KPA = GL_CONFIG.constants.kgf.value / 1000;
+
 const GL_CATS = Object.freeze([['new', 'Янги газ қувури'], ['recon', 'Реконструкция қилинадиган газ қувури'], ['ring', 'Ҳалқали газ тармоғи']]);
+/** Газ хоссалари тўплами: норматив (бўш) ёки модуль топшириғидаги намуна. */
+const GL_GAS = Object.freeze([['tz', 'Топшириқ намунаси (20 °C)']]);
 const GL_PLACE = Object.freeze([['above', 'Ер усти'], ['under', 'Ер ости']]);
 const GL_STATE = Object.freeze([['new', 'Янги пўлат'], ['used', 'Эксплуатациядаги пўлат']]);
 const GL_RING_WORK = Object.freeze([['check', 'Мавжуд тармоқни текшириш'], ['recon', 'Реконструкция'], ['connect', 'Янги уланиш']]);
@@ -15202,6 +15284,7 @@ const GL_PIPE_FIELDS = Object.freeze([
   { key: 'B8', name: 'Қувурнинг умумий узунлиги, м', type: 'num', hint: 'трасса узунлиги; > 0' },
   { key: 'B9', name: 'Охирги нуқтада газ олиш, м³/соат', type: 'num', hint: 'охирги нуқтадаги максимал соатлик сарф; газ олинмаса 0 ёзилади' },
   { key: 'B10', name: 'Қувур жойлашуви', type: 'list', list: GL_PLACE, hint: '«Ер усти» ёки «Ер ости»' },
+  { key: 'B11', name: 'Маҳаллий қаршиликлар йиғиндиси Σξ', type: 'num', opt: true, hint: 'ихтиёрий: берилса, узунлик ШНҚ 40-банд, (12) формула бўйича топилади; бўш бўлса — +10 % (39-банд)' },
 ]);
 
 /** Бўш лойиҳа: ҳеч бир физик қиймат олдиндан қўйилмаган. */
@@ -15226,32 +15309,34 @@ const fmtV = v => String(v ?? '').trim();
  */
 /**
  * Лойиҳадаги ихтиёрий доимийлар (P.constants; «МФЙ / кўча» дан ўтказилганда — норматив газ хоссалари ва ШНҚ λ):
- * фақат маълум калитлар, мусбат сонлар; lamLaw — 'shnq'. Қайтаради { K, Ksrc } ёки {}.
+ * фақат маълум калитлар, мусбат сонлар; lamLaw — 'shnq'. Берилмаса — норматив усул ва лойиҳа газ хоссалари (gas), P.gas = 'tz'
+ * бўлса — модуль топшириғидаги намуна доимийлари (ρ₀ = 0,72; T = 293,15 K; Альтшуль). Қайтаради { K, Ksrc } ёки {}.
  */
-function glKOver(P) {
-  const C = P?.constants;
-  if (!C || typeof C !== 'object') return {};
-  const K = {};
-  for (const k of ['rho0', 'T', 'mu', 'lenFactor']) if (Number(C[k]) > 0) K[k] = Number(C[k]);
-  if (C.lamLaw === 'shnq') K.lamLaw = 'shnq';
-  return Object.keys(K).length ? { K, Ksrc: String(P.constantsSrc || '') } : {};
+function glKOver(P, p1, gas, xiM = 0) {
+  const C = P?.constants && typeof P.constants === 'object' ? P.constants : P?.gas === 'tz' ? null : glStdGas(gas || {}), K = {};
+  if (C) for (const k of ['rho0', 'T', 'mu', 'lenFactor']) if (Number(C[k]) > 0) K[k] = Number(C[k]);
+  // паст босимда (12-банд: 0,005 МПа гача) норматив усул — (4) формула
+  if (C?.lamLaw === 'shnq') { K.lamLaw = 'shnq'; if (p1 * KGF_KPA <= P_LOW_KPA + 1e-9) K.low = true; }
+  if (xiM > 0) K.xiM = xiM;
+  return Object.keys(K).length ? { K, Ksrc: P?.constants ? String(P.constantsSrc || '') : C ? C.src : '' } : {};
 }
-function glValidate(P) {
+function glValidate(P, gas = null) {
   const errors = [], warnings = [], empty = [];
   const err = (code, text, refs = []) => errors.push({ code, text, refs });
   if (!P?.cat || !GL_CATS.some(([k]) => k === P.cat)) { err('E08', 'Қувур тоифасини ва жойлашувини танланг.', ['cat']); return { errors, warnings, data: null }; }
-  if (P.cat === 'ring') return validateRing(P);
+  if (P.cat === 'ring') return validateRing(P, gas);
   // ── янги қувур ва реконструкция: B4–B10 ──
   const v = {}, F = P.pipe || {};
   for (const f of GL_PIPE_FIELDS) {
     const raw = F[f.key], ref = `pipe.${f.key}`;
+    if (blank(raw) && f.opt) continue;
     if (blank(raw)) { if (f.type === 'list') err('E08', 'Қувур тоифасини ва жойлашувини танланг.', [ref]); else empty.push([f.name, ref]); continue; }
     if (f.type === 'num') { const n = glNum(raw); if (Number.isNaN(n)) { err('E02', `«${f.name}» катагида сон бўлиши керак. Киритилган: «${fmtV(raw)}».`, [ref]); continue; } v[f.key] = n; }
     else if (f.type === 'list') { if (!f.list.some(([k]) => k === raw)) err('E08', 'Қувур тоифасини ва жойлашувини танланг.', [ref]); else v[f.key] = raw; }
     else v[f.key] = String(raw).trim();
   }
   const rng = (key, ok, cond) => { if (v[key] !== undefined && !ok(v[key])) err('E03', `«${GL_PIPE_FIELDS.find(f => f.key === key).name}» ${cond} бўлиши керак.`, [`pipe.${key}`]); };
-  rng('B6', x => x > 0, '0 дан катта'); rng('B7', x => x >= 0, '0 ёки ундан катта'); rng('B8', x => x > 0, '0 дан катта'); rng('B9', x => x >= 0, '0 ёки ундан катта');
+  rng('B6', x => x > 0, '0 дан катта'); rng('B7', x => x >= 0, '0 ёки ундан катта'); rng('B8', x => x > 0, '0 дан катта'); rng('B9', x => x >= 0, '0 ёки ундан катта'); rng('B11', x => x >= 0, '0 ёки ундан катта');
   if (v.B6 > 0 && v.B7 >= 0 && !(v.B6 > v.B7)) err('E04', `Кириш босими (${fmtV(F.B6)}) охирги минимал босимдан (${fmtV(F.B7)}) катта бўлиши керак.`, ['pipe.B6', 'pipe.B7']);
   if (v.B6 > 12) err('E03', '«Киришдаги кафолатланган босим» 12 кгс/см² дан катта бўлмаслиги керак (ШНҚ 2.04.08-22, 12-банд).', ['pipe.B6']);
   // оралиқ уланишлар
@@ -15307,13 +15392,13 @@ function glValidate(P) {
   const sortOk = Array.isArray(P.sortament) && P.sortament.length && P.sortament.every(z => Array.isArray(z) && z[0] > 0 && z[1] > 0 && z[0] > 2 * z[1]);
   const stepOk = Number(P.stepX) > 0 && Number(P.stepX) <= 1000;
   return { errors, warnings, data: { cat: P.cat, start: v.B4, end: v.B5, p1: v.B6, p2min: v.B7, L: v.B8, Qend: v.B9, above: v.B10 === 'above', place: v.B10,
-    ...(sortOk ? { sortament: P.sortament.map(([D, t]) => [Number(D), Number(t)]), sortSrc: String(P.sortSrc || '') } : {}), ...(stepOk ? { stepX: Number(P.stepX) } : {}), ...glKOver(P),
+    ...(sortOk ? { sortament: P.sortament.map(([D, t]) => [Number(D), Number(t)]), sortSrc: String(P.sortSrc || '') } : {}), ...(stepOk ? { stepX: Number(P.stepX) } : {}), ...glKOver(P, v.B6, gas, v.B11 > 0 ? v.B11 / v.B8 : 0),
     taps: taps.map(t => ({ name: t.name, x: t.x, q: t.q })), parts: parts.map(p => ({ x0: p.x0, x1: p.x1, D: p.D, s: p.s, state: p.state, kMeas: p.kMeas ?? null })),
     category: cat, Qtot } };
 }
 const fmt0 = x => String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
-function validateRing(P) {
+function validateRing(P, gas) {
   const errors = [], warnings = [], empty = [];
   const err = (code, text, refs = []) => errors.push({ code, text, refs });
   const R = P.ring || {}, K = glConst();
@@ -15382,16 +15467,16 @@ function validateRing(P) {
   if (loops <= 0) warnings.push({ code: 'W-RING', text: 'Ҳалқа йўқ, тармоқ шохланган.' });
   const k = st => (st === 'used' ? K.kUsed : K.kNew);
   const data = { cat: 'ring', work: R.work, name: String(R.name).trim(), pSource: pS, pMin, above: R.place === 'above', place: R.place, emergOn: !!R.emergOn, emergPct: emerg,
-    category: glCategory(pS), loops: Math.max(0, loops),
+    category: glCategory(pS), ...glKOver(P, pS, gas), loops: Math.max(0, loops),
     net: { pSource: pS, nodes: P.nodes.map(n => ({ id: String(n.name).trim(), type: n.type, Q: n.type === 'consumer' ? glNum(n.Q) : 0, X: glNum(n.X), Y: glNum(n.Y) })),
       pipes: P.pipes.map((p, i) => ({ id: String(i + 1), from: String(p.from).trim(), to: String(p.to).trim(), L: glNum(p.L), D: glNum(p.D), s: glNum(p.s), k: k(p.state), state: p.state, role: p.role || '' })) },
     connect: R.work === 'connect' ? { at: P.connect.at, dist: glNum(P.connect.dist), Q: glNum(P.connect.Q), L: glNum(P.connect.L), D: P.connect.D || '' } : null };
   return { errors, warnings, data };
 }
 
-return { GL_CATS, GL_PLACE, GL_STATE, GL_RING_WORK, GL_NODE_TYPE, GL_RING_STATE, GL_RING_ROLE, GL_PIPE_FIELDS, glBlank, glNum, glValidate };
+return { GL_CATS, GL_GAS, GL_PLACE, GL_STATE, GL_RING_WORK, GL_NODE_TYPE, GL_RING_STATE, GL_RING_ROLE, GL_PIPE_FIELDS, glBlank, glNum, glValidate };
 })();
-const { GL_CATS, GL_PLACE, GL_STATE, GL_RING_WORK, GL_NODE_TYPE, GL_RING_STATE, GL_RING_ROLE, GL_PIPE_FIELDS, glBlank, glNum, glValidate } = __m_gl_schema_js;
+const { GL_CATS, GL_GAS, GL_PLACE, GL_STATE, GL_RING_WORK, GL_NODE_TYPE, GL_RING_STATE, GL_RING_ROLE, GL_PIPE_FIELDS, glBlank, glNum, glValidate } = __m_gl_schema_js;
 
 // ===== gl_run.js =====
 const __m_gl_run_js = (() => {
@@ -15401,6 +15486,8 @@ const __m_gl_run_js = (() => {
 // Никаких скрытых значений: всё из данных пользователя и data/gasline_config.json; тавсия не выдумывается — если мос
 // варианта нет, так и пишется.
 
+
+
 const sortOf = () => GL_CONFIG.sortament.map(([D, s]) => ({ D, s })).sort((a, b) => a.D - b.D || a.s - b.s);
 const kOfState = (st, km, K) => (km > 0 ? km : st === 'used' ? K.kUsed : K.kNew);
 
@@ -15409,6 +15496,16 @@ function catLow(cat) {
   const C = GL_CONFIG.categories, i = C.findIndex(c => c.id === cat?.id);
   return i > 0 ? C[i - 1].max : 0;
 }
+
+/** Паст босимда йўқотиш чегаралари (ШНҚ 34-банд): жами 180 даПа, шундан тақсимлаш қувурлари 120, кириш ва ички қувурлар 60. */
+function dropWarn(p1, p2) {
+  const x = kgfToKpa(p1 - p2) * 1000 / PA_PER_DAPA, M = LOW_DP_LIMIT_DAPA; if (!(kgfToKpa(p1) <= P_LOW_KPA + 1e-9) || !(x > M.dist + 1e-6)) return [];
+  const v = x.toFixed(1).replace('.', ',');
+  return [{ code: 'W-34', text: x > M.total + 1e-6 ? `Босим йўқотиши ${v} даПа: ШНҚ 34-банддаги жами чегара ${M.total} даПа дан ортиқ.` : `Босим йўқотиши ${v} даПа: тақсимлаш қувури учун ШНҚ 34-банд чегараси ${M.dist} даПа дан ортиқ (${M.total} даПа — кириш ва ички қувурлар билан бирга).` }];
+}
+/** Энг тор жой: километрига босим йўқотиши энг катта участка. L — м, босим — кгс/см². */
+const narrowOf = secs => secs.filter(s => Number.isFinite(s.dp) && s.L > 0 && s.dp > 0).map(s => ({ ...s, perKm: s.dp / s.L * 1000 })).sort((a, b) => b.perKm - a.perKm)[0] || null;
+const secNarrow = V => (V?.sections ? narrowOf(V.sections.map(s => ({ name: `${Math.round(s.x0)}–${Math.round(s.x1)} м`, L: s.x1 - s.x0, dp: s.p1 - s.p2, v: s.v2 }))) : null);
 
 // ═══════════════════════════════ Янги қувур ═══════════════════════════════
 function glRunNew(d, K = glConst(), set = {}) {
@@ -15438,9 +15535,10 @@ function glRunNew(d, K = glConst(), set = {}) {
   if (!d.above) warn.push({ code: 'W-UNDER', text: 'Ер ости қувури учун 47-банд чегараси қўлланилмайди; тезлик кўрсатиб ўтилди.' });
   const low = catLow(d.category);
   for (const v of [primary, second].filter(Boolean)) if (v.p2 < low - 1e-12) warn.push({ code: 'W-CAT', text: `Охирги босим кириш тоифаси (${d.category.name}) пастки чегарасидан (${String(low).replace('.', ',')}) паст. 33-банд бўйича текширинг.` });
+  if (primary) warn.push(...dropWarn(d.p1, primary.p2));
   const fw = glSetting('flowMarginWarn', set), M = glSetting('vMarginMin', set);
   for (const v of [primary, second].filter(Boolean)) if (v.flowMargin < fw - 1e-12 || (v.vMargin !== null && v.vMargin < M - 1e-12)) v.warnFlow = `Сарф бироз ошса, тезлик чегараси бузилади (захира ${v.flowMargin.toFixed(2).replace('.', ',')} %).`;
-  return { kind: 'new', d, K, vLim, X, primary, second, lightest, rows, dRows, warn, none: !X.primary };
+  return { kind: 'new', d, K, vLim, X, primary, second, lightest, rows, dRows, warn, narrow: secNarrow(primary), none: !X.primary };
 }
 
 // ═══════════════════════════════ Реконструкция (6.4) ═══════════════════════════════
@@ -15452,7 +15550,7 @@ function parallelSection({ main, par, L, Q, P1 }, K) {
   for (let i = 0; i < 200 && hi - lo > Q * 1e-13; i++) { const m = (lo + hi) / 2; if (A(main, m) > A(par, Q - m)) hi = m; else lo = m; }
   const q1 = (lo + hi) / 2, a = A(main, q1);
   if (P1 * P1 < a) return { fail: 'pressure', q1, q2: Q - q1 };
-  const P2 = Math.sqrt(P1 * P1 - a), v = (p, q) => 4 * (q / 3600) * K.P0 * K.T / (Math.PI * ((p.D - 2 * p.s) / 1000) ** 2 * P2 * K.T0);
+  const P2 = Math.sqrt(P1 * P1 - a), v = (p, q) => glSpeed(q / 3600, (p.D - 2 * p.s) / 1000, P2, K);
   return { P2, q1, q2: Q - q1, v1: v(main, q1), v2: v(par, Q - q1), A: a };
 }
 /** Занжир: асосий қисмлар + [x1, x2] да параллел қувур (pp) ёки алмаштириш (rep). */
@@ -15481,6 +15579,8 @@ function glRunRecon(d, K = glConst(), set = {}) {
   const cur = chainMixed(d, K, exist), curOk = okOf(cur);
   const res = { kind: 'recon', d, K, vLim, exist, current: { ...cur, ok: curOk, flowMargin: null }, methods: [], best: null, warn: [] };
   if (!d.above) res.warn.push({ code: 'W-UNDER', text: 'Ер ости қувури учун 47-банд чегараси қўлланилмайди; тезлик кўрсатиб ўтилди.' });
+  res.narrow = secNarrow(cur);
+  if (cur.p2 !== null) res.warn.push(...dropWarn(d.p1, cur.p2));
   if (curOk) { res.notNeeded = true; return res; }
   const oldMass = (x1, x2) => exist.reduce((u, p) => { const a = Math.max(p.x0, x1), b = Math.min(p.x1, x2); return u + (b > a ? glMass(p.D, p.s, b - a, K) : 0); }, 0);
   const maxDin = (x1, x2) => Math.max(...exist.filter(p => p.x1 > x1 && p.x0 < x2).map(p => p.D));
@@ -15559,21 +15659,23 @@ function glRingRecon(d, K = glConst(), set = {}, net0 = d.net) {
   const net = { ...net0, pipes: net0.pipes.filter(p => p.role !== 'remove') };
   const hasCand = net.pipes.some(p => p.role === 'cand');
   const candIds = new Set(net.pipes.filter(p => (hasCand ? p.role === 'cand' : p.role !== 'keep' && p.state !== 'added')).map(p => p.id));
-  const U = R => R.nodes.filter(n => n.type === 'consumer').reduce((u, n) => u + Math.max(0, d.pMin - n.p) / Math.max(d.pMin, 1e-9), 0)
+  // R21 — қувурлар сарфни ўтказа олмайди: ҳали ечим эмас, лекин қайси алмаштириш яқинлаштиришини солиштириш мумкин
+  const U = R => (R.error ? 1e6 + R.nodes.reduce((u, n) => u + Math.max(0, d.pMin - n.p), 0) : uOf(R)), bad = R => R.error && R.error !== 'R21';
+  const uOf = R => R.nodes.filter(n => n.type === 'consumer').reduce((u, n) => u + Math.max(0, d.pMin - n.p) / Math.max(d.pMin, 1e-9), 0)
     + (vLim === null ? 0 : R.pipes.reduce((u, p) => u + Math.max(0, p.v - vLim) / vLim, 0));
   const solve = n => glRingSolve(n, K, { set });
   const nextSize = p => sort.find(z => z.D > p.D || (z.D === p.D && z.s > p.s));
   const massOf = (n0, n1) => n1.pipes.reduce((u, p) => { const o = n0.pipes.find(q => q.id === p.id); return u + (!o || o.D !== p.D || o.s !== p.s ? glMass(p.D, p.s, p.L, K) : 0); }, 0);
   const out = [];
   { let N = JSON.parse(JSON.stringify(net)), R = solve(N), it = 0;
-    while (!R.error && U(R) > 1e-12 && it++ < 200) {
+    while (!bad(R) && U(R) > 1e-12 && it++ < 200) {
       let best = null;
       for (const p of N.pipes) { if (!candIds.has(p.id)) continue; const z = nextSize(p); if (!z) continue;
         const T = JSON.parse(JSON.stringify(N)); Object.assign(T.pipes.find(q => q.id === p.id), { D: z.D, s: z.s, k: K.kNew });
-        const RT = solve(T); if (RT.error) continue;
+        const RT = solve(T); if (bad(RT)) continue;
         const gain = (U(R) - U(RT)) / Math.max(glMass(z.D, z.s, p.L, K) - glMass(p.D, p.s, p.L, K), 1e-9);
         if (!best || gain > best.gain) best = { gain, T, RT }; }
-      if (!best || best.gain <= 0) break;
+      if (!best || !(best.gain > 0)) break;
       N = best.T; R = best.RT;
     }
     const okA = !R.error && U(R) <= 1e-12;
@@ -15627,9 +15729,26 @@ function glRingSens(d, K = glConst(), set = {}) {
 }
 function glRunRing(d, K = glConst(), set = {}) {
   const base = glRingSolve(d.net, K, { set });
-  if (base.error) return { kind: 'ring', d, K, error: base.why, code: 'R20' };
+  // Ортиқча босим манфий — газ у ерга етиб бормайди: бу ҳам «ўтказа олмайди» (R21), оддий натижа эмас. Модуль ТЗ намуналарида
+  // (lamLaw йўқ) эски кўриниш қолади.
+  const lack = !base.error && K.lamLaw === 'shnq' ? base.nodes.reduce((m, n) => (n.p < -1e-9 && (!m || n.p < m.p) ? n : m), null) : null;
+  const why = lack ? `қувурлар бу сарфни ўтказа олмайди: «${lack.id}» тугунига босим етмайди` : base.why;
+  const share = () => { const cap = glRingCapacity(d.net, K, { set }), Qt = d.net.nodes.reduce((a, n) => a + (n.type === 'consumer' ? n.Q : 0), 0);
+    return `${why}. Шу қувурлар билан жами сарфнинг кўпи билан ${(cap * 100).toFixed(1).replace('.', ',')} % ўтади (тахминан ${Math.floor(cap * Qt)} м³/соат).`; };
+  if (base.error || (lack && !['recon', 'connect'].includes(d.work))) {
+    const code = base.error || 'R21', out = { kind: 'ring', d, K, code, error: code === 'R21' ? share() : why };
+    if (code === 'R21' && d.work === 'recon') {
+      out.recon = glRingRecon(d, K, set); const b = out.recon.best;
+      const ch = b ? b.net.pipes.filter(p => { const o = d.net.pipes.find(q => q.id === p.id); return !o || o.D !== p.D || o.s !== p.s; }).map(p => `${p.from}–${p.to}: Ø${p.D}×${p.s}`) : [];
+      out.error += b ? ` Кучайтириш варианти («${b.name}»): ${ch.join('; ')}.` : ' Сортаментдаги қувурлар билан кучайтириш варианти топилмади.';
+    }
+    return out;
+  }
   const C = glRingCriteria(base, d, K, set), out = { kind: 'ring', d, K, base, C, n1: glRingN1(d, K, set), sens: glRingSens(d, K, set), warn: [] };
   if (!d.above) out.warn.push({ code: 'W-UNDER', text: 'Ер ости қувури учун 47-банд чегараси қўлланилмайди; тезлик кўрсатиб ўтилди.' });
+  if (lack) out.warn.push({ code: 'R21', text: `Ҳозирги ҳолат: ${share()}` });
+  out.warn.push(...dropWarn(d.pSource, Math.min(...base.nodes.map(n => n.p))));
+  out.narrow = narrowOf(base.pipes.map(p => ({ name: p.Q >= 0 ? `${p.from}–${p.to}` : `${p.to}–${p.from}`, L: p.L, dp: p.dp, v: p.v })));
   if (d.loops === 0) out.warn.push({ code: 'W-RING', text: 'Ҳалқа йўқ, тармоқ шохланган.' });
   if (d.work === 'recon') { out.recon = C.ok ? { notNeeded: true } : glRingRecon(d, K, set); return out; }
   if (d.work !== 'connect') return out;
@@ -15674,15 +15793,30 @@ const __m_gl_verify_js = (() => {
 //   3) ҳар бир мустақил контурда (ёйилма дарахтдан ташқари участка + дарахт йўли): Σ ±r·q·|q| = 0;
 //   4) тезлик v = 4·q·P₀·T/(π·d²·P_min·T₀) ва ортиқча босим p = (√Π − P₀)/кгс.
 
+/** ШНҚ 2.04.08-22 (7)–(11), мустақил ёзув; пастга сакрашда иккала формуланинг каттаси (дастур қоидаси, docs/FORMULAS.md). */
+function lamShnq(Re, nd) {
+  const smooth = x => (x <= 1e5 ? 0.3164 / Math.pow(x, 0.25) : 1 / (1.82 * Math.log10(x) - 1.64) ** 2), rough = 0.11 * Math.pow(nd + 68 / Re, 0.25);
+  if (Re <= 2000) return 64 / Re;
+  if (Re <= 4000) return Math.max(0.0025 * Math.pow(Re, 0.333), Re < 2028 ? 64 / Re : 0);
+  if (Re * nd < 23) return smooth(Re);
+  return Re > 1e5 && 23 / nd > 1e5 ? Math.max(rough, smooth(Re) < smooth(23 / nd) && rough < smooth(Re) ? smooth(Re) : 0) : rough;
+}
+
 /** @param {any} R glRunRing натижаси (R.base, R.K, R.d.net). Қайтаради { ok, items: [{ key, name, n, dev, tol, ok }] }. */
 function glVerifyRing(R) {
   if (!R || R.error || !R.base) return null;
   const K = R.K, net = R.d.net, S = R.base, PI = Math.PI, items = [], add = (key, name, n, dev, tol) => items.push({ key, name, n, dev, tol, ok: dev <= tol });
+  const shnq = K.lamLaw === 'shnq', lamOf = (Re, nd) => (shnq ? lamShnq(Re, nd) : 0.11 * Math.pow(nd + 68 / Re, 0.25));
   const node = new Map(S.nodes.map(n => [String(n.id), n]));
   const pipes = S.pipes.map(p => {
     const src = net.pipes.find(x => String(x.id) === String(p.id)) || {}, d = (src.D - 2 * src.s) / 1000, q = p.Q / 3600, Lh = K.lenFactor * src.L;
-    const qa = Math.max(Math.abs(q), glSetting('ringZeroFlow') / 3600), Re = 4 * K.rho0 * qa / (PI * d * K.mu), lam = 0.11 * Math.pow(src.k / 1000 / d + 68 / Re, 0.25);
-    const r = 16 * lam * Lh * K.rho0 * K.P0 * K.T / (PI * PI * Math.pow(d, 5) * K.T0);
+    const qa = Math.max(Math.abs(q), 1e-12), nd = src.k / 1000 / d, Re = shnq ? 0.0354 * qa * 3600 / (d * 100 * K.mu / K.rho0) : 4 * K.rho0 * qa / (PI * d * K.mu), lam = lamOf(Re, nd);
+    const Pa = Math.sqrt(node.get(String(p.from)).Pi), Pb = Math.sqrt(node.get(String(p.to)).Pi), dc5 = Math.pow(d * 100, 5);
+    // паст босим (4): P₁ − P₂ = 626,1·λQ²ρl/d⁵, шунинг учун Π фарқи — (P₁ + P₂) га кўпайтирилади; ўрта/юқори — (3)
+    const rOf = l => (!shnq ? 16 * l * Lh * K.rho0 * K.P0 * K.T / (PI * PI * Math.pow(d, 5) * K.T0) : (K.low ? 626.1 * (Pa + Pb) : 1.2687e8) * l * 3600 * 3600 / dc5 * K.rho0 * Lh * K.T / K.T0);
+    // λ формулалари туташган нуқтада (Re = 4000, 10⁵, 23·d/k) λ сакрайди: ечим шу нуқтанинг ўзида турса, r икки қиймат орасида
+    let r = rOf(lam);
+    if (shnq && q) { const y = Math.abs(Pa * Pa - Pb * Pb) / (q * q), a = rOf(lamOf(Re * (1 - 1e-6), nd)), b = rOf(lamOf(Re * (1 + 1e-6), nd)); if (y >= a && y <= b) r = y; }
     return { ...p, d, q, r, lam, Re };
   });
   // 1) тугунлар
@@ -15698,7 +15832,7 @@ function glVerifyRing(R) {
   let pe = 0, dl = 0;
   for (const p of pipes) { pe = Math.max(pe, Math.abs(Pi(p.from) - Pi(p.to) - p.r * p.q * Math.abs(p.q)) / Pref); dl = Math.max(dl, Math.abs(p.lam - S.pipes.find(x => x.id === p.id).lam) / p.lam); }
   add('pipe', 'Участкалар: Π_i − Π_j = r·q·|q| (r ва λ мустақил қайта ҳисобланган)', pipes.length, pe, 1e-6);
-  add('lam', 'λ = 0,11·(k/d + 68/Re)^0,25 (мустақил)', pipes.length, dl, 1e-9);
+  add('lam', shnq ? 'λ — ШНҚ (7)–(11) (мустақил)' : 'λ = 0,11·(k/d + 68/Re)^0,25 (мустақил)', pipes.length, dl, 1e-9);
   // 3) контурлар: ёйилма дарахт (манбадан BFS), ҳар бир дарахтдан ташқари участка — битта мустақил контур
   const adj = new Map(S.nodes.map(n => [String(n.id), []]));
   pipes.forEach((p, e) => { adj.get(String(p.from)).push([String(p.to), e]); adj.get(String(p.to)).push([String(p.from), e]); });
@@ -15742,7 +15876,10 @@ function glFmt(x, d = 0) {
   return neg + i.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (f ? ',' + f : '');
 }
 // босим 3, масса 2, λ 6, A — млрд Па² 4 белги (7.1)
-const fP = x => glFmt(x, 3);
+/** Ортиқча босим; манфий бўлса — газ у ерга етиб бормайди, сон ёзилмайди. */
+const fP = x => (Number.isFinite(x) && x < -5e-4 ? 'етмайди' : glFmt(x, 3));
+/** Босимлар фарқи (захира, пасайиш) — ишораси билан. */
+const fD = x => glFmt(x, 3);
 const fM = x => glFmt(x, 2);
 const fL = x => glFmt(x, 6);
 const fA = x => glFmt(x / 1e9, 4);
@@ -15894,8 +16031,8 @@ function niceMax(v) { if (!(v > 0)) return 1; const e = Math.pow(10, Math.floor(
 function profile(R, K, n = 16) {
   const pts = [], vel = [];
   for (const S of R.sections) { if (!S.P2) break;
-    for (let k = 0; k <= n; k++) { const t = k / n, P = Math.sqrt(S.P1 * S.P1 - S.A * t), x = (S.x0 + t * (S.x1 - S.x0)) / 1000;
-      pts.push([x, glGauge(P, K)]); vel.push([x, 4 * S.q * K.P0 * K.T / (Math.PI * S.d * S.d * P * K.T0)]); } }
+    for (let k = 0; k <= n; k++) { const t = k / n, P = S.dPlow ? S.P1 - S.dPlow * t : Math.sqrt(S.P1 * S.P1 - S.A * t), x = (S.x0 + t * (S.x1 - S.x0)) / 1000;
+      pts.push([x, glGauge(P, K)]); vel.push([x, glSpeed(S.q, S.d, P, K)]); } }
   return { pts, vel };
 }
 
@@ -15906,11 +16043,12 @@ function methodPage(D, K, meta, extraRows = [], crit = []) {
   D.label('02', 'ҲИСОБЛАШ УСУЛИ'); D.title('Формулалар ва қабул қилинган шартлар');
   D.table(['Катталик', 'Қиймат'], [
     ['Газ ва база шароити', `ρ₀ = ${glFmt(K.rho0, 2)} кг/м³${mark('rho0')}; T₀ = ${glFmt(K.T0, 2)} K; P₀ = ${glFmt(K.P0, 0)} Па; T = ${glFmt(K.T, 2)} K${mark('T')}; Z = ${glFmt(K.Z, 1)}; μ = ${glFmt(K.mu * 1e5, 1)}·10⁻⁵ Па·с${mark('mu')}`],
-    ['Ишқаланиш ва узунлик', `${K.lamLaw === 'shnq' ? `λ — ШНҚ 2.04.08-22, (7)–(11) формулалар (Re = ${FXC.reK}·Q/(d·ν), (5)); «МФЙ / кўча» дан ўтказилган — стандартдан фарқланади` : `λ = ${FXC.alt}·(k/d + ${FXC.altRe}/Re)^${FXC.exp} (Альтшуль)`}; k = ${glFmt(K.kNew, 1)} мм янги пўлат${mark('kNew')}, ${glFmt(K.kUsed, 1)} мм эксплуатациядаги${mark('kUsed')} (${c.kNew.src}); L_ҳ = ${glFmt(K.lenFactor, 2)}·L${mark('lenFactor')} (${c.lenFactor.src})`],
+    ['Ишқаланиш ва узунлик', `${K.lamLaw === 'shnq' ? `λ — ШНҚ 2.04.08-22, (7)–(11) формулалар (Re = ${FXC.reK}·Q/(d·ν), (5))` : `λ = ${FXC.alt}·(k/d + ${FXC.altRe}/Re)^${FXC.exp} (Альтшуль)`}; k = ${glFmt(K.kNew, 1)} мм янги пўлат${mark('kNew')}, ${glFmt(K.kUsed, 1)} мм эксплуатациядаги${mark('kUsed')} (${c.kNew.src}); L_ҳ = ${glFmt(K.lenFactor, 2)}·L${mark('lenFactor')} (${c.lenFactor.src})`],
     ['Диаметр ва сарф', 'd = (D − 2s)/1000, м; q = Q₀/3600, м³/с (база шароити)'],
     ['Абсолют босим', `P = ${glFmt(K.kgf, 1)}·p + ${glFmt(K.P0, 0)}, Па (p — ортиқча, кгс/см²)`],
     ['Оқим режими', K.lamLaw === 'shnq' ? `Re = ${FXC.reK}·Q₀/(d·ν), ν = μ/ρ₀ (ШНҚ (5))` : 'Re = 4·ρ₀·q/(π·d·μ)'],
-    ['Босим ҳисоби', 'A = 16·λ·L_ҳ·ρ₀·P₀·q²·T/(π²·d⁵·T₀); P₂ = √(P₁² − A); p₂ = (P₂ − P₀)/98 066,5'],
+    ['Босим ҳисоби', K.lamLaw !== 'shnq' ? 'A = 16·λ·L_ҳ·ρ₀·P₀·q²·T/(π²·d⁵·T₀); P₂ = √(P₁² − A); p₂ = (P₂ − P₀)/98 066,5' : K.low ? `P₁ − P₂ = ${FXC.low}·λ·Q₀²·ρ₀·L_ҳ/d⁵, Па (d — см) — ШНҚ (4)` : `P₁² − P₂² = ${FXC.mid}·λ·Q₀²·ρ₀·L_ҳ/d⁵, МПа² (d — см) — ШНҚ (3)`],
+    ...(K.xiM > 0 ? [['Маҳаллий қаршиликлар', 'L_ҳ = L + d/(100·λ)·Σξ (d — см) — ШНҚ 40-банд, (12)']] : []),
     ['Чиқиш тезлиги', 'v₂ = 4·q·P₀·T/(π·d²·P₂·T₀)'],
     ['Қувур массаси', `M = π·ρ_ст·s·(D − s)·L/1000, т; ρ_ст = ${glFmt(K.rhoSteel, 0)} кг/м³${mark('rhoSteel')}`],
     ...extraRows,
@@ -15973,7 +16111,7 @@ function glReportNew(R, { jsPDF, fonts, meta = {} }) {
     ], [151, ...blk.map(() => 360 / blk.length)]);
   }
   if (!cols.length) D.para('Мос вариант йўқ — ҳисоб натижаси 04-бетдаги уринишлар жадвалида.');
-  if (pr) D.para(`${pipeLbl(pr.a)} мм қувурда умумий босим пасайиши ${D.n(fP(d.p1 - pr.p2))} кгс/см²; охирги босим захираси ${D.n(fP(pr.p2 - d.p2min))} кгс/см².${sc ? ` Икки диаметрли вариантда захира ${D.n(fP(sc.p2 - d.p2min))} кгс/см². Биринчи қисм чиқишида тезлик ${D.n(fV(sc.sections[0].v2, vLim))} м/с га етади.` : ''}`);
+  if (pr) D.para(`${pipeLbl(pr.a)} мм қувурда умумий босим пасайиши ${D.n(fD(d.p1 - pr.p2))} кгс/см²; охирги босим захираси ${D.n(fD(pr.p2 - d.p2min))} кгс/см².${sc ? ` Икки диаметрли вариантда захира ${D.n(fD(sc.p2 - d.p2min))} кгс/см². Биринчи қисм чиқишида тезлик ${D.n(fV(sc.sections[0].v2, vLim))} м/с га етади.` : ''}`);
   D.newPage(); D.label('04', 'ВАРИАНТЛАР ВА ТЕЖАМ'); D.title('Иқтисодий ечимларни таққослаш');
   const vrow = v => [v.kind === 'single' ? `${pipeLbl(v.a)}, ${kmx(d.L)} км` : `Ø${v.a.D}/${v.b.D}, ${kmx(v.x)}/${kmx(d.L - v.x)} км`,
     v.fail ? 'етмайди' : D.n(fP(v.p2)), v.fail ? '—' : D.n(fV(v.vmax, vLim)), D.n(fM(v.mass)), v.ok ? 'мос' : 'ўтмади', v.vMargin === null || v.fail || !v.ok ? '—' : glFmt(v.vMargin, 2)];
@@ -16109,21 +16247,21 @@ function glReportRing(R, { jsPDF, fonts, meta = {} }) {
   D.front({ kind: 'ҲАЛҚАЛИ ТАРМОҚ БЎЙИЧА ТЕХНИК ҲИСОБОТ', object: d.name, rows: [['Иш тури', work], ['Жойлашуви', d.above ? 'ер усти' : 'ер ости'], ['Ҳисоб санаси', D.meta.date]], intro: glIntro(`«${d.name}» ҳалқали газ тармоғида сарф тақсимоти, тугунлардаги босим ва қувурлардаги тезликни аниқлаш${d.work === 'connect' ? ', янги истеъмолчини улаш имкониятини текшириш' : ''}`, d, 'Ҳисоб ҳалқалар бўйича босим йўқотишлари увязкаси усулида бажарилади.') });
   D.label('01', 'ЛОЙИҲА МАЪЛУМОТЛАРИ ВА ХУЛОСА'); D.title(`Ҳалқали газ тармоғи: ${d.name}`);
   D.para(`Иш тури: ${work}. Манба босими ${fP(d.pSource)} кгс/см² (${d.category?.name || '—'}), ${d.above ? 'ер усти' : 'ер ости'}; энг кичик талаб қилинган босим ${fP(d.pMin)} кгс/см².`);
-  if (R.error) { D.box([['Ҳолат', 'R20']], { color: C.warn, big: 'Ҳисоб яқинлашмади — натижа чиқарилмайди' }); D.para(R.error); return { pdf: D.save(), expect: [...D.expect], pages: D.d.getNumberOfPages() }; }
+  if (R.error) { D.box([['Ҳолат', R.code || 'R20']], { color: C.warn, big: R.code === 'R21' ? 'Қувурлар берилган сарфни ўтказа олмайди' : 'Ҳисоб яқинлашмади — натижа чиқарилмайди' }); D.para(R.error); return { pdf: D.save(), expect: [...D.expect], pages: D.d.getNumberOfPages() }; }
   const status = d.work === 'connect' ? R.connect.status : C1.status;
   D.box([['Энг паст босим', `${D.n(fP(C1.minNode.p))} кгс/см² (${C1.minNode.id})`], ['Энг катта тезлик', `${D.n(fV(C1.maxPipe.v, C1.vLim))} м/с (${C1.maxPipe.from}–${C1.maxPipe.to})`], ['Ҳалқалар сони', String(d.loops)],
     ...(d.work === 'connect' && R.connect.Qmax !== undefined ? [['Максимал рухсат этилган сарф', `${D.n(glFmt(R.connect.Qmax, 0))} м³/соат`]] : []),
     ...(d.work === 'recon' && R.recon?.best ? [['Қўшилган қувур массаси', `${D.n(fM(R.recon.best.mass))} т`]] : [])], { big: `Ҳолат: ${status}`, color: /ЭМАС|МУМКИН ЭМАС/.test(status) ? C.warn : C.box });
   if (d.work === 'connect' && !R.connect.baseOk) D.para('Мавжуд тармоқ ўзи мезонга жавоб бермайди.', 10, C.red);
   for (const w of R.warn) D.para(w.text, 9, C.red);
-  D.newPage(); methodPage(D, K, D.meta, [['Ҳалқали модель', 'Π = P² тугунда; Π_i − Π_j = r_ij·q|q|, r_ij = 16λL_ҳρ₀P₀T/(π²d⁵T₀); Ньютон — Рафсон тугун босимлари бўйича; тўхташ: |ΔΠ| < 1 Па², тугундаги мутаносиблик хатоси < 0,01 м³/соат']],
+  D.newPage(); methodPage(D, K, D.meta, [['Ҳалқали модель', `${K.lamLaw !== 'shnq' ? 'Π = P² тугунда; Π_i − Π_j = r_ij·q|q|, r_ij = 16λL_ҳρ₀P₀T/(π²d⁵T₀)' : K.low ? 'тугунда P; участкада P_i − P_j — ШНҚ (4)' : 'тугунда P²; участкада P_i² − P_j² — ШНҚ (3)'}; Ньютон — Рафсон тугун босимлари бўйича, йўналиш бўйича қидирув билан; тўхташ: тугундаги мутаносиблик хатоси < 0,01 м³/соат`]],
     [['К1', `ҳар бир истеъмолчида p ≥ ${fP(d.pMin)} кгс/см²`, 'ШНҚ 33-банд'], ['К2', C1.vLim ? `ҳар участкада v ≤ ${C1.vLim} м/с` : 'ер ости — 47-банд қўлланилмайди', 'ШНҚ 47-банд'], ['К3', 'тугундаги оқимлар мутаносиблиги хатоси < 0,01 м³/соат', 'ички текширув'],
       ['К4', 'ҳар ҳалқада Кирхгоф хатоси кичик', 'ички текширув'], ['К5', d.emergOn ? `N−1, сарф ${glFmt(d.emergPct, 0)} %` : 'авария текшируви ўтказилмади', 'буюртмачи қоидаси'], ['К6', 'захиралар: p − p_min, v_чег − v, Q_max/Q − 1', 'ҳисобот учун']]);
   D.newPage(); D.label('03', 'ТУГУНЛАР НАТИЖАСИ'); D.title('Тугунлар');
-  D.table(['№', 'Номи', 'Тури', 'Сарф, м³/соат', 'Босим, кгс/см²', 'p − p_min', 'Ҳолат'], R.base.nodes.map((n, i) => [String(i + 1), n.id, { source: 'Манба', consumer: 'Истеъмолчи', transit: 'Оралиқ' }[n.type], glFmt(n.Q, 0), D.n(fP(n.p)), n.type === 'consumer' ? fP(n.p - d.pMin) : '—',
+  D.table(['№', 'Номи', 'Тури', 'Сарф, м³/соат', 'Босим, кгс/см²', 'p − p_min', 'Ҳолат'], R.base.nodes.map((n, i) => [String(i + 1), n.id, { source: 'Манба', consumer: 'Истеъмолчи', transit: 'Оралиқ' }[n.type], glFmt(n.Q, 0), D.n(fP(n.p)), n.type === 'consumer' ? fD(n.p - d.pMin) : '—',
     n.type !== 'consumer' ? '—' : n.p >= d.pMin - 1e-12 ? 'мос' : 'мос эмас']), [30, 110, 75, 80, 80, 70, 66]);
   D.newPage(); D.label('04', 'УЧАСТКАЛАР НАТИЖАСИ'); D.title('Участкалар');
-  D.table(['№', 'Тугунлар', 'D×s', 'L, м', 'Оқим, м³/соат', 'v, м/с', 'Δp', 'Ҳолат'], R.base.pipes.map(p => [p.id, p.Q >= 0 ? `${p.from} → ${p.to}` : `${p.to} → ${p.from}`, pipeLbl(p), glFmt(p.L, 0), D.n(glFmt(Math.abs(p.Q), 0)), D.n(fV(p.v, C1.vLim)), fP(p.dp),
+  D.table(['№', 'Тугунлар', 'D×s', 'L, м', 'Оқим, м³/соат', 'v, м/с', 'Δp', 'Ҳолат'], R.base.pipes.map(p => [p.id, p.Q >= 0 ? `${p.from} → ${p.to}` : `${p.to} → ${p.from}`, pipeLbl(p), glFmt(p.L, 0), D.n(glFmt(Math.abs(p.Q), 0)), D.n(fV(p.v, C1.vLim)), fD(p.dp),
     C1.vLim === null || p.v <= C1.vLim + 1e-12 ? 'мос' : 'мос эмас']), [30, 115, 60, 55, 75, 55, 55, 66]);
   D.newPage(); D.label('05', 'РЕЖИМЛАР'); D.title('Нормал ва авария режимлари');
   const modes = [['Нормал', fP(C1.minNode.p), fV(C1.maxPipe.v, C1.vLim), C1.status]];
@@ -16135,7 +16273,7 @@ function glReportRing(R, { jsPDF, fonts, meta = {} }) {
     const c = R.connect;
     D.table(['Кўрсаткич', 'Қиймат'], [['Ҳолат', c.status], ['Уланиш қувури', c.pipe ? pipeLbl(c.pipe) : '—'], ['Янги сарф, м³/соат', glFmt(d.connect.Q, 0)], ['Q_max, м³/соат', c.Qmax !== undefined ? glFmt(c.Qmax, 0) : '—'],
       ['Захира', c.reserve !== undefined ? `${glFmt(c.reserve * 100, 1)} %` : '—']], [260, 251]);
-    if (c.impact?.length) { D.sub('Энг кўп пасайган 5 тугун'); D.table(['Тугун', 'Олдин', 'Кейин', 'Фарқ'], c.impact.map(x => [x.id, fP(x.before), fP(x.after), fP(x.diff)]), [200, 100, 100, 111]); }
+    if (c.impact?.length) { D.sub('Энг кўп пасайган 5 тугун'); D.table(['Тугун', 'Олдин', 'Кейин', 'Фарқ'], c.impact.map(x => [x.id, fP(x.before), fP(x.after), fD(x.diff)]), [200, 100, 100, 111]); }
     if (c.recon) reconTable(D, c.recon, d.net);
   } else if (d.work === 'recon') { if (R.recon?.notNeeded) D.para('Реконструкция керак эмас.'); else reconTable(D, R.recon, d.net); }
   else D.para('Иш тури — мавжуд тармоқни текшириш.');
@@ -18772,7 +18910,7 @@ const num6 = x => String(Number(x.toFixed(6)));
  *   • хонадонлар — оралиқ уланишлар: i-хонадон i·L/N да, q_i = Q(n_i) − Q(n_i − 1) (n_i — шу хонадондан бошлаб қолган
  *     хонадонлар) — шунда реконструкция ядросидаги транзит сарф МФЙдаги Ksim бўйича йўл-йўлакай сарфга тенг; охирги
  *     хонадон ва қўшимча истеъмолчилар — охирги нуқтада (B9). N катта бўлса — кетма-кет хонадонлар гуруҳланади, гуруҳ
- *     сарфи унинг охирги хонадони жойида (захира томонга);
+ *     сарфи унинг оғирлик марказида (Σx·q/Σq);
  *   • мавжуд қувур қисмлари — бўлаклардан (ташқи D, девор s, «янги» белгиси — янги пўлат; мавжудининг ғадир-будурлиги —
  *     МФЙдаги лойиҳа n си «ўлчанган k» сифатида);
  *   • алмаштириш сортаменти — МФЙ даги материал сортаменти (магистрал 219…630 мм кўча учун ярамайди), қидирув қадами
@@ -18798,7 +18936,8 @@ function mfyToGasline(R) {
   for (let i = 1; i < N; i++) { const q = P.qOf(N - i + 1) - P.qOf(N - i); if (P.posMode === 'end') Qend += q; else raw.push({ x: pos[i - 1], q }); }
   const groups = [];
   const per = Math.max(1, Math.ceil(raw.length / LPH_MAX_TAPS));
-  for (let k = 0; k < raw.length; k += per) { const g = raw.slice(k, k + per); groups.push({ x: g[g.length - 1].x, q: g.reduce((a, t) => a + t.q, 0), n0: k + 1, n1: k + g.length }); }
+  for (let k = 0; k < raw.length; k += per) { const g = raw.slice(k, k + per); const q = g.reduce((a, t) => a + t.q, 0), xm = g.reduce((a, t) => a + t.x * t.q, 0) / q;   // сарф бўйича оғирлик маркази: ∫Q dx сақланади
+    groups.push({ x: q > 0 && xm >= g[0].x && xm <= g[g.length - 1].x ? xm : g[g.length - 1].x, q, n0: k + 1, n1: k + g.length }); }
   // q ≤ 0 (Ksim интерполяцияси) — кейингисига қўшилади; охиргиси — охирги нуқтага
   const taps = [];
   let carry = 0;
@@ -18820,7 +18959,7 @@ function mfyToGasline(R) {
     constantsSrc: `«МФЙ / кўча» лойиҳа параметрлари: ρ₀ = ${fmt(P.rho, 4)} кг/м³, ν = ${fmt(P.nu, 2)}·10⁻⁶ м²/с (нормал шароит, T = T₀ — ШНҚ (3)), маҳаллий қаршилик ${fmt(P.loc, 0)} %, λ — ШНҚ (7)–(11)`,
   };
   const low = GL_CONFIG.categories[0], K = glConst(), mm = kpa => `${fmt(mfyKpaToMmW(kpa), 1)} мм сув уст.`, pv = kpa => (P.stage === 'low' ? mm(kpa) : `${fmt(mfyKpaToKgf(kpa), 3)} кгс/см²`);
-  const notes = [`${N} та хонадон → ${taps.length} та оралиқ уланиш${per > 1 ? ` (ҳар ${per} хонадон гуруҳланди, сарф гуруҳнинг охирги хонадони жойида — захира томонга)` : ''} ва охирги нуқта; жами ${fmt(taps.reduce((a, t) => a + t.q, 0) + Qend, 2)} м³/соат (МФЙ ҳисобий сарфи ${fmt(P.qOf(N), 2)} м³/соат).`];
+  const notes = [`${N} та хонадон → ${taps.length} та оралиқ уланиш${per > 1 ? ` (ҳар ${per} хонадон гуруҳланди, сарф гуруҳнинг сарф бўйича оғирлик марказида)` : ''} ва охирги нуқта; жами ${fmt(taps.reduce((a, t) => a + t.q, 0) + Qend, 2)} м³/соат (МФЙ ҳисобий сарфи ${fmt(P.qOf(N), 2)} м³/соат).`];
   if (N > 0 && pos[N - 1] < L - 1e-6) notes.push(`Охирги хонадон МФЙ ҳисобида ${fmt(pos[N - 1], 1)} м да; реконструкция бўлимида унинг сарфи участка охирида (${fmt(L, 1)} м) берилди — захира томонга.`);
   if (P.posMode === 'end') notes.push('Юқори босим: бутун сарф участка охирида (ШРП/ГРП га транзит) — оралиқ уланиш йўқ.');
   else if (P.posMode !== 'seg') notes.push('Хонадонлар МФЙ ҳисобида тенг оралиқда деб олинган (соддалаштирилган фараз) — оралиқ уланишлар жойлашуви ҳам шартли.');
@@ -18890,7 +19029,7 @@ function glUnderNote(R, vmax) {
 /** Реконструкция бўлими натижаси → ягона кўриниш (lphFromMfy билан бир хил тузилиш). */
 function lphFromGl(R) {
   if (!R) return null;
-  const method = R.K?.lamLaw === 'shnq' ? 'Изотермик оқим, P₁² − P₂²; λ ва Re — ШНҚ 2.04.08-22 (5)–(11); газ хоссалари ва маҳаллий қаршилик — «МФЙ / кўча» лойиҳа параметрларидан (нормал шароит, T = T₀); тезлик (47-банд) — фақат ер усти; 120 даПа — охирги талабга киритилган'
+  const method = R.K?.lamLaw === 'shnq' ? 'Изотермик оқим, P₁² − P₂²; λ ва Re — ШНҚ 2.04.08-22 (5)–(11); газ хоссалари ва маҳаллий қаршилик — «МФЙ / кўча» лойиҳа параметрларидан (нормал шароит, T = T₀); тезлик (47-банд) — фақат ер усти; паст босимда 120 даПа (34-банд) текширилади ва охирги талабга киритилган'
     : 'Изотермик оқим, P₁² − P₂² (Дарси — Вейсбах), λ — Альтшуль, T/T₀; ШНҚ 2.04.08-22 12, 37, 47-бандлар (тезлик — фақат ер усти); 120 даПа (34-банд) алоҳида текширилмайди — «МФЙ / кўча» дан ўтказилганда у охирги талабга киритилган';
   const u = glUnit(R.d?.p1 ?? (R.d?.pSource ?? 1)), H = glHead(u);
   const base = { tab: 'gl', method, unit: u.unit, head: H };
@@ -31049,7 +31188,7 @@ const mfyForm = () => [
   ['kMin', mfyFieldTitle('kMin'), XL_OPT, '0 дан катта, 1 гача'], ['pMin', 'Минимал қишки режим: босим', XL_OPT, 'бирлиги — танланган босим турининг кириш босими бирлиги'],
   ...['PnomMm', 'hDay', 'days'].map(k => [k, mfyFieldTitle(k), XL_OPT, '']),
 ];
-const pipeForm = () => [{ g: '1. Қувур' }, ...GL_PIPE_FIELDS.map(f => [f.key, f.name, XL_REQ, f.hint, f.type === 'list' ? 'place' : undefined])];
+const pipeForm = () => [{ g: '1. Қувур' }, ...GL_PIPE_FIELDS.map(f => [f.key, f.name, f.opt ? XL_OPT : XL_REQ, f.hint, f.type === 'list' ? 'place' : undefined])];
 const ringFormX = () => [
   { g: '1. Тармоқ ҳақида' },
   ['work', 'Иш тури', XL_REQ, 'рўйхатдан танланг', 'work'], ['name', 'Объект номи', XL_REQ, 'PDF сарлавҳасига тушади'],
@@ -54289,8 +54428,19 @@ function lamFx(K, Re, nd, lam) {
   const i = v.findIndex(x => Math.abs(x - lam) <= 1e-9); return i < 0 ? [alt[0], `λ = ${fxNum(lam, 6)}`] : all[i];
 }
 const nonStd = K => { const L = glNonStandard(K); return L.length ? [`стандартдан фарқланган қийматлар: ${L.map(k => GL_CONFIG.constants[k].name).join(', ')}`] : []; };
-const gasAssume = K => [`газ зичлиги ρ₀ = ${c(K.rho0)} кг/м³, ҳарорати T = ${c(K.T)} K, қовушоқлиги μ = ${fxNum(K.mu * 1e5, 3)}·10⁻⁵ Па·с, Z = ${c(K.Z)}: топшириқдаги намуна қийматлари, газ паспорти билан тасдиқланиши керак`, ...nonStd(K)];
+const gasAssume = K => (K.lamLaw === 'shnq' ? [`газ зичлиги ρ₀ = ${c(fxNum(K.rho0, 4).replace(/,?0+$/, ''))} кг/м³, қовушоқлиги ν = ${fxSig(K.mu / K.rho0 * 1e6, 4)}·10⁻⁶ м²/с — лойиҳа параметрлари, 0 °C ва 101,325 кПа да; газ паспорти билан тасдиқланиши керак`, ...nonStd(K)] : gasTz(K));
+const gasTz = K => [`газ зичлиги ρ₀ = ${c(K.rho0)} кг/м³, ҳарорати T = ${c(K.T)} K, қовушоқлиги μ = ${fxNum(K.mu * 1e5, 3)}·10⁻⁵ Па·с, Z = ${c(K.Z)}: топшириқдаги намуна қийматлари, газ паспорти билан тасдиқланиши керак`, ...nonStd(K)];
 const lenPct = K => fxNum((K.lenFactor - 1) * 100, 0);
+
+/** Норматив усул: L_ҳ (39- ёки 40-банд) ва босим йўқотиши (36-банд, (3) ёки (4)); d — см. */
+function shnqDrop(S, K) {
+  const dc = fxNum(S.d * 100, 2), xi = K.xiM > 0, len = xi ? `L_ҳ = ${fxNum(S.L, 2)} + ${dc}/(100·${fxNum(S.lam, 6)})·${fxNum(K.xiM * S.L, 3)} = ${fxNum(S.Lh, 3)} м` : `L_ҳ = ${c(K.lenFactor)}·${fxNum(S.L, 2)} = ${fxNum(S.Lh, 3)} м`;
+  const vars = [['L, L_ҳ', 'узунлик ва ҳисобий узунлик, м'], xi ? ['Σξ', 'шу қисмга тўғри келган маҳаллий қаршиликлар йиғиндиси (узунликка мутаносиб)'] : ['k_L', `маҳаллий қаршиликлар учун ${lenPct(K)} % қўшимча`], ['ρ₀', 'газ зичлиги, кг/м³'], ['d', 'ички диаметр, см'], ['P₁, P₂', 'мутлақ босим'], ['p₂', 'ортиқча босим, кгс/см²']];
+  const ex = `${fxNum(S.lam, 6)}·${fxNum(S.Q, 3)}²·${c(K.rho0)}·${fxNum(S.Lh, 3)}/${dc}⁵`, tail = S.fail ? 'газ шу сарфда ўтмайди' : `p₂ = (${fxNum(S.P2, 1)} − ${c(K.P0)})/${c(K.kgf)} = ${fxNum(S.p2, 4)} кгс/см²`;
+  return { name: 'Участка охиридаги босим', formula: `${xi ? 'L_ҳ = L + d/(100·λ)·Σξ' : 'L_ҳ = k_L·L'}; ${S.dPlow ? `P₁ − P₂ = ${FXC.low}·λ·Q₀²·ρ₀·L_ҳ/d⁵ (Па)` : `P₁² − P₂² = ${FXC.mid}·λ·Q₀²·ρ₀·L_ҳ/d⁵ (МПа²)`}; p₂ = (P₂ − P₀)/98066,5`, vars,
+    example: `${len}; ${S.dPlow ? `P₁ − P₂ = ${FXC.low}·${ex} = ${fxNum(S.dPlow, 2)} Па` : `P₁² − P₂² = ${FXC.mid}·${ex} = ${fxSig(S.A / 1e12, 7)} МПа²`}; ${tail}`,
+    norm: `${SHNQ}, 36-банд, ${S.dPlow ? '(4)' : '(3)'}; ${xi ? '40-банд, (12)' : '39-банд'}`, assume: ['оқим изотермик, T = T₀ (0 °C)', ...gasAssume(K)] };
+}
 
 /** Битта участка (glSection) занжири: диаметр → Re, λ → A, P₂ → тезлик → масса. */
 function sectionRows(S, K, k, where) {
@@ -54302,7 +54452,7 @@ function sectionRows(S, K, k, where) {
     { name: 'Рейнольдс сони ва ишқаланиш коэффициенти', formula: `${shnq ? `Re = ${c(RE_K)}·Q₀/(d·ν)` : 'Re = 4·ρ₀·q/(π·d·μ)'}; ${L[0]}`, vars: [...(shnq ? [['d', 'ички диаметр, см (Re да)'], ['ν', 'кинематик қовушоқлик, μ/ρ₀, м²/с']] : [['ρ₀', 'газ зичлиги, кг/м³'], ['μ', 'динамик қовушоқлик, Па·с']]), ['k', 'қувур ғадир-будурлиги, м'], ['λ', 'ишқаланиш коэффициенти']],
       example: `Re = ${shnq ? `${c(RE_K)}·${fxNum(S.Q, 3)}/(${fxNum(S.d * 100, 2)}·${fxSig(nu6, 7)}·10⁻⁶)` : `4·${c(K.rho0)}·${fxSig(S.q, 7)}/(π·${fxNum(S.d, 4)}·${fxNum(K.mu * 1e5, 3)}·10⁻⁵)`} = ${fxNum(S.Re, 0)}; k/d = ${fxNum(k / 1000, 5)}/${fxNum(S.d, 4)} = ${fxSig(k / 1000 / S.d, 5)}; ${L[1]}`,
       norm: shnq ? `${SHNQ}, 37-банд, (5)–(11)` : `${SHNQ}, 37-банд, (11); ${MOD}, 5-бўлим`, assume: [`ғадир-будурлик k = ${c(k)} мм материал ва ҳолат бўйича олинган, ўлчанмаган`, shnq ? '' : 'Re ва девор ҳолатидан қатъи назар битта (11) формула қўлланади'] },
-    { name: 'Участка охиридаги босим', formula: 'L_ҳ = k_L·L; A = 16·λ·L_ҳ·ρ₀·P₀·q²·T/(π²·d⁵·T₀); P₁ = 98066,5·p₁ + P₀; P₂ = √(P₁² − A); p₂ = (P₂ − P₀)/98066,5',
+    shnq ? shnqDrop(S, K) : { name: 'Участка охиридаги босим', formula: 'L_ҳ = k_L·L; A = 16·λ·L_ҳ·ρ₀·P₀·q²·T/(π²·d⁵·T₀); P₁ = 98066,5·p₁ + P₀; P₂ = √(P₁² − A); p₂ = (P₂ − P₀)/98066,5',
       vars: [['L, L_ҳ', 'узунлик ва ҳисобий узунлик, м'], ['k_L', `маҳаллий қаршиликлар учун ${lenPct(K)} % қўшимча`], ['P₀, T₀', `база шароити: ${c(K.P0)} Па, ${c(K.T0)} K`], ['T', `газ ҳарорати, ${c(K.T)} K`], ['P₁, P₂', 'мутлақ босим, Па'], ['p₁, p₂', 'ортиқча босим, кгс/см²']],
       example: `L_ҳ = ${c(K.lenFactor)}·${fxNum(S.L, 2)} = ${fxNum(S.Lh, 3)} м; A = 16·${fxNum(S.lam, 6)}·${fxNum(S.Lh, 3)}·${c(K.rho0)}·${c(K.P0)}·${fxSig(S.q, 7)}²·${c(K.T)}/(π²·${fxNum(S.d, 4)}⁵·${c(K.T0)}) = ${A} Па²; P₁ = ${c(K.kgf)}·${fxSig(S.p1, 7)} + ${c(K.P0)} = ${fxNum(S.P1, 1)} Па; `
         + (S.fail ? `P₁² = ${fxSig(S.P1 * S.P1 / 1e9, 7)}·10⁹ Па² < A, газ шу сарфда ўтмайди` : `P₂ = √(${fxNum(S.P1, 1)}² − ${A}) = ${fxNum(S.P2, 1)} Па; p₂ = (${fxNum(S.P2, 1)} − ${c(K.P0)})/${c(K.kgf)} = ${fxNum(S.p2, 4)} кгс/см²`),
@@ -54346,10 +54496,18 @@ function kOf(R, S) {
 function ringRows(R) {
   const { d, K } = R, X = d.work === 'connect' && R.connect?.R && !R.connect.R.error ? R.connect.R : R.base, p = X.pipes.slice().sort((a, b) => Math.abs(b.Q) - Math.abs(a.Q))[0], out = []; if (!p) return out;
   const nd = id => X.nodes.find(n => String(n.id) === String(id)), a = nd(p.from), b = nd(p.to), q = Math.abs(p.Q) / 3600, Lh = K.lenFactor * p.L, k = (d.net.pipes.find(z => String(z.id) === String(p.id)) || {}).k ?? K.kNew, L = lamFx(K, p.Re, k / 1000 / p.d, p.lam), s = p.Q >= 0 ? '' : '−';
-  out.push({ name: 'Рейнольдс сони ва ишқаланиш коэффициенти', formula: `Re = 4·ρ₀·q/(π·d·μ); ${L[0]}`, vars: [['d', 'ички диаметр, м'], ['q', 'сарф, м³/с (0 °C, 101,325 кПа)'], ['μ', 'қовушоқлик, Па·с'], ['k', 'ғадир-будурлик, м']],
-    example: `${p.from}–${p.to}: Re = 4·${c(K.rho0)}·${fxSig(q, 7)}/(π·${fxNum(p.d, 4)}·${fxNum(K.mu * 1e5, 3)}·10⁻⁵) = ${fxNum(p.Re, 0)}; ${L[1]}`, norm: `${SHNQ}, 37-банд, (11); ${MOD}, 12-бўлим`, assume: gasAssume(K) });
-  out.push({ name: 'Ҳалқа участкасининг қаршилиги ва босимлар боғланиши', formula: 'r = 16·λ·L_ҳ·ρ₀·P₀·T/(π²·d⁵·T₀); Π₁ − Π₂ = r·q·|q|; Π = P²', vars: [['r', 'участка қаршилиги'], ['Π', 'тугундаги мутлақ босим квадрати, Па²'], ['L_ҳ', `ҳисобий узунлик, ${c(K.lenFactor)}·L, м`], ['P₀, T₀, T', `${c(K.P0)} Па, ${c(K.T0)} K, ${c(K.T)} K`]],
-    example: `r = 16·${fxNum(p.lam, 6)}·${fxNum(Lh, 2)}·${c(K.rho0)}·${c(K.P0)}·${c(K.T)}/(π²·${fxNum(p.d, 4)}⁵·${c(K.T0)}) = ${fxSig(p.r, 6)}; Π₁ − Π₂ = ${s}${fxSig(p.r, 6)}·${fxSig(q, 7)}² = ${fxSig((a.Pi - b.Pi) / 1e9, 5)}·10⁹ Па²`, norm: `${MOD}, 12-бўлим`, assume: [`маҳаллий қаршиликлар узунликка ${lenPct(K)} % қўшиб олинган`, 'оқим изотермик'] });
+  const Sx = K.lamLaw === 'shnq' ? { L: p.L, Lh: glLen(p.lam, p.L, p.d, K), d: p.d, lam: p.lam, Q: Math.abs(p.Q), P2: Math.min(a.P, b.P), p2: Math.min(a.p, b.p), A: Math.abs(a.Pi - b.Pi), dPlow: K.low ? Math.abs(a.P - b.P) : 0 } : null;
+  if (Sx) {
+    const nu6 = K.mu / K.rho0 * 1e6;
+    out.push({ name: 'Рейнольдс сони ва ишқаланиш коэффициенти', formula: `Re = ${c(RE_K)}·Q₀/(d·ν); ${L[0]}`, vars: [['d', 'ички диаметр, см'], ['Q₀', 'сарф, м³/соат (0 °C, 101,325 кПа)'], ['ν', 'кинематик қовушоқлик, м²/с'], ['k', 'ғадир-будурлик']],
+      example: `${p.from}–${p.to}: Re = ${c(RE_K)}·${fxNum(Sx.Q, 3)}/(${fxNum(p.d * 100, 2)}·${fxSig(nu6, 7)}·10⁻⁶) = ${fxNum(p.Re, 0)}; ${L[1]}`, norm: `${SHNQ}, 37-банд, (5)–(11)` });
+    const row = shnqDrop(Sx, K); row.name = 'Ҳалқа участкасидаги босим йўқотиши'; row.example = `${p.from}–${p.to}: ${row.example}`; out.push(row);
+  } else {
+    out.push({ name: 'Рейнольдс сони ва ишқаланиш коэффициенти', formula: `Re = 4·ρ₀·q/(π·d·μ); ${L[0]}`, vars: [['d', 'ички диаметр, м'], ['q', 'сарф, м³/с (0 °C, 101,325 кПа)'], ['μ', 'қовушоқлик, Па·с'], ['k', 'ғадир-будурлик, м']],
+      example: `${p.from}–${p.to}: Re = 4·${c(K.rho0)}·${fxSig(q, 7)}/(π·${fxNum(p.d, 4)}·${fxNum(K.mu * 1e5, 3)}·10⁻⁵) = ${fxNum(p.Re, 0)}; ${L[1]}`, norm: `${SHNQ}, 37-банд, (11); ${MOD}, 12-бўлим`, assume: gasAssume(K) });
+    out.push({ name: 'Ҳалқа участкасининг қаршилиги ва босимлар боғланиши', formula: 'r = 16·λ·L_ҳ·ρ₀·P₀·T/(π²·d⁵·T₀); Π₁ − Π₂ = r·q·|q|; Π = P²', vars: [['r', 'участка қаршилиги'], ['Π', 'тугундаги мутлақ босим квадрати, Па²'], ['L_ҳ', `ҳисобий узунлик, ${c(K.lenFactor)}·L, м`], ['P₀, T₀, T', `${c(K.P0)} Па, ${c(K.T0)} K, ${c(K.T)} K`]],
+      example: `r = 16·${fxNum(p.lam, 6)}·${fxNum(Lh, 2)}·${c(K.rho0)}·${c(K.P0)}·${c(K.T)}/(π²·${fxNum(p.d, 4)}⁵·${c(K.T0)}) = ${fxSig(p.r, 6)}; Π₁ − Π₂ = ${s}${fxSig(p.r, 6)}·${fxSig(q, 7)}² = ${fxSig((a.Pi - b.Pi) / 1e9, 5)}·10⁹ Па²`, norm: `${MOD}, 12-бўлим`, assume: [`маҳаллий қаршиликлар узунликка ${lenPct(K)} % қўшиб олинган`, 'оқим изотермик'] });
+  }
   const t = X.nodes.find(n => n.type === 'consumer' && X.pipes.some(z => String(z.to) === String(n.id) || String(z.from) === String(n.id)));
   if (t) { const f = X.pipes.filter(z => String(z.to) === String(t.id) || String(z.from) === String(t.id)).map(z => (String(z.to) === String(t.id) ? z.Q : -z.Q));
     out.push({ name: 'Тугунда сарфлар тенглиги', formula: 'Σ q_кирувчи − Σ q_чиқувчи = Q_тугун (Ньютон — Рафсон усули)', vars: [['q', 'участка сарфи, м³/соат'], ['Q_тугун', 'тугундаги истеъмол, м³/соат']],
@@ -54389,9 +54547,9 @@ function mfyFxRows(R) {
   return out;
 }
 
-return { glFxRows, mfyFxRows };
+return { lamFx, glFxRows, mfyFxRows };
 })();
-const { glFxRows, mfyFxRows } = __m_fx_gl_js;
+const { lamFx, glFxRows, mfyFxRows } = __m_fx_gl_js;
 
 // ===== fx_period.js =====
 const __m_fx_period_js = (() => {
@@ -62659,7 +62817,7 @@ const __m_gdem_calc_js = (() => {
 
 
 
-const dcm = s => String(s).replace(/(d).(d)/g, '$1,$2');   // ўнлик вергул (экран ва PDF)
+const dcm = s => String(s).replace(/(\d)\.(\d)/g, '$1,$2');   // ўнлик вергул (экран ва PDF)
 const GDEM_CORE = `gl_core/${GL_CONFIG.version || '1'}`;
 /** Сон: вергул ёки нуқта; бўш ёки сон эмас — null (0 эмас). */
 function gdNum(x) {
@@ -66574,9 +66732,11 @@ const fold = (k, t, n, html) => `<details class="gl-fold" data-fold="${k}"${U.sh
 const del = act => `<button type="button" class="gl-del" data-act="${act}" title="Қаторни ўчириш">✕</button>`;
 
 /* ═══ шакллар ═══ */
+/** Газ хоссалари: одатда лойиҳаники (ШНҚ, 0 °C); модуль топшириғидаги намуна қийматлари фақат танланганда. */
+const gasRow = () => (U.P.constants ? '' : `<tr><td>Газ хоссалари</td><td>${sel('gas', U.P.gas, GL_GAS, 'ШНҚ 2.04.08-22 (0 °C)')}</td><td class="gl-hint">сарф м³/соат да, 0 °C ва 101,325 кПа шароитида ёзилади (ШНҚ 25-банд)</td></tr>`);
 function pipeCells() {
   return step(1, 'Қувур', `<table class="t gl-x"><thead><tr><th>Кўрсаткич</th><th>Қиймат</th><th>Қандай тўлдирилади</th></tr></thead><tbody>
-    ${GL_PIPE_FIELDS.map(f => `<tr><td>${esc(f.name)}</td><td>${f.type === 'list' ? sel(`pipe.${f.key}`, U.P.pipe[f.key], f.list) : inp(`pipe.${f.key}`, U.P.pipe[f.key], { num: f.type === 'num' })}</td><td class="gl-hint">${esc(f.hint)}</td></tr>`).join('')}</tbody></table>`);
+    ${GL_PIPE_FIELDS.map(f => `<tr><td>${esc(f.name)}</td><td>${f.type === 'list' ? sel(`pipe.${f.key}`, U.P.pipe[f.key], f.list) : inp(`pipe.${f.key}`, U.P.pipe[f.key], { num: f.type === 'num' })}</td><td class="gl-hint">${esc(f.hint)}</td></tr>`).join('')}${gasRow()}</tbody></table>`);
 }
 function sortNote() {
   if (!(Array.isArray(U.P.sortament) && U.P.sortament.length) && !(Number(U.P.stepX) > 0)) return '';
@@ -66607,6 +66767,7 @@ function ringForm() {
       <tr><td>Манба тугунидаги босим, кгс/см²</td><td>${inp('ring.pSource', R.pSource, { num: true })}</td><td class="gl-hint">тоифа шу қийматдан ва ШНҚ 12-банд бўйича аниқланади</td></tr>
       <tr><td>Ётқизиш усули</td><td>${sel('ring.place', R.place, GL_PLACE)}</td><td class="gl-hint">ер усти / ер ости — тезлик чегарасини аниқлайди (7 / 15 / 25 м/с)</td></tr>
       <tr><td>Энг кичик талаб қилинган босим, кгс/см²</td><td>${inp('ring.pMin', R.pMin, { num: true })}</td><td class="gl-hint">истеъмолчи тугунда рухсат этилган паст чегара</td></tr>
+      ${gasRow()}
       <tr><td><label class="gl-chk"><input type="checkbox" data-gl="ring.emergOn"${R.emergOn ? ' checked' : ''}> Авария текшируви (N−1)</label></td><td>${R.emergOn ? inp('ring.emergPct', R.emergPct, { num: true }) : '—'}</td><td class="gl-hint">авария режимида сарф, % — фақат авария текшируви ёқилганда</td></tr>
     </tbody></table>`);
   const n1 = step(2, 'Тугунлар', `<p class="gl-lead">Тугун — қувурлар туташадиган ёки газ олинадиган нуқта. Камида битта манба керак. Сарф фақат истеъмолчи тугунга ёзилади.</p>
@@ -66640,7 +66801,8 @@ function resultBox() {
   const R = O.R; let s = '';
   if (R.kind === 'new') s = R.primary ? `<b>Тавсия: Ø${R.primary.a.D}×${R.primary.a.s} мм</b> — охирги босим ${fP(R.primary.p2)} кгс/см², энг катта тезлик ${fV(R.primary.vmax, R.vLim)} м/с, пўлат ${fM(R.primary.mass)} т.${R.second ? ` Иккинчи вариант: Ø${R.second.a.D}/${R.second.b.D}, ${glFmt(R.second.x / 1000, 1)}/${glFmt((R.d.L - R.second.x) / 1000, 1)} км, ${fM(R.second.mass)} т.` : ''}` : '<b>Сортаментда мос вариант топилмади.</b>';
   if (R.kind === 'recon') s = R.notNeeded ? '<b>Реконструкция талаб этилмайди.</b>' : R.best ? `<b>Тавсия: ${esc(R.best.method)} — ${esc(R.best.name)}</b>, янги пўлат ${fM(R.best.newMass)} т.` : '<b>Мос усул топилмади.</b>';
-  if (R.kind === 'ring') s = R.error ? `<b>R20:</b> ${esc(R.error)}` : `<b>Ҳолат: ${esc(R.d.work === 'connect' ? R.connect.status : R.C.status)}</b> — энг паст босим ${fP(R.C.minNode.p)} (${esc(R.C.minNode.id)}), энг катта тезлик ${fV(R.C.maxPipe.v, R.C.vLim)} м/с.${R.connect?.Qmax !== undefined ? ` Q_max = ${glFmt(R.connect.Qmax, 0)} м³/соат.` : ''}`;
+  if (R.kind === 'ring') s = R.error ? `<b>${esc(R.code || 'R20')}:</b> ${esc(R.error)}` : `<b>Ҳолат: ${esc(R.d.work === 'connect' ? R.connect.status : R.C.status)}</b> — энг паст босим ${fP(R.C.minNode.p)} (${esc(R.C.minNode.id)}), энг катта тезлик ${fV(R.C.maxPipe.v, R.C.vLim)} м/с.${R.connect?.Qmax !== undefined ? ` Q_max = ${glFmt(R.connect.Qmax, 0)} м³/соат.` : ''}`;
+  if (R.narrow) s += `<br>Энг тор жой: ${esc(R.narrow.name)}, километрига ${glFmt(R.narrow.perKm, 3)} кгс/см² йўқотилади.`;
   return `<div class="gl-res">${s}${R.warn?.length ? `<br><span class="gl-warn">${R.warn.map(w => esc(w.text)).join(' ')}</span>` : ''}
     <div class="gl-row">${O.saved ? `<span class="gl-ok">Сақланди: ${esc(O.name)}</span> <button type="button" data-act="open">Файлни очиш</button>` : ''}${O.verify && !O.verify.ok ? `<span class="gl-bad">E12: ҳисобот текширувдан ўтмади — ${esc(O.verify.missing.concat(O.verify.bad).slice(0, 5).join(', '))} ҳисоб натижасига мос эмас. Файл сақланмади.</span>` : ''}</div></div>`;
 }
@@ -66712,14 +66874,14 @@ function fontsB64() {
 const ymd = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 async function calc() {
   if (U.busy) return;
-  const V = glValidate(U.P);
+  const V = glValidate(U.P, U.gas?.() || null);
   U.errs = V.errors; U.out = null; U.msg = '';
   if (V.errors.length) { render(); U.root.querySelector('.gl-err')?.scrollIntoView({ block: 'start' }); return; }
   U.busy = true; render();
   await Promise.all(['gaz-font-sans', 'gaz-font-sans-bold'].map(loadBlock));   // PDF шрифтлари алоҳида файлда бўлса (сайт) — фақат шу иккитаси
   await new Promise(r => setTimeout(r, 20));
   try {
-    const d = V.data, set = d.stepX ? { stepX: d.stepX } : {}, KK = d.K ? glConst(d.K) : undefined, R = d.cat === 'new' ? glRunNew(d, KK, set) : d.cat === 'recon' ? glRunRecon(d, KK, set) : glRunRing(d);
+    const d = V.data, set = d.stepX ? { stepX: d.stepX } : {}, KK = d.K ? glConst(d.K) : undefined, R = d.cat === 'new' ? glRunNew(d, KK, set) : d.cat === 'recon' ? glRunRecon(d, KK, set) : glRunRing(d, KK);
     const jsPDF = window.jspdf?.jsPDF; if (!jsPDF) throw new Error('ПДФ кутубхонаси (jsPDF) юкланмаган');
     const shaOf = o => { try { return sha256Hex(JSON.stringify(o)); } catch { return ''; } };     // ҳисоб изи: кириш маълумоти ва натижа
     const meta = { date: new Date().toLocaleDateString('ru-RU'), version: typeof BUILD !== 'undefined' ? BUILD : '', shaIn: shaOf(d), shaOut: shaOf(R) };
@@ -66819,11 +66981,11 @@ function act(a) {
 }
 
 /** Ойнани очиш (асосий менюдаги «Rekonstruksiya hisobi» тугмаси). Қоралама браузер хотирасидан тикланади. */
-function glOpen({ host = null, onClose = null, onResult = null, onMfy = null, onZona = null, onView = null } = {}) {
+function glOpen({ host = null, onClose = null, onResult = null, onMfy = null, onZona = null, onView = null, gas = null } = {}) {
   if (U.root) { if (host && U.root.parentNode !== host) host.appendChild(U.root); return; }
   const d = lsGet();
   U.P = d?.schema === 'gasline/1' ? d : glBlank(); U.errs = []; U.out = null; U.msg = '';
-  U.embed = !!host; U.onClose = onClose; U.onResult = onResult; U.onMfy = onMfy; U.onZona = onZona; U.onView = onView;
+  U.embed = !!host; U.onClose = onClose; U.onResult = onResult; U.onMfy = onMfy; U.onZona = onZona; U.onView = onView; U.gas = gas;
   const root = U.root = document.createElement('div'); root.id = 'glWin'; if (U.embed) root.classList.add('gl-embed');
   root.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { e.stopPropagation(); act(b.dataset.act); } });
   root.addEventListener('toggle', e => { const k = e.target.dataset?.fold; if (k) U.shut[e.target.open ? 'delete' : 'add'](k); }, true);
@@ -88940,6 +89102,8 @@ function xlEdit(vals = null) {
   return xledOpen({ kind: 'mfy', vals, formVals: () => (xlOwn() ? xlFromData('mfy', U.F) : null), check: xlCheck, save: V => xlDownload(V), ask: same => same || xlAsk(), done: X => { if (U.root) xlApply(X, 'Жадвал дастурда тўлдирилди'); } });
 }
 /** Бош экрандаги Excel тугмаларидан: 'file' — тўлдирилган шаблон, 'edit' — дастурда тўлдириш. */
+/** Очиқ лойиҳанинг газ хоссалари { rho, nu, loc } — «Реконструкция», «Ҳалқа» ва «Янги қувур» карточкалари ҳам шуни олади. */
+const mfyGas = () => { const C = consts(); return { rho: C.rho, nu: C.nu, loc: C.loc }; };
 const mfyXl = (cmd, file) => (cmd === 'file' ? xlLoad(file) : xlEdit());
 
 async function act(a) {
@@ -89125,9 +89289,9 @@ const CSS = `#mfyWin{position:fixed;inset:0;z-index:9600;background:rgba(5,9,18,
 #mfyWin.mfy-embed{position:absolute;inset:0;z-index:auto;background:none;padding:0;display:flex}#mfyWin.mfy-embed .mfy-box{width:100%;max-width:none;max-height:none;height:100%;border-radius:0;box-shadow:none;border:0}#mfyWin.mfy-embed .mfy-head{display:none}#mfyWin.mfy-embed .mfy-body{max-width:1120px;width:100%;margin:0 auto;box-sizing:border-box}
 @media (max-width:620px){#mfyWin{padding:0}#mfyWin .mfy-box{max-height:100vh;border-radius:0;height:100%}#mfyWin .mfy-cols{grid-template-columns:1fr}}`;
 
-return { mfyXl, mfyOpen, mfyClose, mfyState, mfyExport };
+return { mfyGas, mfyXl, mfyOpen, mfyClose, mfyState, mfyExport };
 })();
-const { mfyXl, mfyOpen, mfyClose, mfyState, mfyExport } = __m_app_mfy_js;
+const { mfyGas, mfyXl, mfyOpen, mfyClose, mfyState, mfyExport } = __m_app_mfy_js;
 
 // ===== app_lph.js =====
 const __m_app_lph_js = (() => {
@@ -89210,7 +89374,7 @@ function lphShow(tab) {
   if (tab === 'mfy') {
     if (!L.mounted.mfy) { mfyOpen({ host, onClose: lphHome, onTransfer: lphTransfer, onResult: () => lphRes() }); L.mounted.mfy = true; }
     else mfyOpen({ host });                                                  // фақат фокус — ҳолат ўзгармайди
-  } else if (!L.mounted.gl) { glOpen({ host, onClose: lphClose, onResult: () => lphRes(), onMfy: (cmd, file) => { lphShow('mfy'); if (cmd) mfyXl(cmd, file); }, onZona: zonaXl, onView: () => lphNav() }); L.mounted.gl = true; }
+  } else if (!L.mounted.gl) { glOpen({ host, onClose: lphClose, onResult: () => lphRes(), onMfy: (cmd, file) => { lphShow('mfy'); if (cmd) mfyXl(cmd, file); }, onZona: zonaXl, onView: () => lphNav(), gas: mfyGas }); L.mounted.gl = true; }
   else glRefresh();
   lphNav();
 }
@@ -89354,23 +89518,34 @@ const __m_eng_zona_js = (() => {
 
 
 
+
+
 /** Ташқи диаметрлар рўйхати 57…325 мм ва ГОСТ 10704-91 бўйича девор, мм. */
 const ZN_PIPES = Object.freeze(Object.entries(STEEL_10704).map(([d, r]) => [Number(d), r.S]).filter(([d]) => d >= 57 && d <= 325).sort((a, b) => a[0] - b[0]));
-/** Созламаларнинг бошланғич қийматлари. */
+/** (3) формула коэффициенти кгс/см², м³/с ва м учун: 1,2687·10⁻⁴·3600²·(100/98066,5·10³)²/10¹⁰, ·10⁻⁵. */
+const ZN_K = LOSS_C.midHigh * 3600 * 3600 / 1e10 / (PA_PER_KGF / 1e6) ** 2 * 1e5;
+/** Созламаларнинг бошланғич қийматлари: газ хоссалари — асосий дастур билан бир хил (0 °C, 101,325 кПа). */
 const ZN_DEFAULTS = Object.freeze({
-  Patm: 1.013, rho0: 0.73, T: 20, Pmin: 0.3, etaNom: 85,                 // ТЗ 2.2
+  Patm: 101325 / PA_PER_KGF, rho0: 0.73, T: 20, Pmin: 0.3, etaNom: 85,   // Patm — нормал атмосфера, 1,0332 кгс/см²; қолгани ТЗ 2.2
   Pnorm: 1.5,                                                            // тузатиш кўрсатмаси, 2-банд: шундан юқорида ёниш меъёрда
   PnormMid: 0.5, PnormLow: 130,                                          // ШРП киришида (norms.mid.min = 50 кПа) ва хонадонда, мм (norms.low.exc)
   PminLow: 100,                                                          // паст босим охирида рухсат этилган энг кам, мм сув уст. (асосий дастурда norms.low.sat)
   keCm: 0.1,                                                             // амалдаги пўлат қувур (асосий дастур params.nSteel, буюртмачи қарори 18.10.2026)
-  nu: 14.3, K: 1.708, qHome: 850 / 650, etaLow: 65, reheatPct: 20, reheatH: 2, meterPct: 7, days: 30,
+  nu: 14.04, K: ZN_K, loc: 10,                                           // ν 0 °C да; K — ШНҚ (3); loc — ШНҚ 39-банд (5–10 %), %
+  qHome: 850 / 650, etaLow: 65, reheatPct: 20, reheatH: 2, meterPct: 7, days: 30,
   profile: Object.freeze([...HOURLY]),
 });
 /** ТЗ да берилмаган, вақтинча қабул қилинган қийматлар. */
-const ZN_ASSUMED = Object.freeze(['PminLow', 'PnormMid', 'PnormLow', 'keCm', 'nu', 'K', 'qHome', 'reheatH', 'days', 'profile', 'tau']);
-/** База ҳарорати (нм³ — 20 °C) ва 0 °C, K; босим квадратлари формуласидаги бирлик кўпайтмаси. Ҳисоб ва илова матни шу ердан олади. */
-const ZN_BASE = Object.freeze({ T0: 293.15, KEL: 273.15, K10: 1e-5 });
-const { T0, KEL, K10 } = ZN_BASE;
+const ZN_ASSUMED = Object.freeze(['PminLow', 'PnormMid', 'PnormLow', 'keCm', 'nu', 'qHome', 'reheatH', 'days', 'profile', 'tau']);
+/** Нормал шароит: 0 °C ва 101,325 кПа (ШНҚ 2.04.08-22, 25-банд); K10 — K коэффициентининг кўпайтмаси. */
+const ZN_BASE = Object.freeze({ T0: T_ZERO_C, P0: 101325 / PA_PER_KGF, KEL: T_ZERO_C, K10: 1e-5 });
+/**
+ * Техник топшириқнинг ўз доимийлари (tz: true): 20 °C, Patm 1,013, λ — фақат Альтшуль, маҳаллий қаршиликсиз, паст босимда ҳам
+ * босим квадратлари. Фақат топшириқдаги назорат мисолини такрорлаш учун; ойна ва ҳисоботлар ZN_DEFAULTS билан ишлайди.
+ */
+const ZN_TZ = Object.freeze({ ...ZN_DEFAULTS, tz: true, Patm: 1.013, nu: 14.3, K: 1.708, loc: 0 });
+const { KEL, K10 } = ZN_BASE, T_TZ = 293.15;
+const baseT = c => (c.tz ? T_TZ : ZN_BASE.T0), baseP = c => (c.tz ? c.Patm : ZN_BASE.P0);
 const pos = x => typeof x === 'number' && Number.isFinite(x) && x > 0;
 
 const wallOf = D => ZN_PIPES.find(([x]) => x === D)?.[1] || 0;
@@ -89404,6 +89579,7 @@ function znValidate(d, c = ZN_DEFAULTS) {
   if (!Number.isFinite(c.T) || c.T <= -KEL) e.T = 'Harorat notoʻgʻri';
   if (!pos(c.etaNom) || c.etaNom > 100) e.etaNom = '0 dan 100 gacha';
   if (!pos(c.etaLow) || !(c.etaLow <= c.etaNom)) e.etaLow = 'Nominal FIK dan oshmasligi kerak';
+  if (!Number.isFinite(c.loc) || c.loc < 0 || c.loc > 100) e.loc = '0 dan 100 gacha';
   for (const k of ['reheatPct', 'meterPct']) if (!Number.isFinite(c[k]) || c[k] < 0 || c[k] > 100) e[k] = '0 dan 100 gacha';
   if (!Number.isInteger(c.reheatH) || c.reheatH < 0 || c.reheatH > 6) e.reheatH = '0 dan 6 gacha butun son';
   if (!Number.isInteger(c.days) || c.days < 1 || c.days > 31) e.days = '1 dan 31 gacha butun son';
@@ -89411,22 +89587,28 @@ function znValidate(d, c = ZN_DEFAULTS) {
   return e;
 }
 
-/** λ — Альтшуль: 0,11·(kэ/d + 68/Re)^0,25. Q — нм³/соат, d — м. */
+/** λ — ШНҚ 37-банд, (7)–(11): ламинар, ўтиш, силлиқ ва ғадир-будур режимлар. Q — нм³/соат, d — м. */
 function znLambda(Q, d, c) {
   if (!(Q > 0)) return 0;
-  const Re = 4 * Q / 3600 / (Math.PI * d * c.nu * 1e-6);
-  return altshulLambda(c.keCm / 100 / d, Re);
+  if (c.tz) return altshulLambda(c.keCm / 100 / d, 4 * Q / 3600 / (Math.PI * d * c.nu * 1e-6));
+  return frictionFactor(reynoldsNumber(Q, d * 1000, c.nu), c.keCm / 100 / d);
 }
-/** Босим квадратлари фарқи, (кгс/см²)²: λ·L·Q²·ρ0·(273,15+T)/(d⁵·293,15)·K, Q — м³/с. */
+/** Ҳисобий узунлик, м — ШНҚ 39-банд: маҳаллий қаршиликлар учун loc % қўшилади. */
+const znLen = (L, c) => calcLength(L, c.loc || 0);
+/**
+ * Босим квадратлари фарқи, (кгс/см²)²: λ·L_ҳ·q²·ρ₀/d⁵·K — ШНҚ 36-банд, (3); q — м³/с (0 °C, 101,325 кПа). Формулада ҳарорат
+ * кўпайтмаси йўқ: у 0 °C даги ρ₀ ва ν учун ёзилган.
+ */
 function znDrop(Q, L, d, c) {
   const q = Q / 3600;
-  return znLambda(Q, d, c) * L * q * q * c.rho0 * (KEL + c.T) / (Math.pow(d, 5) * T0) * c.K * K10;
+  return znLambda(Q, d, c) * znLen(L, c) * q * q * c.rho0 * (c.tz ? (KEL + c.T) / T_TZ : 1) / Math.pow(d, 5) * c.K * K10;
 }
+/** Паст босимда йўқотиш P₁ − P₂, кгс/см² — ШНҚ 36-банд, (4): 626,1·λ·Q²·ρ₀·L_ҳ/d⁵, Па (d — см); K ўзгартирилса — шунга мутаносиб. */
+const znDropLow = (Q, L, d, c) => LOSS_C.low * znLambda(Q, d, c) * Q * Q * c.rho0 * znLen(L, c) / Math.pow(d * 100, 5) / PA_PER_KGF * (c.K / ZN_K);
+/** Газ тезлиги, м/с: Q — нм³/соат, P — ортиқча босим, кгс/см². */
+const znSpeed = (Q, P, d, c) => 4 * Q / 3600 / (Math.PI * d * d) * baseP(c) / (P + c.Patm) * (KEL + c.T) / baseT(c);
 /** Охирги нуқта босими; илдиз остида манфий сон — null (сарф ўтмайди). */
-function znPend(P, Q, L, d, c) {
-  const r = (P + c.Patm) ** 2 - znDrop(Q, L, d, c);
-  return r < 0 ? null : Math.sqrt(r) - c.Patm;
-}
+const znPend = (P, Q, L, d, c) => fwd(P, znDrop(Q, L, d, c), false, c);
 /**
  * Буфер тугаш вақти, дақиқа (таклиф қилинган формула, ТЗ да йўқ): биринчи етишмаган соатдан (босим чегарадан паст ёки керакли сарф тўлиқ ўтмайди) бошлаб V − Vmin захираси
  * (Q(t) − Qcap) тезликда камаяди; ҳар соат ўз сарфи билан. Босим етарли ёки захира тугашидан олдин босим тикланса — null.
@@ -89465,8 +89647,37 @@ function sections(d, c, Qmax) {
   });
   return S;
 }
-const dropOf = (s, Q, c) => s.pipes.reduce((a, p) => a + znDrop(Q * p.k, p.L, p.din, p.pe ? { ...c, keCm: ROUGHNESS_CM.pe } : c), 0);
-const endOf = (P, Q, s, c) => { const r = (P + c.Patm) ** 2 - dropOf(s, Q, c); return r < 0 ? null : Math.sqrt(r) - c.Patm; };
+const pc = (p, c) => (p.pe ? { ...c, keCm: ROUGHNESS_CM.pe } : c);
+/** Бўлим паст босимлими: (4) формула, акс ҳолда (3). */
+const znLowLaw = (s, c) => s.st === 'low' && !c.tz;
+const znDropOf = (s, Q, c) => s.pipes.reduce((a, p) => a + (znLowLaw(s, c) ? znDropLow : znDrop)(Q * p.k, p.L, p.din, pc(p, c)), 0);
+const fwd = (P, D, low, c) => { if (low) return P - D + c.Patm < 0 ? null : P - D; const r = (P + c.Patm) ** 2 - D; return r < 0 ? null : Math.sqrt(r) - c.Patm; };
+const endOf = (P, Q, s, c) => fwd(P, znDropOf(s, Q, c), znLowLaw(s, c), c);
+/** Тескари: охирида Pe бўлиши учун бўлим бошидаги босим. */
+const startOf = (Pe, Q, s, c) => (znLowLaw(s, c) ? Pe + znDropOf(s, Q, c) : Math.sqrt((Pe + c.Patm) ** 2 + znDropOf(s, Q, c)) - c.Patm);
+/** Тезлик чегараси, м/с — ШНҚ 47-банд (фақат ер усти қувурлари): паст 7, ўрта 15, юқори 25; P — бўлим бошидаги ортиқча босим, кгс/см². */
+const vLimOf = P => glVLimit(P, true);
+/** Сутка давомидаги энг катта тезлик: { v, h, i, j, lim, over } — ҳар қувур охирида, шу соат босимида; over — чегарадан ошган ҳолат. */
+function speedMax(P, q, S, c) {
+  let top = null, over = null;
+  q.forEach((Q, h) => {
+    let p = P;
+    S.forEach((s, i) => {
+      if (p === null) return;
+      if (i) p = Math.min(s.Pset, p);
+      const lim = p > 0 ? vLimOf(p) : null;
+      s.pipes.forEach((g, j) => {
+        if (p === null) return;
+        const low = znLowLaw(s, c); p = fwd(p, (low ? znDropLow : znDrop)(Q * g.k, g.L, g.din, pc(g, c)), low, c);
+        if (p === null) return;
+        const x = { v: znSpeed(Q * g.k, p, g.din, c), h, i, j, lim };
+        if (!top || x.v > top.v) top = x;
+        if (lim && x.v > lim && (!over || x.v / lim > over.v / over.lim)) over = x;
+      });
+    });
+  });
+  return top && { ...top, over };
+}
 /** Босим пасайиши даражаси: 0 — меъёрда, 1 — чегарада ёки ундан паст (сарф ўтмаса ҳам 1). */
 const sevOf = (p, s) => (p === null || p <= s.lim ? 1 : p >= s.norm - 1e-9 ? 0 : (s.norm - p) / (s.norm - s.lim));
 /** Ҳар бўлим охиридаги босим: ростлагичдан кейин — min(уставка, кириш босими); сарф ўтмаган бўлимдан кейин — null. */
@@ -89491,7 +89702,7 @@ function capacityOf(P, S, c) {
 function znOptimum(S, Q, c) {
   let need = 0, block = null;
   for (let i = S.length - 1; i >= 0; i--) {
-    need = Math.sqrt((Math.max(S[i].lim, need) + c.Patm) ** 2 + dropOf(S[i], Q, c)) - c.Patm;
+    need = startOf(Math.max(S[i].lim, need), Q, S[i], c);
     if (i && S[i].Pset <= need) { block = { i, need }; need = 0; }
   }
   const k = S[0].st === 'low' ? 1e4 : 100; let safe = Math.ceil(need * k - 1e-9) / k;
@@ -89501,7 +89712,7 @@ function znOptimum(S, Q, c) {
 
 /** Ортиқча сарфсиз кириш босими: биринчи бўлим охири меъёрда ва кейинги ростлагич уставкаси таъминланган. */
 function znFull(S, Q, c) {
-  const low = S[0].st === 'low', k = low ? 1e4 : 100, need = Math.sqrt((Math.max(S[0].norm, S[1]?.Pset || 0) + c.Patm) ** 2 + dropOf(S[0], Q, c)) - c.Patm;
+  const low = S[0].st === 'low', k = low ? 1e4 : 100, need = startOf(Math.max(S[0].norm, S[1]?.Pset || 0), Q, S[0], c);
   return { exact: need, safe: Math.ceil(need * k - 1e-9) / k };
 }
 
@@ -89539,14 +89750,14 @@ function settle(P, q, S, c, Qcap) {
 
 /** Битта кириш босими учун суткалик ҳисоб. crit — кўрсатиладиган нуқта (бўлим рақами); берилмаса — энг заиф бўлим. */
 function regime(P, q, S, c, crit0) {
-  const tK = T0 / (KEL + c.T), ends = q.map(x => znEnds(P, x, S, c)), defic = ends.map(E => failed(E, S)), sum = a => a.reduce((s, x) => s + x, 0);
+  const tK = baseT(c) / (KEL + c.T), P0 = baseP(c), ends = q.map(x => znEnds(P, x, S, c)), defic = ends.map(E => failed(E, S)), sum = a => a.reduce((s, x) => s + x, 0);
   // энг заиф бўлим: босим етишмаган соати энг кўп (тенг бўлса — газ йўлида биринчиси); босим етарли бўлса — чегарага энг яқини
   const hrs = S.map((s, i) => ends.filter(E => E[i] === null || E[i] <= s.lim).length), top = Math.max(...hrs), near = S.map((s, i) => Math.min(...ends.map(E => E[i] ?? -1)) / s.lim);
   const dep = S.map((s, i) => sum(ends.map(E => sevOf(E[i], s)))), deep = Math.max(...dep);
   const crit = crit0 ?? (top ? hrs.indexOf(top) : deep > 0 ? dep.indexOf(deep) : near.indexOf(Math.min(...near)));
   // захира: ҳар бўлим ўз бошланғич босимида; Vmin — чегара босимида. Ростлагич уставкани ушлаб турса, ундан олдинги газ
   // заиф нуқтага ёрдам бермайди: буферга фақат охирги ишлаб турган ростлагичдан кейинги бўлимлар киради (j0)
-  let p = P, j0 = 0; const vol = S.map((s, i) => { if (i) { if (i <= crit && s.Pset <= p) j0 = i; p = Math.min(s.Pset, p); } return [s.Vgeom * (p + c.Patm) / c.Patm * tK, s.Vgeom * (Math.min(s.lim, p) + c.Patm) / c.Patm * tK]; });
+  let p = P, j0 = 0; const vol = S.map((s, i) => { if (i) { if (i <= crit && s.Pset <= p) j0 = i; p = Math.min(s.Pset, p); } return [s.Vgeom * (p + c.Patm) / P0 * tK, s.Vgeom * (Math.min(s.lim, p) + c.Patm) / P0 * tK]; });
   const V = sum(vol.map(x => x[0])), Vbuf = sum(vol.slice(j0, crit + 1).map(x => x[0])), Vmin = sum(vol.slice(j0, crit + 1).map(x => x[1]));
   const dP2 = (P + c.Patm) ** 2 - (S[0].lim + c.Patm) ** 2, pend = ends.map(E => E[crit]);
   const { sev, zone, eta, back, burn, heat, need } = losses(ends, q, S, c), reheat = back.map((x, h) => x > 0 && !zone[h]);
@@ -89560,7 +89771,7 @@ function regime(P, q, S, c, crit0) {
   const qi = q.indexOf(Math.max(...q));                                                // сарф ўтмаганда энг оғир соат — пик сарф
   const cut = short.map(x => x > 1e-6), t = tauEnd(need, defic.map((x, h) => x || cut[h]), Vbuf, Vmin, Qcap);
   return {
-    P, V, Vmin, dP2, pend, defic, sev, zone, eta, etaMin: Math.min(...eta), zoneHours: zone.filter(Boolean).length, reheat, burn, heat, meter, real, hours: defic.filter(Boolean).length, full, crit, low: S[crit].st === 'low', ends,
+    P, V, Vmin, dP2, vMax: speedMax(P, q, S, c), pend, defic, sev, zone, eta, etaMin: Math.min(...eta), zoneHours: zone.filter(Boolean).length, reheat, burn, heat, meter, real, hours: defic.filter(Boolean).length, full, crit, low: S[crit].st === 'low', ends,
     minP: full ? null : known[0][0], minHour: full ? qi : known[0][1], Qcap, tau: t.tau, tauStart: t.start,
     secMin: S.map((s, i) => (ends.some(E => E[i] === null) ? null : Math.min(...ends.map(E => E[i])))), secHours: hrs, secZone: S.map((s, i) => ends.filter(E => sevOf(E[i], s) > 0).length),
     day, dayReal, extra, extraPct: extra / day * 100, burnDay: sum(burn), heatDay: sum(heat), meterDay: sum(meter),
@@ -89598,9 +89809,9 @@ function znCalc(d, c = ZN_DEFAULTS) {
   };
 }
 
-return { ZN_PIPES, ZN_DEFAULTS, ZN_ASSUMED, ZN_BASE, znValidate, znLambda, znDrop, znPend, znEnds, znOptimum, znReheat, ZN_RANGE, znCalc };
+return { ZN_PIPES, ZN_K, ZN_DEFAULTS, ZN_ASSUMED, ZN_BASE, ZN_TZ, znValidate, znLambda, znLen, znDrop, znDropLow, znSpeed, znPend, znLowLaw, znDropOf, znEnds, znOptimum, znReheat, ZN_RANGE, znCalc };
 })();
-const { ZN_PIPES, ZN_DEFAULTS, ZN_ASSUMED, ZN_BASE, znValidate, znLambda, znDrop, znPend, znEnds, znOptimum, znReheat, ZN_RANGE, znCalc } = __m_eng_zona_js;
+const { ZN_PIPES, ZN_K, ZN_DEFAULTS, ZN_ASSUMED, ZN_BASE, ZN_TZ, znValidate, znLambda, znLen, znDrop, znDropLow, znSpeed, znPend, znLowLaw, znDropOf, znEnds, znOptimum, znReheat, ZN_RANGE, znCalc } = __m_eng_zona_js;
 
 // ===== zona_matn.js =====
 const __m_zona_matn_js = (() => {
@@ -89642,6 +89853,10 @@ const znMinTxt = r => (r.full ? `sarf oʻtmaydi (${hh(r.minHour)})` : `${znP(r.m
 const znMinU = r => (r.full ? znMinTxt(r) : `${znP(r.minP, r.low)} ${znUnit(r.low)} (${hh(r.minHour)})`);
 const dot = s => s.replace(/ust\.\./g, 'ust.');
 const below = r => (r.minP < 0 ? ', atmosfera bosimidan past' : '');
+/** Энг катта тезлик: «12,4 (08:00)»; сарф ўтмаса — «—». */
+const znVTxt = r => (r.vMax ? `${znF(r.vMax.v, 1)} (${hh(r.vMax.h)})` : '—');
+/** Тезлик ШНҚ 47-банд чегарасидан ошса — изоҳ (чегара фақат ер усти қувурларига тегишли). */
+const speedTxt = R => { const o = R.r2.vMax?.over; return o ? ` Gaz tezligi ${znF(o.v, 1)} m/s ga yetadi (${hh(o.h)}): quvur yer ustida boʻlsa, ShNQ 47-banddagi ${znF(o.lim, 0)} m/s chegaradan ortiq.` : ''; };
 const znTauTxt = r => (!r.hours && !r.cutHours ? 'tugamaydi' : r.tau === null ? 'shu davrda tugamaydi' : r.tau === 0 ? 'boshidan yoʻq' : `${znF(r.tau, r.tau < 10 ? 1 : 0)} daqiqa`);
 
 /** Ростлагич уставкаси етишмаса — изоҳ (кириш босимини ошириш ёрдам бермайди). */
@@ -89694,7 +89909,7 @@ function znConclusion(R) {
   const ok = d.P2 >= opt.safe, clean = !(r2.burnDay + r2.heatDay + r2.meterDay > 0), carry = znCarryP(R) ? ` Bu nominal sarf boʻyicha; ortgan sarfni ham oʻtkazish uchun kamida ${znCarryP(R)} ${U} kerak.` : '';
   const advice = opt.block ? `${blockTxt(R)}${ok ? '' : ` Bundan tashqari, kirish bosimi kamida ${safe} ${U} boʻlishi kerak.`}` : `Bosim chegaradan pastga tushmasligi uchun kirish bosimi kamida ${safe} ${U} boʻlishi kerak (hisobiy chegara ${znP(opt.exact, R.low, R.low ? 1 : 3)} ${U}, zaxira koeffitsientisiz).${carry} Ortiqcha sarf boʻlmasligi uchun kamida ${full} ${U} kerak. `
     + (clean ? `Tanlangan ${p2} ${U} da ortiqcha sarf yoʻq.` : ok ? `Tanlangan ${p2} ${U} chegara talabiga ${onlyNom(R) ? 'faqat nominal sarfda javob beradi: ortgan sarfni quvur toʻliq oʻtkaza olmaydi' : 'javob beradi, lekin ortiqcha sarf boʻladi'}. ${d.P1 >= R.full.safe ? `Bosimni ${full} ${U} dan pastga tushirmaslik tavsiya etiladi.` : `Boshlangʻich ${p1} ${U} ham ortiqcha sarfsiz ishlash uchun yetarli emas.`}` : `Tanlangan ${p2} ${U} yetarli emas. ${d.P1 >= opt.safe ? `Bosimni ${safe} ${U} dan pastga tushirmaslik shart.` : `Boshlangʻich ${p1} ${U} ham yetarli emas: bosimni oshirish yoki quvur oʻtkazuvchanligini koʻpaytirish kerak.`}`);
-  return [['Sabab', dot(cause)], ['Oqibat', dot(effect)], ['Tavsiya etilgan bosim', dot(advice)]];
+  return [['Sabab', dot(cause)], ['Oqibat', dot(effect)], ['Tavsiya etilgan bosim', dot(advice + speedTxt(R))]];
 }
 
 const ZN_QUESTIONS = Object.freeze(['Bosim yetarli boʻlishi uchun minimal bosim necha boʻlishi kerak?', 'Bosim qaysi soatlarda yetishmaydi?', 'Gaz sarfi qancha ortadi?', 'Kirish bosimi 1,5 boʻlsa nima boʻladi?']);
@@ -89736,6 +89951,7 @@ function znTable(R) {
       [`Bosim meʼyordan past (< ${znNormP(R)}), soat/sutka`, String(r1.zoneHours), String(r2.zoneHours), sg(r2.zoneHours - r1.zoneHours, 0)],
       ['Eng past FIK, %', znF(r1.etaMin, 1), znF(r2.etaMin, 1), sg(r2.etaMin - r1.etaMin, 1)],
       [`Eng past bosim${R.S.length > 1 ? `, ${znPlace(R)}` : ''}, ${znUnit(r2.low)} (soat)`, znMinTxt(r1), znMinTxt(r2), r1.full || r2.full ? '—' : `${r2.minP > r1.minP ? '+' : ''}${znP(r2.minP - r1.minP, r2.low)}`],
+      ['Eng katta gaz tezligi, m/s (soat)', znVTxt(r1), znVTxt(r2), r1.vMax && r2.vMax ? sg(r2.vMax.v - r1.vMax.v, 1) : '—'],
       ['Bufer tugash vaqti (taxminiy)', znTauTxt(r1), znTauTxt(r2), '—'],
       ['Sutkalik gaz sarfi, nm³', znF(r1.dayReal, 0), znF(r2.dayReal, 0), `${sg(R.dDay, 0)} (${sg(R.dPct, 1)} %)`],
       ...(r1.meterDay + r2.meterDay > 0 ? [['Hisoblagich farqisiz sarf, nm³/sutka', znF(r1.physDay, 0), znF(r2.physDay, 0), `${sg(r2.physDay - r1.physDay, 0)} (${sg((r2.physDay / r1.physDay - 1) * 100, 1)} %)`]] : []),
@@ -89762,7 +89978,7 @@ const znGiven = R => {
 };
 /** «Taxminiy» қабул қилинган қийматлар рўйхати — ойна ва PDF да. */
 const znAssumptions = (c, R) => [
-  `λ — Altshul formulasi, gʻadir-budurlik ${znS(c.keCm)} sm, qovushqoqlik ${znS(c.nu)}·10⁻⁶ m²/s`, `K = ${znS(c.K)}·10⁻⁵`, `bir xonadon sarfi ${znF(c.qHome, 3)} nm³/soat`,
+  `λ — ShNQ 2.04.08-22 (7)–(11), gʻadir-budurlik ${znS(c.keCm)} sm, qovushqoqlik ${znS(c.nu)}·10⁻⁶ m²/s, mahalliy qarshiliklar ${znS(c.loc)}\u00a0%`, `bir xonadon sarfi ${znF(c.qHome, 3)} nm³/soat`,
   'sutkalik profil: ertalabki va kechki pik', `qayta isitish davomiyligi ${c.reheatH} soat`, `oy ${c.days} kun`, 'bufer tugash vaqti formulasi: 60·(V − Vmin)/(Q − Qcap)', 'bosim topshiriq formulasida nominal sarf boʻyicha, ortgan sarf boʻyicha alohida qatorda',
   ...(R?.S.some(s => s.st === 'low' && s.to === 'END') ? [`past bosimda xonadonda eng kam bosim ${znS(c.PminLow)}, meʼyoriy ${znS(c.PnormLow)} mm suv ust.`] : []), ...(R?.S.some(s => s.pipes.some(p => p.k !== 1)) ? ['uchastka sarfi ham hudud profili boʻyicha oʻzgaradi'] : []), ...(R?.S.length > 1 ? ['GRP/SHRP chiqish bosimi oʻzgarmas (kirish bosimi yetsa)'] : []),
 ];
@@ -89772,13 +89988,13 @@ const znNum = s => { const t = String(s ?? '').replace(/[\s\u00a0]/g, '').replac
 /** Қўшимча созламалар: [код, номи, бирлиги]. */
 const ZN_SET = [
   ['Patm', 'Atmosfera bosimi', 'kgs/sm²'], ['rho0', 'Gaz zichligi ρ0', 'kg/m³'], ['T', 'Gaz harorati T', '°C'], ['Pmin', 'Chegaraviy bosim (GRP, SHRP kirishi)', 'kgs/sm²'], ['etaNom', 'Nominal FIK', '%'], ['Pnorm', 'Meʼyoriy bosim: GRP kirishi', 'kgs/sm²'], ['PnormMid', 'Meʼyoriy bosim: SHRP kirishi', 'kgs/sm²'], ['PminLow', 'Xonadonda eng kam bosim', 'mm suv ust.'], ['PnormLow', 'Xonadonda meʼyoriy bosim', 'mm suv ust.'],
-  ['keCm', 'Gʻadir-budurlik (λ, Altshul)', 'sm'], ['nu', 'Kinematik qovushqoqlik', '10⁻⁶ m²/s'], ['K', 'K koeffitsienti', '10⁻⁵'], ['qHome', 'Bir xonadon sarfi', 'nm³/soat'], ['etaLow', 'Chegaraviy bosimda FIK', '%'],
+  ['keCm', 'Gʻadir-budurlik', 'sm'], ['nu', 'Kinematik qovushqoqlik', '10⁻⁶ m²/s'], ['K', 'K koeffitsienti (ShNQ, 3-formula)', '10⁻⁵'], ['loc', 'Mahalliy qarshiliklar (ShNQ 39-band)', '%'], ['qHome', 'Bir xonadon sarfi', 'nm³/soat'], ['etaLow', 'Chegaraviy bosimda FIK', '%'],
   ['reheatPct', 'Qayta isitish', '%'], ['reheatH', 'Qayta isitish vaqti (2–3)', 'soat'], ['meterPct', 'Hisoblagich ogʻishi', '%'], ['days', 'Oydagi kunlar', 'kun'],
 ];
 
-return { znF, znS, znUnit, znP, znIn, znPlace, znSame, ZN_SAME, znPTitle, znRoute, znPipe, znSpans, znMinTxt, znMinU, znTauTxt, znNormP, znLimP, znFullP, znSameWhy, znCarryP, znCutTxt, znHold, znConclusion, ZN_QUESTIONS, znQuestions, znAnswer, znTable, znPoints, ZN_PT_HEAD, znGiven, znAssumptions, znNum, ZN_SET };
+return { znF, znS, znUnit, znP, znIn, znPlace, znSame, ZN_SAME, znPTitle, znRoute, znPipe, znSpans, znMinTxt, znMinU, znVTxt, znTauTxt, znNormP, znLimP, znFullP, znSameWhy, znCarryP, znCutTxt, znHold, znConclusion, ZN_QUESTIONS, znQuestions, znAnswer, znTable, znPoints, ZN_PT_HEAD, znGiven, znAssumptions, znNum, ZN_SET };
 })();
-const { znF, znS, znUnit, znP, znIn, znPlace, znSame, ZN_SAME, znPTitle, znRoute, znPipe, znSpans, znMinTxt, znMinU, znTauTxt, znNormP, znLimP, znFullP, znSameWhy, znCarryP, znCutTxt, znHold, znConclusion, ZN_QUESTIONS, znQuestions, znAnswer, znTable, znPoints, ZN_PT_HEAD, znGiven, znAssumptions, znNum, ZN_SET } = __m_zona_matn_js;
+const { znF, znS, znUnit, znP, znIn, znPlace, znSame, ZN_SAME, znPTitle, znRoute, znPipe, znSpans, znMinTxt, znMinU, znVTxt, znTauTxt, znNormP, znLimP, znFullP, znSameWhy, znCarryP, znCutTxt, znHold, znConclusion, ZN_QUESTIONS, znQuestions, znAnswer, znTable, znPoints, ZN_PT_HEAD, znGiven, znAssumptions, znNum, ZN_SET } = __m_zona_matn_js;
 
 // ===== zona_net.js =====
 const __m_zona_net_js = (() => {
@@ -90152,6 +90368,8 @@ const __m_zona_fx_js = (() => {
 
 
 
+
+
 const c1 = s => String(s).replace('.', ',');
 const g = (x, k = 6) => { if (!Number.isFinite(x)) return '—'; if (!x) return '0'; const e = Math.floor(Math.log10(Math.abs(x))); return c1(x.toFixed(Math.max(0, Math.min(12, k - 1 - e)))).replace('-', '−'); };
 const n = (x, d) => (Number.isFinite(x) ? c1(x.toFixed(d)).replace('-', '−') : '—');
@@ -90161,21 +90379,29 @@ const REF = 'buyurtmachi maʼlumotnomasi', TT = 'texnik topshiriq', FIXD = 'tuza
 /** Ҳисоб натижаси (znCalc) → ёзувлар. Мисоллар — P2 режими; узунлик бўйича биринчи бўлим ва унинг биринчи қувури. */
 function znFxRows(R) {
   const { d, c, S, r1, r2, q } = R, s0 = S[0], p0 = s0.pipes[0], h = R.peakHour, Q = q[h] * p0.k, pc = p0.pe ? { ...c, keCm: ROUGHNESS_CM.pe } : c, qs = Q / 3600, one = s0.pipes.length === 1;
-  const Re = 4 * qs / (Math.PI * p0.din * c.nu * 1e-6), lam = znLambda(Q, p0.din, pc), D1 = znDrop(Q, p0.L, p0.din, pc), Dsum = s0.pipes.reduce((a, p) => a + znDrop(q[h] * p.k, p.L, p.din, p.pe ? { ...c, keCm: ROUGHNESS_CM.pe } : c), 0);
-  const Tk = ZN_BASE.KEL + c.T, U = 'kgs/sm²', T0 = c1(ZN_BASE.T0), pend = znEnds(R.d.P2, q[h], S, c)[0], top = Math.max(...c.profile), out = [], add = (name, formula, vars, example, norm, assume = []) => out.push({ name, formula, vars, example, norm, assume });
+  const Re = reynoldsNumber(Q, p0.din * 1000, c.nu), lam = znLambda(Q, p0.din, pc), lw = znLowLaw(s0, c), D1 = (lw ? znDropLow : znDrop)(Q, p0.L, p0.din, pc), Dsum = znDropOf(s0, q[h], c), Lh = znLen(p0.L, c);
+  const PA = c1(Number(c.Patm.toFixed(5))), KK = c1(Number(c.K.toFixed(5))), P0 = c1(Number(ZN_BASE.P0.toFixed(5))), U = 'kgs/sm²', T0 = c1(ZN_BASE.T0), pend = znEnds(R.d.P2, q[h], S, c)[0], top = Math.max(...c.profile), out = [], add = (name, formula, vars, example, norm, assume = []) => out.push({ name, formula, vars, example, norm, assume });
   const where = S.length > 1 || !one ? `birinchi uchastka Ø${znS(p0.D)}, ${znS(p0.L)} m: ` : '';
   if (d.mode !== 'Q') add('Maksimal soatlik sarf', 'Q_maks = N·q_xon', [['N', 'xonadonlar soni'], ['q_xon', 'bitta xonadonning pik soatdagi sarfi, nm³/soat']], `${d.N}·${g(c.qHome, 8)} = ${n(R.Qmax, 1)} nm³/soat`, '', ['bitta xonadon sarfi topshiriqda berilmagan']);
   add('Soatlik sarf', 'Q(t) = Q_maks·k(t)/k_maks', [['k(t)', 'sutkalik profil koeffitsienti'], ['k_maks', 'profilning eng katta qiymati']], `${hh(r2.minHour)} da: ${n(R.Qmax, 1)}·${c1(c.profile[r2.minHour])}/${c1(top)} = ${n(q[r2.minHour], 1)} nm³/soat`, '', ['sutkalik profil namuna sifatida olingan']);
-  add('Reynolds soni va ishqalanish koeffitsienti', `Re = 4·q/(π·d·ν); λ = ${FXC.alt}·(k/d + ${FXC.altRe}/Re)^${FXC.exp}`, [['q', 'pik soatdagi sarf, m³/s'], ['d', 'ichki diametr, m'], ['ν', `kinematik qovushoqlik, ${c1(c.nu)}·10⁻⁶ m²/s`], ['k', 'quvur gʻadir-budurligi, m'], ['λ', 'ishqalanish koeffitsienti']],
-    `${where}q = ${n(Q, 2)}/3600 = ${g(qs, 7)} m³/s; Re = 4·${g(qs, 7)}/(π·${n(p0.din, 5)}·${c1(c.nu)}·10⁻⁶) = ${n(Re, 0)}; λ = ${FXC.alt}·(${n(pc.keCm / 100, 6)}/${n(p0.din, 5)} + ${FXC.altRe}/${n(Re, 0)})^${FXC.exp} = ${n(lam, 6)}`, `${SH}, 37-band, (11)`, ['gʻadir-budurlik va qovushoqlik topshiriqda berilmagan', 'Re qanday boʻlishidan qatʼi nazar bitta (11) formula qoʻllanadi']);
-  add('Bosim kvadratlari farqi', 'Δ(P²) = λ·L·q²·ρ₀·(273,15 + T)/(d⁵·293,15)·K·10⁻⁵', [['L', 'uzunlik, m'], ['ρ₀', 'gaz zichligi, kg/m³'], ['T', 'gaz harorati, °C'], ['K', `birliklarni keltirish koeffitsienti, ${c1(c.K)}`], ['Δ(P²)', '(kgs/sm²)²']],
-    `${where}${n(lam, 6)}·${znS(p0.L)}·${g(qs, 7)}²·${c1(c.rho0)}·${n(Tk, 2)}/(${n(p0.din, 5)}⁵·${T0})·${c1(c.K)}·10⁻⁵ = ${g(D1, 6)} (kgs/sm²)²${one ? '' : `; ${s0.pipes.length} ta uchastka yigʻindisi ${g(Dsum, 6)} (kgs/sm²)²`}`, `${SH}, 36 va 37-bandlar; ${TT}`, [`K = ${c1(c.K)} topshiriqda berilmagan: Darsi — Veysbax formulasida birliklarni keltirishdan kelib chiqadi`, 'mahalliy qarshiliklar qoʻshimchasi hisobga olinmagan', 'gaz harorati quvur boʻylab oʻzgarmas']);
-  add('Quvur oxiridagi bosim', `P_ox = √((P_kir + P_atm)² − Δ(P²)) − P_atm${S.length > 1 ? '; GRP/SHRP dan keyin P_kir = min(P_sozlama; P_ox)' : ''}`, [['P_kir, P_ox', `kirish va oxiridagi ortiqcha bosim, ${U}`], ['P_atm', `atmosfera bosimi, ${U}`]],
-    pend === null ? `${hh(h)} da P2: (${c1(d.P2)} + ${c1(c.Patm)})² = ${g((d.P2 + c.Patm) ** 2, 6)} (kgs/sm²)², yoʻqotish ${g(Dsum, 6)} (kgs/sm²)² dan kichik: bu sarf quvurdan oʻtmaydi` : `${hh(h)} da P2: √((${c1(d.P2)} + ${c1(c.Patm)})² − ${g(Dsum, 6)}) − ${c1(c.Patm)} = ${n(pend, 4)} ${U}`, `${SH}, 36-band; ${TT}`);
+  const L = lamFx({ lamLaw: 'shnq' }, Re, pc.keCm / 100 / p0.din, lam), dcm = n(p0.din * 100, 2), all = one ? '' : `; ${s0.pipes.length} ta uchastka yigʻindisi ${g(Dsum, 6)}`;
+  const lenEx = `L_h = ${znS(p0.L)}·(1 + ${c1(c.loc)}/100) = ${n(Lh, 2)} m`;
+  add('Reynolds soni va ishqalanish koeffitsienti', `Re = ${c1(RE_K)}·Q/(d·ν); ${uzLatinOf(L[0])}`, [['Q', 'pik soatdagi sarf, nm³/soat'], ['d', 'ichki diametr, sm'], ['ν', `kinematik qovushoqlik, ${c1(c.nu)}·10⁻⁶ m²/s`], ['k/d', 'nisbiy gʻadir-budurlik'], ['λ', 'ishqalanish koeffitsienti']],
+    `${where}Re = ${c1(RE_K)}·${n(Q, 2)}/(${dcm}·${c1(c.nu)}·10⁻⁶) = ${n(Re, 0)}; k/d = ${n(pc.keCm, 4)}/${dcm} = ${g(pc.keCm / 100 / p0.din, 6)}; ${uzLatinOf(L[1])}`, `${SH}, 37-band, (5)–(11)`, ['gʻadir-budurlik va qovushoqlik topshiriqda berilmagan']);
+  if (lw) add('Past bosimda yoʻqotish', `ΔP = ${FXC.low}·λ·Q²·ρ₀·L_h/d⁵, Pa; L_h = L·(1 + a/100)`, [['L, L_h', 'uzunlik va hisobiy uzunlik, m'], ['a', 'mahalliy qarshiliklar uchun qoʻshimcha, %'], ['ρ₀', 'gaz zichligi, kg/m³'], ['d', 'ichki diametr, sm']],
+    `${where}${lenEx}; ΔP = ${FXC.low}·${n(lam, 6)}·${n(Q, 2)}²·${c1(c.rho0)}·${n(Lh, 2)}/${dcm}⁵ = ${n(D1 * PA_PER_KGF, 2)} Pa = ${g(D1, 6)} ${U}${all ? `${all} ${U}` : ''}`, `${SH}, 36-band, (4); 39-band`);
+  else add('Bosim kvadratlari farqi', 'Δ(P²) = λ·L_h·q²·ρ₀/d⁵·K·10⁻⁵; L_h = L·(1 + a/100); q = Q/3600', [['L, L_h', 'uzunlik va hisobiy uzunlik, m'], ['a', 'mahalliy qarshiliklar uchun qoʻshimcha, %'], ['ρ₀', 'gaz zichligi, kg/m³'], ['d', 'ichki diametr, m'], ['K', `(3) formulaning ${FXC.mid} koeffitsienti kgs/sm², m³/s va m uchun: ${KK}`], ['Δ(P²)', '(kgs/sm²)²']],
+    `${where}${lenEx}; ${n(lam, 6)}·${n(Lh, 2)}·${g(qs, 7)}²·${c1(c.rho0)}/${n(p0.din, 5)}⁵·${KK}·10⁻⁵ = ${g(D1, 6)} (kgs/sm²)²${all ? `${all} (kgs/sm²)²` : ''}`, `${SH}, 36-band, (3); 39-band; ${TT}`);
+  const chain = S.length > 1 ? '; GRP/SHRP dan keyin P_kir = min(P_sozlama; P_ox)' : '', dv = [['P_kir, P_ox', `kirish va oxiridagi ortiqcha bosim, ${U}`]];
+  if (lw) add('Quvur oxiridagi bosim', `P_ox = P_kir − ΔP${chain}`, dv, pend === null ? `${hh(h)} da P2: yoʻqotish ${g(Dsum, 6)} ${U} mavjud bosimdan katta: bu sarf quvurdan oʻtmaydi` : `${hh(h)} da P2: ${c1(d.P2)} − ${g(Dsum, 6)} = ${n(pend, 6)} ${U}`, `${SH}, 36-band, (4)`);
+  else add('Quvur oxiridagi bosim', `P_ox = √((P_kir + P_atm)² − Δ(P²)) − P_atm${chain}`, [...dv, ['P_atm', `atmosfera bosimi, ${U}`]],
+    pend === null ? `${hh(h)} da P2: (${c1(d.P2)} + ${PA})² = ${g((d.P2 + c.Patm) ** 2, 6)} (kgs/sm²)², yoʻqotish ${g(Dsum, 6)} (kgs/sm²)² dan kichik: bu sarf quvurdan oʻtmaydi` : `${hh(h)} da P2: √((${c1(d.P2)} + ${PA})² − ${g(Dsum, 6)}) − ${PA} = ${n(pend, 4)} ${U}`, `${SH}, 36-band, (3); ${TT}`);
+  const vm = r2.vMax;
+  if (vm) { const gp = S[vm.i].pipes[vm.j], vq = q[vm.h] * gp.k, Pv = 4 * vq / 3600 / (Math.PI * gp.din ** 2) * ZN_BASE.P0 * (ZN_BASE.KEL + c.T) / ZN_BASE.T0 / vm.v; add('Eng katta gaz tezligi', 'v = 4·q/(π·d²)·P₀/P_mut·(273,15 + T)/273,15', [['q', 'sarf, m³/s (0 °C, 101,325 kPa)'], ['P_mut', `quvur oxiridagi mutlaq bosim, ${U}`], ['P₀', `normal bosim, ${P0} ${U}`]], `P2, ${hh(vm.h)}, Ø${znS(gp.D)}: 4·${g(vq / 3600, 6)}/(π·${n(gp.din, 5)}²)·${P0}/${n(Pv, 4)}·(273,15 + ${c1(c.T)})/273,15 = ${n(vm.v, 2)} m/s${vm.lim ? `; yer usti quvurida chegara ${n(vm.lim, 0)} m/s` : ''}`, `${SH}, 47-band (chegara yer osti quvuriga qoʻllanmaydi)`); }
   const Vg = R.Vgeom, V2 = r2.V, tk = `${T0}/(273,15 + ${c1(c.T)})`;
-  add('Quvurdagi gaz zaxirasi', 'V = V_geom·(P + P_atm)/P_atm·293,15/(273,15 + T); V_geom = π·d²/4·L', [['V_geom', 'quvurning ichki hajmi, m³'], ['V', 'gaz zaxirasi, nm³ (20 °C)']],
-    `${one && S.length === 1 ? `V_geom = π·${n(p0.din, 5)}²/4·${znS(p0.L)} = ${n(Vg, 3)} m³; P1: ${n(Vg, 3)}·(${c1(d.P1)} + ${c1(c.Patm)})/${c1(c.Patm)}·${tk} = ${n(r1.V, 2)} nm³; P2: ${n(Vg, 3)}·(${c1(d.P2)} + ${c1(c.Patm)})/${c1(c.Patm)}·${tk} = ${n(V2, 2)} nm³` : `V_geom = ${n(Vg, 3)} m³ (hamma uchastkalar yigʻindisi, har boʻlim oʻz bosimida); P1 da ${n(r1.V, 2)} nm³, P2 da ${n(V2, 2)} nm³`}; ΔV = ${n(r1.V, 2)} − ${n(V2, 2)} = ${n(R.dV, 2)} nm³`, `${REF}: VNTP 51-1-88`, ['zaxira kirish bosimi boʻyicha olingan, quvur boʻylab bosim pasayishi hisobga kirmagan', 'siqiluvchanlik Z = 1']);
-  add('Oʻtkazuvchanlik potensiali', 'Δ(P²)_mavjud = (P_kir + P_atm)² − (P_cheg + P_atm)²', [['P_cheg', `chegaraviy bosim, ${U}`]], `P1: (${c1(d.P1)} + ${c1(c.Patm)})² − (${c1(s0.lim)} + ${c1(c.Patm)})² = ${n(r1.dP2, 3)} (kgs/sm²)²; P2: (${c1(d.P2)} + ${c1(c.Patm)})² − (${c1(s0.lim)} + ${c1(c.Patm)})² = ${n(r2.dP2, 3)} (kgs/sm²)²`, TT);
+  add('Quvurdagi gaz zaxirasi', 'V = V_geom·(P + P_atm)/P₀·273,15/(273,15 + T); V_geom = π·d²/4·L', [['V_geom', 'quvurning ichki hajmi, m³'], ['V', 'gaz zaxirasi, nm³ (0 °C, 101,325 kPa)']],
+    `${one && S.length === 1 ? `V_geom = π·${n(p0.din, 5)}²/4·${znS(p0.L)} = ${n(Vg, 3)} m³; P1: ${n(Vg, 3)}·(${c1(d.P1)} + ${PA})/${P0}·${tk} = ${n(r1.V, 2)} nm³; P2: ${n(Vg, 3)}·(${c1(d.P2)} + ${PA})/${P0}·${tk} = ${n(V2, 2)} nm³` : `V_geom = ${n(Vg, 3)} m³ (hamma uchastkalar yigʻindisi, har boʻlim oʻz bosimida); P1 da ${n(r1.V, 2)} nm³, P2 da ${n(V2, 2)} nm³`}; ΔV = ${n(r1.V, 2)} − ${n(V2, 2)} = ${n(R.dV, 2)} nm³`, `${REF}: VNTP 51-1-88`, ['zaxira kirish bosimi boʻyicha olingan, quvur boʻylab bosim pasayishi hisobga kirmagan', 'siqiluvchanlik Z = 1']);
+  add('Oʻtkazuvchanlik potensiali', 'Δ(P²)_mavjud = (P_kir + P_atm)² − (P_cheg + P_atm)²', [['P_cheg', `chegaraviy bosim, ${U}`]], `P1: (${c1(d.P1)} + ${PA})² − (${c1(s0.lim)} + ${PA})² = ${n(r1.dP2, 3)} (kgs/sm²)²; P2: (${c1(d.P2)} + ${PA})² − (${c1(s0.lim)} + ${PA})² = ${n(r2.dP2, 3)} (kgs/sm²)²`, TT);
   add('Quvur oʻtkaza oladigan eng katta sarf', 'Q_oʻtk: P_ox(Q_oʻtk) = P_cheg (oraliqni ikkiga boʻlish usuli)', [['Q_oʻtk', 'oxirgi bosim chegaraga tushadigan sarf, nm³/soat']], `P1 da ${n(r1.Qcap, 1)} nm³/soat; P2 da ${n(r2.Qcap, 1)} nm³/soat; pik sarf ${n(q[h], 1)} nm³/soat`, `yuqoridagi bosim formulasi; ${SH}, 36 va 37-bandlar`);
   add('Bosim pasayishi darajasi va uskuna FIK', `s = (P_meʼyor − P)/(P_meʼyor − P_cheg), 0 … 1; η = η_nom − (η_nom − η_past)·s`, [['P_meʼyor', `meʼyoriy bosim, ${U}`], ['η_nom, η_past', `FIK meʼyoriy va chegaraviy bosimda, ${c1(c.etaNom)} va ${c1(c.etaLow)} %`]], sevEx(R), `${FIXD}; ${REF}: GOST 5542-2014`, ['FIK bosimga chiziqli bogʻliq deb olingan']);
   const bh = r2.burn.indexOf(Math.max(...r2.burn));
@@ -90186,9 +90412,9 @@ function znFxRows(R) {
   add('Haqiqiy sarf va ortiqcha sarf', 'Q_haqiqiy = min(Q + Q_yonish + Q_isit; Q_oʻtk) + Q_hisob; E = Σ Q_haqiqiy − Σ Q', [['E', 'sutkalik ortiqcha sarf, nm³']], `P1: ${n(r1.dayReal, 1)} − ${n(r1.day, 1)} = ${n(r1.extra, 1)} nm³; P2: ${n(r2.dayReal, 1)} − ${n(r2.day, 1)} = ${n(r2.extra, 1)} nm³; oyiga P2 da ${n(r2.extra, 1)}·${c.days} = ${n(r2.monthExtra, 0)} nm³`, `${TT}; ${FIXD}`, [
     `bosim nominal sarf boʻyicha olingan; ortgan sarfning oʻzi bosimni yana pasaytirishi hisobga olinsa, P2 da sutkasiga ${n(r2.fb.dayReal, 0)} nm³`, r2.zoneHours ? `topshiriqdagi oraliqlar boʻyicha P2 da sutkasiga ${n(r2.span[0], 0)} … ${n(r2.span[1], 0)} nm³` : '', `oy ${c.days} kun`]);
   if (r2.hours || r2.cutHours) add('Zaxira tugash vaqti', 'τ = 60·(V − V_min)/(Q_kerak − Q_oʻtk), daqiqa; bir soatdan oshsa, har soat oʻz sarfi bilan', [['V_min', 'chegaraviy bosimdagi zaxira, nm³'], ['Q_kerak', 'ortgan sarf, nm³/soat']], tauEx(R), '', ['tez baholash: zaxira butun quvurda bir xil bosimda deb olingan']);
-  const low = R.low, base = Math.sqrt((R.opt.exact + c.Patm) ** 2 - Dsum) - c.Patm, fb = Math.sqrt((R.full.exact + c.Patm) ** 2 - Dsum) - c.Patm;
-  if (!R.opt.block) add('Minimal kirish bosimi', 'P_min = √((P_talab + P_atm)² + Δ(P²)) − P_atm, yuqoriga yaxlitlanadi', [['P_talab', S.length > 1 ? 'birinchi boʻlim oxirida kerakli bosim (keyingi boʻlimlardan teskari hisob bilan)' : 'chegaraviy bosim'], ['Δ(P²)', 'pik sarfdagi yoʻqotish']], `√((${n(base, 5)} + ${c1(c.Patm)})² + ${g(Dsum, 7)}) − ${c1(c.Patm)} = ${n(R.opt.exact, 5)} ${U}; qabul qilingan ${znP(R.opt.safe, low, low ? 0 : 2)} ${znUnit(low)}${R.carry && R.carry > R.opt.safe ? `; ortgan sarf ham toʻliq oʻtishi uchun ${znP(R.carry, low, low ? 0 : 2)} ${znUnit(low)}` : ''}`, `yuqoridagi formulalarning teskari hisobi; ${TT}`, [`yaxlitlash qadami ${low ? '1 mm suv ust.' : '0,01 kgs/sm²'}`]);
-  add('Ortiqcha sarfsiz kirish bosimi', 'P_toʻliq = √((P_meʼyor + P_atm)² + Δ(P²)) − P_atm, yuqoriga yaxlitlanadi', [['P_meʼyor', S.length > 1 ? 'meʼyoriy bosim yoki keyingi rostlagich sozlamasi (kattasi)' : 'meʼyoriy bosim']], `√((${n(fb, 5)} + ${c1(c.Patm)})² + ${g(Dsum, 7)}) − ${c1(c.Patm)} = ${n(R.full.exact, 5)} ${U}; qabul qilingan ${znP(R.full.safe, low, low ? 0 : 2)} ${znUnit(low)}`, `${FIXD}; ${SH}, 36-band`);
+  const low = R.low, back = x => (lw ? x - Dsum : Math.sqrt((x + c.Patm) ** 2 - Dsum) - c.Patm), inv = (k, x) => (lw ? [`${k} + ΔP`, `${n(back(x), 5)} + ${g(Dsum, 7)}`] : [`√((${k} + P_atm)² + Δ(P²)) − P_atm`, `√((${n(back(x), 5)} + ${PA})² + ${g(Dsum, 7)}) − ${PA}`]), i1 = inv('P_talab', R.opt.exact), i2 = inv('P_meʼyor', R.full.exact);
+  if (!R.opt.block) add('Minimal kirish bosimi', `P_min = ${i1[0]}, yuqoriga yaxlitlanadi`, [['P_talab', S.length > 1 ? 'birinchi boʻlim oxirida kerakli bosim (keyingi boʻlimlardan teskari hisob bilan)' : 'chegaraviy bosim'], [lw ? 'ΔP' : 'Δ(P²)', 'pik sarfdagi yoʻqotish']], `${i1[1]} = ${n(R.opt.exact, 5)} ${U}; qabul qilingan ${znP(R.opt.safe, low, low ? 0 : 2)} ${znUnit(low)}${R.carry && R.carry > R.opt.safe ? `; ortgan sarf ham toʻliq oʻtishi uchun ${znP(R.carry, low, low ? 0 : 2)} ${znUnit(low)}` : ''}`, `yuqoridagi formulalarning teskari hisobi; ${TT}`, [`yaxlitlash qadami ${low ? '1 mm suv ust.' : '0,01 kgs/sm²'}`]);
+  add('Ortiqcha sarfsiz kirish bosimi', `P_toʻliq = ${i2[0]}, yuqoriga yaxlitlanadi`, [['P_meʼyor', S.length > 1 ? 'meʼyoriy bosim yoki keyingi rostlagich sozlamasi (kattasi)' : 'meʼyoriy bosim']], `${i2[1]} = ${n(R.full.exact, 5)} ${U}; qabul qilingan ${znP(R.full.safe, low, low ? 0 : 2)} ${znUnit(low)}`, `${FIXD}; ${SH}, 36-band`);
   return out;
 }
 function backOf(R, h) { let m = 0; for (let k = 1; k <= R.c.reheatH; k++) m = Math.max(m, R.r2.sev[(h - k + 24) % 24]); return Math.max(0, m - R.r2.sev[h]); }
@@ -90246,6 +90472,7 @@ const __m_zona_xl_js = (() => {
 
 const ZN_XL_NAME = 'Shablon_2_Bosim_pasayishi.xlsx';
 const MARK = 'gaz-shablon/zona/3', REQ = 'ha', OPT = 'ixtiyoriy';
+const SRC = { Patm: '; normal atmosfera bosimi, 101,325 kPa', K: '; ShNQ 2.04.08-22, 3-formuladan', loc: '; ShNQ 2.04.08-22, 39-band: 5–10 %' };
 const FORM = [
   { g: '1. Hudud va hisob oraligʻi (quvurlar «Uchastkalar» varagʻida)' },
   ['name', 'Hudud nomi', REQ, 'MFY, koʻcha yoki tarmoq nomi; hisobot sarlavhasiga tushadi', '«Namuna» MFY'],
@@ -90260,7 +90487,7 @@ const FORM = [
   ['N', 'Xonadonlar soni, ta', 'N yoki Q', 'musbat butun son', '650'],
   ['Q', 'Maksimal soatlik sarf, nm³/soat', 'N yoki Q', 'musbat son; xonadonlar soni yozilsa, boʻsh qoladi', ''],
   { g: '4. Qoʻshimcha sozlamalar: boʻsh qolsa, standart qiymat olinadi' },
-  ...ZN_SET.map(([k, t, u]) => [k, `${t}, ${u}`, OPT, `standart: ${k === 'qHome' ? '1,308 (850/650)' : znS(ZN_DEFAULTS[k])}${ZN_ASSUMED.includes(k) ? '; taxminiy, tasdiqlash kerak' : '; texnik topshiriq boʻyicha'}`, '']),
+  ...ZN_SET.map(([k, t, u]) => [k, `${t}, ${u}`, OPT, `standart: ${k === 'qHome' ? '1,308 (850/650)' : znS(ZN_DEFAULTS[k])}${SRC[k] || (ZN_ASSUMED.includes(k) ? '; taxminiy, tasdiqlash kerak' : '; texnik topshiriq boʻyicha')}`, '']),
 ];
 const F0 = 5, ROWS = FORM.map((f, i) => (f.g ? null : [f[0], F0 + i])).filter(Boolean), AT = Object.fromEntries(ROWS.map(([k, r]) => [k, `C${r}`]));
 const FROM = ['GTS', 'GRP', 'SHRP'], TO = ['GRP', 'SHRP', 'Xonadon'], SEC = ['GTS → GRP', 'GRP → SHRP', 'SHRP → Xonadon'], NU = 20, U0 = 5;
@@ -90293,8 +90520,8 @@ function check(k) {
 const color = (ref, r0, col) => [['✖', 1], [OK, 0], ['●', 2]].map(([ch, d]) => ({ ref, f: `LEFT($${col}${r0},1)="${ch}"`, d }));
 const TERMS = [
   ['Bosim yetishmasligi', 'Quvur oxiridagi bosimning chegaradan (0,3 kgs/sm²) past tushishi: gaz isteʼmolchiga yetarli bosim bilan bormaydi.'], ['Meʼyoriy bosim', 'Shu bosimdan (GRP kirishida 1,5 kgs/sm²) yuqorida gaz toʻliq yonadi. Undan pastda FIK bosimga mutanosib pasayadi va gaz sarfi ortadi.'], ['Gaz zaxirasi', 'Quvur ichida bosim ostida turgan gaz zaxirasi, nm³. Bosim pasaysa, zaxira ham kamayadi.'],
-  ['Ortiqcha bosim', 'Manometr koʻrsatgan bosim (atmosfera bosimi qoʻshilmagan).'], ['kgs/sm²', 'Bosim birligi: 1 kgs/sm² = 98,0665 kPa.'], ['nm³', 'Normal kub metr: 20 °C va 101,325 kPa sharoitidagi gaz hajmi.'],
-  ['GRP', 'Gazni tartibga solish punkti. Unga kirishda minimal bosim saqlanishi kerak.'], ['FIK', 'Foydali ish koeffitsienti: gaz issiqligining foydali qismi, %.'], ['λ', 'Quvurning gidravlik qarshilik koeffitsienti (Altshul formulasi).'], ['SHRP', 'Shkafli gaz tartibga solish punkti: oʻrta bosimni xonadonlar uchun past bosimga tushiradi.'], ['Uchastka', 'Quvurning diametri bir xil boʻlagi. Diametr oʻzgarsa, yangi uchastka boshlanadi.'], ['mm suv ust.', 'Past bosim birligi: 10 000 mm suv ust. = 1 kgs/sm².'], ['Taxminiy', 'Texnik topshiriqda berilmagan, vaqtincha qabul qilingan qiymat. Buyurtmachi tasdiqlashi kerak.'],
+  ['Ortiqcha bosim', 'Manometr koʻrsatgan bosim (atmosfera bosimi qoʻshilmagan).'], ['kgs/sm²', 'Bosim birligi: 1 kgs/sm² = 98,0665 kPa.'], ['nm³', 'Normal kub metr: 0 °C va 101,325 kPa sharoitidagi gaz hajmi.'],
+  ['GRP', 'Gazni tartibga solish punkti. Unga kirishda minimal bosim saqlanishi kerak.'], ['FIK', 'Foydali ish koeffitsienti: gaz issiqligining foydali qismi, %.'], ['λ', 'Quvurning gidravlik qarshilik koeffitsienti (ShNQ 2.04.08-22, 7–11-formulalar).'], ['SHRP', 'Shkafli gaz tartibga solish punkti: oʻrta bosimni xonadonlar uchun past bosimga tushiradi.'], ['Uchastka', 'Quvurning diametri bir xil boʻlagi. Diametr oʻzgarsa, yangi uchastka boshlanadi.'], ['mm suv ust.', 'Past bosim birligi: 10 000 mm suv ust. = 1 kgs/sm².'], ['Taxminiy', 'Texnik topshiriqda berilmagan, vaqtincha qabul qilingan qiymat. Buyurtmachi tasdiqlashi kerak.'],
 ];
 const h = v => ({ v, s: 'dark' }), cell = v => ({ v, s: 'cell' }), t1 = v => [{ v, s: 'big' }], mid = v => ({ v, s: 'mid' }), mk = [{ v: MARK, s: 'mark' }], nt = v => [{ v, s: 'note' }];
 
@@ -90324,8 +90551,8 @@ function znXlSheets(V = {}) {
       ...Array.from({ length: NU }, (_, k) => {
         const i = U0 + k, u = V.pipes?.[k] || {}, some = `COUNTA(B${i}:E${i})>0`, rest = chkNum(`E${i}`, OK, [notPos(`E${i}`)]);
         const f = If(some, If(blank(`B${i}`), q('● boʻlimni tanlang'), If(`ISNA(${si(i)})`, q('✖ boʻlimni roʻyxatdan tanlang'), If(blank(`C${i}`), q('● diametrni tanlang'), If(`ISNA(MATCH(C${i},Royxat!$A${pr},0))`, q('✖ diametrni roʻyxatdan tanlang'), If(blank(`D${i}`), q('● uzunligini yozing'), If(`ISERROR(${num(`D${i}`)})`, q('✖ uzunligi son boʻlsin'), If(`${num(`D${i}`)}<=0`, q('✖ uzunligi musbat boʻlsin'), If(`NOT(${inIv(i)})`, q('hisobga kirmaydi: oraliqdan tashqarida'), rest)))))))), q(''));
-        const g = x => uz(If(`LEFT(G${i},1)="✔"`, `IFERROR(${x},"—")`, q(''))), T = `*293.15/(273.15+${v('T', ZN_DEFAULTS.T)})`, Pa = v('Patm', ZN_DEFAULTS.Patm), pz = c => `INDEX(Natija!$${c}$${PZ}:$${c}$${PZ + 2},${si(i)})`;
-        return [mid(k + 1), { v: u.sec ?? '', s: 'input' }, { v: u.D ?? '', s: 'input' }, { v: u.L ?? '', s: 'input' }, { v: u.Q ?? '', s: 'input' }, mid(`u${k + 1}`), { f, v: u.sec ? OK : '', s: 'cell' }, g(din(i)), g(`PI()*H${i}^2/4*${num(`D${i}`)}`), g(`I${i}*(${pz('B')}+${Pa})/${Pa}${T}`), g(`I${i}*(${pz('C')}+${Pa})/${Pa}${T}`)];
+        const g = x => uz(If(`LEFT(G${i},1)="✔"`, `IFERROR(${x},"—")`, q(''))), T = `*273.15/(273.15+${v('T', ZN_DEFAULTS.T)})`, Pa = v('Patm', ZN_DEFAULTS.Patm), pz = c => `INDEX(Natija!$${c}$${PZ}:$${c}$${PZ + 2},${si(i)})`;
+        return [mid(k + 1), { v: u.sec ?? '', s: 'input' }, { v: u.D ?? '', s: 'input' }, { v: u.L ?? '', s: 'input' }, { v: u.Q ?? '', s: 'input' }, mid(`u${k + 1}`), { f, v: u.sec ? OK : '', s: 'cell' }, g(din(i)), g(`PI()*H${i}^2/4*${num(`D${i}`)}`), g(`I${i}*(${pz('B')}+${Pa})/${ZN_BASE.P0}${T}`), g(`I${i}*(${pz('C')}+${Pa})/${ZN_BASE.P0}${T}`)];
       })] };
   // «Natija»: Excel нинг ўзида дарҳол чиқадиган дастлабки сонлар (тўлиқ ҳисоб — дастурда)
   const kU = `IF(${FI}=3,10000,1)`, Pin = k => `${num(`Malumot!${AT[k]}`)}/${kU}`, sG = num(`Malumot!${AT.setG}`), sS = `${num(`Malumot!${AT.setS}`)}/10000`, col = c => `SUM(Uchastkalar!$${c}$${U0}:$${c}$${uEnd})`;
@@ -90336,7 +90563,7 @@ function znXlSheets(V = {}) {
   const natija = { name: 'Natija', landscape: true, cols: [58, 20, 20, 60], merges: ['A1:D1', 'A2:D2'], heights: { 1: 30, 2: 34 },
     rows: [t1('Dastlabki natija (Excel oʻzi hisoblaydi)'), nt('«Malumot» va «Uchastkalar» toʻldirilgach chiqadi. Bosim yetishmaydigan soatlar, bufer vaqti, ortiqcha sarf, grafiklar va PDF: faylni dasturga yuklagandan keyin.'), [], ['Koʻrsatkich', 'P1 da', 'P2 da', 'Formula'].map(h),
       [cell('GTS → GRP boshidagi bosim, kgs/sm²'), ...sec(1), cell('oraliq boshi P1, P2')], [cell('GRP → SHRP boshidagi bosim, kgs/sm²'), ...sec(2), cell('GRP chiqish bosimi (kirish bosimidan yuqori emas)')], [cell('SHRP → Xonadon boshidagi bosim, kgs/sm²'), ...sec(3), cell('SHRP chiqish bosimi / 10 000')],
-      pair('Gaz zaxirasi, nm³', col('J'), col('K'), 'Σ V·(P + Patm)/Patm · 293,15/(273,15 + T)'),
+      pair('Gaz zaxirasi, nm³', col('J'), col('K'), 'Σ V·(P + Patm)/P0 · 273,15/(273,15 + T); P0 = 1,0332 kgs/sm²'),
       pair('Δ(P²) birinchi uchastkada, (kgs/sm²)²', `(${Pin('P1')}+${Pat})^2-(${lim}+${Pat})^2`, `(${Pin('P2')}+${Pat})^2-(${lim}+${Pat})^2`, '(P + Patm)² − (Pmin + Patm)²'),
       mono('Quvurlar geometrik hajmi, m³', col('I'), 'Σ π·d²/4·L'), mono('Zaxira kamayishi ΔV, nm³', 'B8-C8', 'V1 − V2'), mono('Zaxira kamayishi, %', '(B8-C8)/B8*100', 'ΔV / V1 · 100'), mono('Oʻtkazuvchanlik potensiali necha marta pasayadi', 'IF(C9>0,B9/C9,"yoʻq")', 'Δ(P²)1 / Δ(P²)2')] };
   const cnt = (ref, ch) => `COUNTIF(${ref},"${ch}*")`, G = `Malumot!$G$${F0}:$G$${end}`, E = `Profil!$E$${PR0}:$E$${pEnd}`, UG = `Uchastkalar!$G$${U0}:$G$${uEnd}`;
@@ -90380,6 +90607,7 @@ function znXlRead(wb) {
   };
   const M = read('Malumot', 'F', 'C'), P = read('Profil', 'D', 'B'), UR = read('Uchastkalar', 'F', 'B', 'C', 'D', 'E');
   if (!M || !P || !UR) return fail(`Faylda «${!M ? 'Malumot' : !UR ? 'Uchastkalar' : 'Profil'}» varagʻi yoʻq. Yangi shablon olib toʻldiring.`);
+  if (!M.has('loc')) M.set('loc', { s: '', w: '«Malumot» varagʻi' });          // 28.12.2026 гача юклаб олинган шаблонда бу қатор йўқ — стандарт қиймат
   const lost = [...ROWS.map(r => r[0]).filter(k => !M.has(k)), ...ZN_DEFAULTS.profile.map((_, i) => `p${i}`).filter(k => !P.has(k)), ...Array.from({ length: NU }, (_, i) => `u${i + 1}`).filter(k => !UR.has(k))];
   if (lost.length) return fail(`Shablonda qatorlar yetishmaydi (kod: ${lost.join(', ')}). Yangi shablon olib toʻldiring.`);
   const g = k => M.get(k).s, C = znChain0(), norm = t => t.replace(/\s+/g, ' ').trim().toLowerCase(), at = (L, t) => L.findIndex(x => norm(x) === norm(t)); C.secs[0].segs = [];
@@ -90437,8 +90665,7 @@ const esc1 = escHtml;
 const lowIn = () => znLow(Z.f.C, Z.f.from), pk = () => (lowIn() ? 1e4 : 1);
 const input = () => ({ name: Z.f.name.trim(), secs: znSecs(Z.f.C, Z.f.from, Z.f.to), iv: `${znNodeTag(Z.f.C, Z.f.from)} → ${znNodeTag(Z.f.C, Z.f.to)}`, P1: znNum(Z.f.P1) / pk(), P2: znNum(Z.f.P2) / pk(), mode: Z.f.mode, N: znNum(Z.f.N), Q: znNum(Z.f.Q) });
 const consts = () => {
-  const c = Object.fromEntries(ZN_SET.map(([k]) => [k, znNum(Z.c[k])]));
-  if (Z.c.qHome === '1,308') c.qHome = ZN_DEFAULTS.qHome;                    // аниқ қиймат 850/650
+  const c = Object.fromEntries(ZN_SET.map(([k]) => [k, Z.c[k] === znS(ZN_DEFAULTS[k]) ? ZN_DEFAULTS[k] : znNum(Z.c[k])]));   // ўзгартирилмаган катак — яхлитланмаган аниқ қиймат (850/650, Patm, K)
   c.profile = Z.c.profile.map(znNum);
   return c;
 };
