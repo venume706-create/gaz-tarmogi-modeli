@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.28 21:44';
+const BUILD = '2026.12.29 00:23';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -3507,7 +3507,8 @@ function independentTreeCheck(/** @type {Model} */ M, /** @type {ModeResult} */ 
     for (let a = 1; a < order.length; a++) {
       const v = order[a], q = parE.get(v), ed = E[q], u = ed.i === v ? ed.j : ed.i, Q = flow.get(v);
       Qind[ed.e] = ed.i === u ? Q : -Q;                                  // ишора: from → to мусбат
-      const p = ed.p, dmm = fin(p.dCalc) > 0 ? fin(p.dCalc) : fin(p.d), dcm = dmm / 10, Lp = fin(p.L) * (1 + loc / 100);
+      const p = ed.p, dmm = fin(p.dCalc) > 0 ? fin(p.dCalc) : fin(p.d), dcm = dmm / 10, kx = fin(p.xi) > 0 ? fin(p.xi) * dmm / 1000 / fin(p.L) : 0;
+      const Lp = kx > 0 ? fin(p.L) : fin(p.L) * (1 + loc / 100);   // Σξ: ШНҚ (12) — λ·l = λ·l₁ + ξ·D
       const n = (isPEmat(p.mat) ? N_PE : nSteel) * nk;
       const Re = Q > 0 ? RE_K * Q / (dcm * nu) : 0, nd = n / dcm;
       let lam = lambdaSP(Re, nd), lamLo = lam, lamHi = lam;
@@ -3533,13 +3534,14 @@ function independentTreeCheck(/** @type {Model} */ M, /** @type {ModeResult} */ 
         if (Ps !== null && Pt !== null && K1 > 0) {
           lEff = ed.stage === 'low' ? ((Ps * 1000 - off(u) + off(v)) - Pt * 1000) / (C_LOW * K1)
             : (Math.pow(Ps / 1000 + Patm, 2) - Math.pow(Pt / 1000 + Patm, 2)) / (C_MID * K1);
+          lEff -= kx;
         }
         const inside = lEff !== null && lEff >= lo * (1 - 1e-6) && lEff <= hi * (1 + 1e-6);
         (out.boundary ||= []).push({ id: String(p.id), Re, b: B, lamL: lL, lamR: lR, lamEff: lEff, inside });
         if (!inside) out.edgeBad = (out.edgeBad || 0) + 1;
       }
       const K1 = Q * Q * rho * Lp / Math.pow(dcm, 5);
-      const down = (P0, l) => { if (P0 === null) return null;
+      const down = (P0, l0) => { if (P0 === null) return null; const l = l0 + kx;
         if (ed.stage === 'low') return (P0 * 1000 - off(u) + off(v) - C_LOW * l * K1) / 1000;
         const a2 = Math.pow(P0 / 1000 + Patm, 2) - C_MID * l * K1; return a2 > 0 ? (Math.sqrt(a2) - Patm) * 1000 : null; };
       Pind[v] = down(Pu, lamHi); PindHi[v] = down(PuHi, lamLo);            // пастки чегара — катта λ, юқори — кичик λ
@@ -3653,7 +3655,8 @@ function independentLoopCheck(M, R, { critP = 1e-3 } = {}) {
     if (r.arm || fin(p.zeta) || fin(p.kv)) { out.skipped.push(`${p.id}: арматура (ζ/Kv) — текширувга кирмайди`); continue; }
     if (fin(p.kn) && Number(p.kn) !== 1) { out.skipped.push(`${p.id}: участка kn`); continue; }
     const dmm = fin(p.dCalc) && Number(p.dCalc) > 0 ? Number(p.dCalc) : Number(p.d), dcm = dmm / 10, low = r.stage === 'low';
-    const x = { e, i, j, low, K: (low ? C_LOW : C_MID) * rho * Number(p.L) * (1 + loc / 100) / Math.pow(dcm, 5), beta: RE_K / (dcm * nu), nd: roughCm(p, P) * nk / dcm, lamFix: null };
+    const kx = fin(p.xi) && Number(p.xi) > 0 ? Number(p.xi) * dmm / 1000 / Number(p.L) : 0;   // Σξ: ШНҚ (12)
+    const x = { e, i, j, low, kx, K: (low ? C_LOW : C_MID) * rho * Number(p.L) * (kx > 0 ? 1 : 1 + loc / 100) / Math.pow(dcm, 5), beta: RE_K / (dcm * nu), nd: roughCm(p, P) * nk / dcm, lamFix: null };
     // λ юқорига сакрайдиган чегарада (Re = 4000, 10⁵, 23·d/n) ядро сарфни чегарада ушлайди: меъёрий λ — [λ_чап; λ_ўнг]
     // оралиғидаги исталган қиймат. Оралиқ шу ерда мустақил ҳисобланади; ядронинг самарали λ си оралиқ ичида бўлса — шу
     // участкада ўша λ олинади, ташқарида бўлса — хато (jumpBad).
@@ -3686,7 +3689,7 @@ function independentLoopCheck(M, R, { critP = 1e-3 } = {}) {
     if (low && zs.some(z => z !== null) && zs.some(z => z === null)) { info.skipped = 'баландлик қисман берилган'; continue; }
     const off = k => (low && zOf(k) !== null ? hz * zOf(k) : 0);
     const phiOf = (k, Pk) => (low ? Pk * 1000 - off(k) : Math.pow(Pk / 1000 + Patm, 2));
-    const lam = (x, a) => (x.lamFix !== null ? x.lamFix : lambdaIndep(x.beta * a, x.nd));
+    const lam = (x, a) => (x.lamFix !== null ? x.lamFix : lambdaIndep(x.beta * a, x.nd)) + x.kx;
     const hQ = (x, Q) => { const a = Math.abs(Q); return Math.sign(Q) * x.K * lam(x, a) * a * a; };
     const dhQ = (x, Q) => { const a = Math.abs(Q); if (a === 0) return 1e-12; const s = a * 1e-7, l = lam(x, a), lp = lam(x, a + s), lm = lam(x, a - s);
       const dl = Math.abs(lp - lm) > 1e-3 * l ? 0 : (lp - lm) / (2 * s); return x.K * (2 * l * a + dl * a * a) + 1e-15; };
@@ -6389,7 +6392,7 @@ function ztGlobal(stage, P) { return stage !== 'low' && Number(P?.ztFactor) > 0 
 
 // тезлик: λ участкалари фақат n/d га боғлиқ (formulas.frictionSegments — соф) — бир хил n/d учун бир марта
 const SEG_CACHE = new Map(), segsOf = nd => { let s = SEG_CACHE.get(nd); if (s === undefined) { if (SEG_CACHE.size > 20000) SEG_CACHE.clear(); s = frictionSegments(nd); SEG_CACHE.set(nd, s); } return s; };
-function pipeHyd(Lm, dmm, mat, stage, P, knPipe = 1, zeta = null, ztPipe = 1) {
+function pipeHyd(Lm, dmm, mat, stage, P, knPipe = 1, zeta = null, ztPipe = 1, xi = 0) {
   const dcm = dmm / 10;
   // участка бўйича кўпайтувчи (ихтиёрий режим): ўрта/юқори — Z·T/T₀; паст босим — Z·(T/T₀)·(P₀/P_ўрт.абс). Одатда ztPipe = 1.
   const ztOf = (st, PP) => ztGlobal(st, PP) * (Number.isFinite(ztPipe) && ztPipe > 0 ? ztPipe : 1);
@@ -6398,7 +6401,9 @@ function pipeHyd(Lm, dmm, mat, stage, P, knPipe = 1, zeta = null, ztPipe = 1) {
     const K = (stage === 'low' ? zeta * P.rho / (2 * q2) : zeta * P.rho * P0 * 1e-6 / q2) * ztOf(stage, P);
     return { K, zeta, dmm, stage, nd: 0, beta: RE_K / (dcm * P.nu * 1e-6) };
   }
-  const K = pipeResistance(Lm, dmm, P.rho, P.loc, stage) * ztOf(stage, P);   // formulas.pipeResistance (СП 42-101)
+  // Σξ берилган қувур — (12) формула: фоизли қўшимча ўрнига kx = ξ·D/L (eng_xi.js)
+  const kx = xi > 0 ? xi * dmm / (1000 * Lm) : 0;
+  const K = pipeResistance(Lm, dmm, P.rho, kx > 0 ? 0 : P.loc, stage) * ztOf(stage, P);   // formulas.pipeResistance (СП 42-101)
   const beta = RE_K / (dcm * P.nu * 1e-6);                                 // Re = beta·|Q| = reynoldsNumber
   const nk = (isNum(P.nk) && num(P.nk) > 0 ? num(P.nk) : 1) * (Number.isFinite(knPipe) && knPipe > 0 ? knPipe : 1);   // §13.4 калибровка × қувур ҳолати
   const nd = roughnessOf(mat, P) * nk / dcm;
@@ -6406,8 +6411,9 @@ function pipeHyd(Lm, dmm, mat, stage, P, knPipe = 1, zeta = null, ztPipe = 1) {
   const h = { K, beta, nd, dmm, stage, eq };
   // Участки гладкости λ (СП 42-101, п. 3.28, или выбранного уравнения течения — 1-қўшимча §7.1) в координатах Q:
   // на каждом h(Q) = K·λ·Q² непрерывна и растёт; hLo/hHi — значения на краях участка (скачки λ обходит qOfDphi).
-  const segs = eq === 'shnq' ? segsOf(nd) : flowSegments(eq, nd, dmm);
+  let segs = eq === 'shnq' ? segsOf(nd) : flowSegments(eq, nd, dmm);
   if (!segs) throw new Error(`${FLOW_EQ[eq].name}: Ø ${dmm} мм учун коэффициент йўқ (${FLOW_EQ[eq].ref}) — бошқа тенгламани танланг`);
+  if (kx > 0) { h.kx = kx; segs = withXi(segs, kx); }
   h.segs = segs.map(s => {
     const Qlo = s.lo / beta, Qhi = s.hi / beta;
     return { ...s, Qlo, Qhi, hLo: s.lo > 0 ? K * s.f(s.lo) * Qlo * Qlo : 0, hHi: Number.isFinite(Qhi) ? K * s.f(s.hi) * Qhi * Qhi : Infinity };
@@ -6440,8 +6446,9 @@ function qOfDphiInto(h, dphi, Qguess) {
     const s = segs[si];
     if (a < s.hLo) { qd(sg * s.Qlo, s.Qlo / (2 * a)); QD[2] = 1; return; }   // скачок λ вверх на границе участка
     if (a > s.hHi) continue;
+    if (h.kx > 0 && s.lo === 0) { const r = lamXi(h, a); qd(sg * r[0], r[1]); return; }
     if (s.lo === 0) { const g = h.beta / (64 * h.K); qd(sg * a * g, g); return; }          // (7) ламинар: точно
-    if (s.lo === 2000 && !s.gen) {                                                      // (8), до Re ≈ 2027,7 — 64/Re (больший)
+    if (s.lo === 2000 && !s.gen && !(h.kx > 0)) {                                                      // (8), до Re ≈ 2027,7 — 64/Re (больший)
       const g = h.beta / (64 * h.K), QL = a * g;
       if (h.beta * QL <= RE_X) { qd(sg * QL, g); return; }
       const Q = Math.pow(a / h.cT, 1 / 2.333); qd(sg * Q, Q / (2.333 * a)); return;
@@ -6580,7 +6587,7 @@ let COMP_MEMO_USED = 0;
 const EQ_CODE = { shnq: 1, colebrook: 2, weymouth: 3, panhA: 4, panhB: 5, igt: 6, mueller: 7, spitzglass: 8, pole: 9 };
 function compSignature(comp, phi0) {
   const { n, pipes, fixed, qr, Pt, extra, stage, off } = comp, np = pipes.length;
-  const sig = new Float64Array(5 + 6 * n + 11 * np);
+  const sig = new Float64Array(5 + 6 * n + 12 * np);
   let o = 0;
   sig[o++] = n; sig[o++] = np; sig[o++] = stage === 'low' ? 1 : 2; sig[o++] = off ? 1 : 0; sig[o++] = phi0 ? 1 : 0;
   for (let k = 0; k < n; k++) {
@@ -6591,7 +6598,7 @@ function compSignature(comp, phi0) {
     const p = pipes[e], h = p.h;
     sig[o++] = p.i; sig[o++] = p.j; sig[o++] = p.Q || 0; sig[o++] = h.K; sig[o++] = h.beta; sig[o++] = h.nd;
     sig[o++] = h.dmm; sig[o++] = h.zeta === undefined || h.zeta === null ? NaN : h.zeta; sig[o++] = h.cT === undefined ? NaN : h.cT;
-    sig[o++] = h.segs ? h.segs.length : -1; sig[o++] = EQ_CODE[h.eq] || 0;
+    sig[o++] = h.segs ? h.segs.length : -1; sig[o++] = EQ_CODE[h.eq] || 0; sig[o++] = h.kx || 0;
   }
   return sig;
 }
@@ -6901,7 +6908,7 @@ function buildTopology(/** @type {Model} */ M, /** @type {Scenario} */ sc = {}) 
     const valid = i !== undefined && j !== undefined && i !== j && d > 0 && (arm ? Number.isFinite(zeta) : L > 0);
     let active = valid && st !== 'ёпиқ' && !isClosed(p.id);
     if (st === 'таклиф' && !sc.variant) active = false;
-    return { e, i, j, d, L, valid, active, cat: normStage(p.cat), mat: p.mat, kn, zeta, arm };
+    return { e, i, j, d, L, valid, active, cat: normStage(p.cat), mat: p.mat, kn, zeta, arm, xi: pipeXi(p) };
   });
   // union-find
   const par = Array.from({ length: N }, (_, k) => k);
@@ -7127,7 +7134,7 @@ function prepareScenario(/** @type {Model} */ M, /** @type {Scenario} */ sc, /**
     const st = comps[compOf[k]].stage;
     Pt[k] = st === 'low' ? P.norms.low.sat : P.norms[st].min;
   }
-  const hyd = pipes.map((p, e) => p.active ? pipeHyd(p.L, p.d, p.mat, comps[compOf[p.i]].stage, P, p.kn, p.arm ? p.zeta : null, ztArr ? ztArr[e] : 1) : null);
+  const hyd = pipes.map((p, e) => p.active ? pipeHyd(p.L, p.d, p.mat, comps[compOf[p.i]].stage, P, p.kn, p.arm ? p.zeta : null, ztArr ? ztArr[e] : 1, p.xi) : null);
   // §13.1: паст босимда баландлик фарқи — ΔP_h = g·(ρ_ҳаво − ρ_газ)·Δz (газ ҳаводан енгил: юқорида босим ортади)
   const offN = new Float64Array(N);
   const hz = G_HYDRO * ((isNum(P.rhoAir) ? num(P.rhoAir) : 1.293) - P.rho);
@@ -7626,7 +7633,8 @@ function pipeResults(ctx, nodesR, M = null) {
     // Re λ сакраш чегарасида (СП 42-101: 4000, 10⁵, 23·d/n) решатель сарфни чегарада ушлайди, босим тушиши [λ_чап;
     // λ_ўнг] оралиғида — ҳисобда амалда ишлатилган λ шу участка босимларидан тикланади (λ_эфф = Δφ / (K·Q·|Q|)) —
     // lamJump.eff да (чап/ўнг ҳам); lam — формула қиймати.
-    let lam = p.arm ? 0 : frictionAt(hyd[e].segs, Re), lamJump = null;
+    const kx = hyd[e]?.kx || 0;                               // Σξ улуши: lam — фақат ишқаланиш коэффициенти
+    let lam = p.arm ? 0 : frictionAt(hyd[e].segs, Re) - kx, lamJump = null;
     if (!p.arm && Math.abs(Q) > 0 && hyd[e]?.nd !== undefined) {
       const nd = hyd[e].nd, Rs = nd > 0 ? 23 / nd : Infinity;
       const B = [4000, 1e5, Rs].find(b => Number.isFinite(b) && b >= 4000 && Math.abs(Re - b) <= 1e-6 * b);
@@ -7634,8 +7642,8 @@ function pipeResults(ctx, nodesR, M = null) {
         const off = ctx.offN || null, ra = nodesR[p.i], rb = nodesR[p.j];
         const pa = Number.isFinite(ra?.Praw) ? ra.Praw : Pa, pb = Number.isFinite(rb?.Praw) ? rb.Praw : Pb;
         const dphi = (potentialOfPressure(pa, stage, Patm) + (off ? off[p.i] : 0)) - (potentialOfPressure(pb, stage, Patm) + (off ? off[p.j] : 0));
-        const den = hyd[e].K * Q * Math.abs(Q), lE = den !== 0 ? dphi / den : NaN;
-        const lL = frictionAt(hyd[e].segs, B * (1 - 1e-9)), lR = frictionAt(hyd[e].segs, B * (1 + 1e-9));
+        const den = hyd[e].K * Q * Math.abs(Q), lE = den !== 0 ? dphi / den - kx : NaN;
+        const lL = frictionAt(hyd[e].segs, B * (1 - 1e-9)) - kx, lR = frictionAt(hyd[e].segs, B * (1 + 1e-9)) - kx;
         if (Number.isFinite(lE) && lE >= Math.min(lL, lR) * (1 - 1e-6) && lE <= Math.max(lL, lR) * (1 + 1e-6)) { lamJump = { Re: B, left: lL, right: lR, eff: lE }; }
       }
     }
@@ -8299,6 +8307,35 @@ return { parseRegCurve, regCurveAt, sumRegCurves, pipeEqResidual, regCurveOf, re
 })();
 const { parseRegCurve, regCurveAt, sumRegCurves, pipeEqResidual, regCurveOf, regCapQ, regCapGroups, regCapG, regCapTarget, regResults } = __m_eng_regcurve_js;
 
+// ===== eng_xi.js =====
+const __m_eng_xi_js = (() => {
+// eng_xi.js — оддий қувурдаги маҳаллий қаршиликлар йиғиндиси Σξ (ШНҚ 2.04.08-22, (12) формула: l = l₁ + d/(100·λ)·Σξ).
+// Σξ киритилган қувурда узунликка фоизли қўшимча (39-банд, 5–10 %) ишлатилмайди — ўрнига ҳақиқий Σξ олинади.
+// Δφ = K·(λ + ξ·D/L)·Q²: (12) даги λ қисқаради, шунинг учун қўшилувчи Q² олдидаги доимий сон (kx = ξ·D/L).
+// Σξ бўш бўлса бу файлдаги ҳеч нарса ҳисобга таъсир қилмайди.
+
+
+/** Қувурнинг Σξ си; киритилмаган, мусбат эмас ёки элемент арматура (унинг ζ/Kv си бор) — 0. */
+function pipeXi(p) { return p && isNum(p.xi) && num(p.xi) > 0 && !isArmature(p) ? num(p.xi) : 0; }
+/** Ҳисобот матнларига қўшимча: моделда Σξ ли қувур бўлса — (12) қоидаси, бўлмаса бўш (матн ўзгармайди). l — узунлик белгиси. */
+const xiTail = (M, l = 'L′') => ((M?.pipes || []).some(p => pipeXi(p) > 0) ? `; Σξ киритилган қувурда ${l} = L + d/(100·λ)·Σξ (d — см; ШНҚ 2.04.08-22, (12))` : '');
+/** Ҳисобий узунлик L′, м: Σξ бор — (12) формула (dmm — ички диаметр, мм; λ — шу сарфдаги), йўқ — L·(1 + loc/100). */
+function calcLenOf(p, locPct, dmm, lam) {
+  const xi = pipeXi(p);
+  return xi > 0 ? num(p.L) + (Number(lam) > 0 ? xi * Number(dmm) / (1000 * Number(lam)) : 0) : calcLength(num(p.L), locPct);
+}
+/** λ участкаларига kx қўшилган нусха: h(Q) = K·(λ + kx)·Q² ҳам узлуксиз ва ўсувчи бўлиб қолади. */
+const withXi = (segs, kx) => segs.map(s => ({ ...s, f: Re => s.f(Re) + kx }));
+/** Ламинар участка (64/Re) Σξ билан: a = A·Q + B·Q², A = 64·K/β, B = K·kx. Қайтаради [Q, dQ/da] (аниқ, айирмасиз ечим). */
+function lamXi(h, a) {
+  const A = 64 * h.K / h.beta, B = h.K * h.kx, Q = 2 * a / (A + Math.sqrt(A * A + 4 * B * a));
+  return [Q, 1 / (A + 2 * B * Q)];
+}
+
+return { pipeXi, xiTail, calcLenOf, withXi, lamXi };
+})();
+const { pipeXi, xiTail, calcLenOf, withXi, lamXi } = __m_eng_xi_js;
+
 // ===== eng_invariants.js =====
 const __m_eng_invariants_js = (() => {
 // eng_invariants.js — ядро назорати: ҳар бир ҳисобдан кейин (ҳар қандай янги кириш файли учун) автоматик бажариладиган
@@ -8430,6 +8467,7 @@ const __m_eng_refcases_js = (() => {
 
 
 
+
 /** @typedef {import('./types.d.ts').ModeResult} ModeResult @typedef {import('./types.d.ts').Model} Model */
 
 function referenceCases(P0 = null, atmMpa = P_BASE) {
@@ -8555,7 +8593,7 @@ function lossEquationExamples(/** @type {Model} */ M, /** @type {ModeResult} */ 
   return STAGES.filter(s => best[s]).map(stage => {
     const { e, i, j } = best[stage], p = M.pipes[e], r = R.pipes[e], low = stage === 'low';
     const up = r.Q >= 0 ? i : j, dn = r.Q >= 0 ? j : i;
-    const Q = Math.abs(r.Q), dmm = dOf(p), dcm = dmm / 10, L = num(p.L), Lp = L * (1 + num(P.loc) / 100), rho = num(P.rho), lam = r.lam;
+    const Q = Math.abs(r.Q), dmm = dOf(p), dcm = dmm / 10, L = num(p.L), rho = num(P.rho), lam = r.lam, Lp = calcLenOf(p, num(P.loc), dmm, lam);
     const C = low ? LOSS_C.low : LOSS_C.midHigh;
     const value = C * lam * Q * Q * rho * Lp / Math.pow(dcm, 5);              // Па ёки МПа²
     const PbKpa = num(R.nodes[up].P), PoSolver = num(R.nodes[dn].P);
@@ -9054,6 +9092,7 @@ const __m_eng_lamcheck_js = (() => {
 
 
 
+
 /** @typedef {import('./types.d.ts').ModeResult} ModeResult @typedef {import('./types.d.ts').Model} Model */
 
 function lambdaTable(/** @type {Model} */ M, /** @type {ModeResult} */ R, { maxRows = 16, resolve = true } = {}) {
@@ -9138,7 +9177,7 @@ function localResistanceCheck(/** @type {Model} */ M, /** @type {ModeResult} */ 
   };
   const branches = pick.map(({ c, kMin }) => {
     const inC = new Set(c.nodes), path = tracePath(M, R, kMin);
-    let n = 0, L = 0, dP = 0, arm = 0, tees = 0, red = 0, kStart = null, head = null, dPrev = null;
+    let n = 0, L = 0, Lp = 0, dP = 0, dPx = 0, arm = 0, tees = 0, red = 0, kStart = null, head = null, dPrev = null;
     for (let t = 0; t < path.length; t++) {
       const st = path[t];
       if (!inC.has(st.k)) continue;
@@ -9156,8 +9195,10 @@ function localResistanceCheck(/** @type {Model} */ M, /** @type {ModeResult} */ 
         head = { Q: Math.abs(r.Q), dmm, Pabs: (Pa + Pb) / 2000 + Patm };
       }
       n++; L += num(p.L); dP += Math.abs(num(r.dP));
+      if (pipeXi(p) > 0) { const l1 = calcLenOf(p, loc, dmm, r.lam); Lp += l1; dPx += Math.abs(num(r.dP)) * (1 - num(p.L) / l1 - (loc > 0 ? loc / (100 + loc) : 0)); }   // Σξ ли қувур: улуш (12) бўйича
+      else Lp += num(p.L) * (1 + loc / 100);
     }
-    const share = loc > 0 ? loc / (100 + loc) : 0, fit = tees + red + arm, dPloc = dP * share;
+    const share = loc > 0 ? loc / (100 + loc) : 0, fit = tees + red + arm, dPloc = dP * share + dPx;
     let v0 = null, v = null, dyn = null, zEq = null;
     if (head) {
       const A = Math.PI * Math.pow(head.dmm / 1000, 2) / 4;
@@ -9171,7 +9212,7 @@ function localResistanceCheck(/** @type {Model} */ M, /** @type {ModeResult} */ 
       zEq = dyn > 0 ? dPloc * 1000 / dyn : null;
     }
     return { comp: c.id, stage: c.stage, from: kStart !== null ? M.nodes[kStart].id : '', to: M.nodes[kMin].id, toName: M.nodes[kMin].name || '',
-      n, L, Lp: L * (1 + loc / 100), dP, dPloc, tees, red, arm, fit, head, v0, v, dyn, zEq, zPer: fit && zEq !== null ? zEq / fit : null };
+      n, L, Lp: dPx ? Lp : L * (1 + loc / 100), dP, dPloc, tees, red, arm, fit, head, v0, v, dyn, zEq, zPer: fit && zEq !== null ? zEq / fit : null };
   }).filter(b => b.L >= 10);
   const tot = { L: 0, n: 0, arm: 0 };
   M.pipes.forEach((p, e) => { if (!R.pipes[e]?.active) return; if (isArmature(p)) tot.arm++; else { tot.n++; tot.L += num(p.L); } });
@@ -9667,6 +9708,7 @@ const __m_eng_trace_js = (() => {
 
 
 
+
 /** @typedef {import('./types.d.ts').ModeResult} ModeResult @typedef {import('./types.d.ts').Model} Model */
 
 const traceGraphCache = new WeakMap();
@@ -9763,7 +9805,7 @@ function routeDropAudit(/** @type {Model} */ M, /** @type {ModeResult} */ R, lim
       if (!r?.active || !(r.lam > 0) || !(Math.abs(num(r.Q)) > 0)) { skip = true; break; }
       const dmm = dOf(p);
       if (!(dmm > 0) || !(num(p.L) > 0)) { skip = true; break; }
-      const Q = Math.abs(num(r.Q)), dcm = dmm / 10, Lp = num(p.L) * (1 + loc / 100);
+      const Q = Math.abs(num(r.Q)), dcm = dmm / 10, Lp = calcLenOf(p, loc, dmm, r.lam);
       const low = r.stage === 'low';
       const value = (low ? LOSS_C.low : LOSS_C.midHigh) * r.lam * Q * Q * rho * Lp / Math.pow(dcm, 5);
       if (low) {
@@ -11550,6 +11592,7 @@ function validateModel(/** @type {Model} */ M) {
     else if (!ids.has(t)) B('pipe', p.id, nm(p), 'to', `Охирги тугун «${t}» тугунлар рўйхатида йўқ.`, 'Тугун ID сини тўғриланг ёки тугунни қўшинг.');
     if (f && f === t) B('pipe', p.id, nm(p), 'to', 'Бошланғич ва охирги тугун бир хил.', 'Тугунларни тўғриланг.');
     if (isArmature(p)) {
+      if (isNum(p.xi) && num(p.xi) > 0) C('pipe', p.id, nm(p), 'xi', 'Арматурага Σξ ёзилган — у ҳисобга кирмайди.', 'Арматура қаршилигини ζ ёки Kv устунига ёзинг.');
       // арматура — узунликсиз элемент; ζ шарт (паспорт ёки СП 42-101-2003 маҳаллий қаршиликлар жадвали)
       // ζ = 0 ядрода K = 0 — элемент ёпиқ бўлиб қоларди (сарф 0, истеъмолчи «газ етиб бормайди»)
       if (isNum(p.zeta) && !(num(p.zeta) > 0)) B('pipe', p.id, nm(p), 'zeta', `ζ = ${num(p.zeta)} — мусбат бўлиши керак: ζ = 0 ҳисобда элементни ёпиқ қиларди (сарф 0).`, 'Паспортдаги ζ ни киритинг (тўлиқ очиқ жўмрак учун ҳам ζ > 0) ёки ζ катагини бўш қолдириб Kv ни киритинг.');
@@ -11558,6 +11601,7 @@ function validateModel(/** @type {Model} */ M) {
         C('pipe', p.id, nm(p), 'kv', `ζ = ${num(p.zeta)} ва Kv = ${num(p.kv)} м³/соат иккаласи ҳам киритилган ва бир-бирига мос эмас (Kv бўйича ζ = ${zetaFromKv(num(p.kv), num(p.d)).toPrecision(4)}); ҳисобда ζ ишлатилади.`, 'Биттасини қолдиринг ёки паспорт бўйича текширинг.');
       if (!hasArmZ(p) && !(isNum(p.kv) && !(num(p.kv) > 0)) && !(isNum(p.zeta) && !(num(p.zeta) > 0))) B('pipe', p.id, nm(p), 'zeta', 'Арматура (жўмрак/компенсатор/фильтр/ҳисоблагич) учун маҳаллий қаршилик коэффициенти ζ ҳам, Kv ҳам йўқ.', 'Паспорт ёки СП 42-101-2003 маҳаллий қаршиликлар жадвалидан ζ ни киритинг (тўлиқ очиқ ҳолат учун).');
     } else {
+      if (!blank(p.xi) && !(num(p.xi) >= 0)) B('pipe', p.id, nm(p), 'xi', `Σξ = «${p.xi}» — манфий бўлмаган сон бўлиши керак.`, 'Маҳаллий қаршиликлар йиғиндисини киритинг ёки катакни бўш қолдиринг (фоизли қўшимча ишлатилади).');
       if (!(num(p.L) > 0)) B('pipe', p.id, nm(p), 'L', 'Участка узунлиги йўқ ёки 0.', 'Узунликни метрда киритинг.');
       else if (num(p.L) < RANGE.L[0] || num(p.L) > RANGE.L[1]) C('pipe', p.id, nm(p), 'L', `Узунлик ${num(p.L)} м — одатдаги диапазондан (${RANGE.L[0]}…${RANGE.L[1]} м) ташқарида.`, 'Ўлчов бирлигини текширинг (м, км эмас).');
     }
@@ -14550,9 +14594,11 @@ const nOf = (p, P, Rm = null) => {
 const ztOf = r => (fin(r?.zt) > 0 && Math.abs(fin(r.zt) - 1) > 1e-12 ? fin(r.zt) : null);
 
 /** Бир қувур учун сўровлар: Re, λ, P₂. */
+/** Ҳисобий узунлик, м: Σξ бор қувур — ШНҚ (12), бошқаси — фоизли қўшимча. */
+const lenW = (p, P, dcm, lam) => (fin(p.xi) > 0 && lam > 0 ? fin(p.L) + fin(p.xi) * dcm / (100 * lam) : fin(p.L) * (1 + (fin(P.loc) || 0) / 100));
 function pipeItems(M, R, e, net, why, mode = 1) {
   const P = M.params || {}, p = M.pipes[e], r = R.pipes[e], i = net.idx.get(String(p.from)), j = net.idx.get(String(p.to));
-  const up = r.Q >= 0 ? i : j, dn = r.Q >= 0 ? j : i, Q = Math.abs(r.Q), dcm = dOf(p) / 10, L = fin(p.L) * (1 + (fin(P.loc) || 0) / 100), rho = fin(P.rho), nu = fin(P.nu);
+  const up = r.Q >= 0 ? i : j, dn = r.Q >= 0 ? j : i, Q = Math.abs(r.Q), dcm = dOf(p) / 10, L = lenW(p, P, dcm, r.lam), rho = fin(P.rho), nu = fin(P.nu);
   const nd = nOf(p, P, R) / dcm, Re = r.Re, lam = r.lam, zone = lambdaZoneOf(Re, nd), Patm = fin(R.atm?.mpa) ?? 0.101325, k = ztOf(r);
   const out = [];
   const mk = (tpl, vars, prog, extra = {}) => ({ id: `${tpl.id}:${p.id}:${mode}`, group: tpl.group, tpl: tpl.id, what: `${tpl.what} — ${p.id}`, source: tpl.source, vars, query: fill(tpl, vars), prog, unit: tpl.unit, compare: tpl.compare, pipe: String(p.id), why, mode, ...extra });
@@ -14628,7 +14674,7 @@ function buildWolframQueries(M, results, { seed = 20261118 } = {}) {
     for (const pa of paths) {
       const Patm = fin(Rm.atm?.mpa) ?? 0.101325; let sum = 0, ok = true;
       for (const { e, fwd } of pa.edges) { const p = M.pipes[e], r = Rm.pipes[e]; if (!r || r.active === false || !(r.lam >= 0)) { ok = false; break; }   // режимда узилган қувур (N-1) — йўл шу режимда йўқ
-        const dcm = dIn(Rm, p) / 10, L = fin(p.L) * (1 + (fin(P.loc) || 0) / 100), nd = nOf(p, P, Rm) / dcm;
+        const dcm = dIn(Rm, p) / 10, L = lenW(p, P, dcm, r.lam), nd = nOf(p, P, Rm) / dcm;
         if ([...TPL.lambda_bounds, nd > 0 ? 23 / nd : Infinity].some(b => Math.abs(r.Re - b) / b < 1e-6)) { ok = false; break; }
         sum += (fwd ? 1 : -1) * Math.sign(r.Q) * 1.2687e-4 * r.lam * r.Q * r.Q * fin(P.rho) * L * (ztOf(r) ?? 1) / Math.pow(dcm, 5); }
       if (!ok) continue;
@@ -14674,7 +14720,7 @@ function wolframEdgeList(M, R) {
   (M.pipes || []).forEach((p, e) => {
     const r = R?.pipes?.[e], i = net.idx.get(String(p.from)), j = net.idx.get(String(p.to));
     if (!r || r.active === false || r.stage === 'low' || i === undefined || j === undefined || !(r.lam > 0)) return;
-    const up = r.Q >= 0 ? i : j, dn = r.Q >= 0 ? j : i, dcm = dOf(p) / 10, L = fin(p.L) * (1 + (fin(P.loc) || 0) / 100);
+    const up = r.Q >= 0 ? i : j, dn = r.Q >= 0 ? j : i, dcm = dOf(p) / 10, L = lenW(p, P, dcm, r.lam);
     const a2 = Math.pow(R.nodes[up].P / 1000 + Patm, 2) - 1.2687e-4 * r.lam * r.Q * r.Q * fin(P.rho) * L / Math.pow(dcm, 5);
     const pmin = fin(P.norms?.[r.stage]?.min), P2 = R.nodes[dn].P;
     if (!(a2 > 0)) out.push({ id: String(p.id), stage: r.stage, P2, why: 'P₁² − ΔP² ≤ 0 (формула (3) да ҳақиқий ечим йўқ)' });
@@ -15019,18 +15065,25 @@ function glDrop(lam, L, q, d, K) {
 /** Паст босим: P₁ − P₂ = 626,1·λ·Q²·ρ₀·l/d⁵, Па — ШНҚ (4). */
 const glDropLow = (lam, L, q, d, K) => LOSS_C.low * lam * q2d5(q, d) * K.rho0 * glLen(lam, L, d, K) * K.T / K.T0;
 /** Газ тезлиги P (абсолют, Па) даги ҳақиқий ҳажм бўйича, м/с. */
-const glSpeed = (q, d, P, K) => 4 * q * K.P0 * K.T * (K.Z > 0 ? K.Z : 1) / (PI * d * d * P * K.T0);
+const glSpeed = (q, d, P, K) => { const v = 4 * q * K.P0 * K.T * (K.Z > 0 ? K.Z : 1) / (PI * d * d * P * K.T0); return K.real ? v * K.real.v(P) : v; };
 
 /**
  * Битта ҳисоб қисми. D, s — мм; L — м; Q — м³/соат (база шароити); P1 — абсолют, Па; k — мм.
  * Қайтаради { d, q, Lh, Re, lam, A, P1, P2, p1, p2, v2, mass, fail } — fail = 'pressure' (P₁² < A) бўлса P2/v2 = null.
  */
-function glSection({ D, s, L, Q, P1, k }, K = glConst()) {
+function glSection(a, K = glConst()) {
+  if (!K.real) return secCore(a, K, 1);
+  // маълумот учун реал газ (gl_real.js): Z ва T кўпайтувчиси қисмнинг ўртача босимига боғлиқ — қайта яқинлаштирилади
+  let S = secCore(a, K, K.real.f(a.P1, a.P1)), f = 0;
+  for (let i = 0; i < 60 && !S.fail; i++) { const g = K.real.f(a.P1, S.P2); if (Math.abs(g - f) <= 1e-14 * g) break; f = g; S = secCore(a, K, g); }
+  return S;
+}
+function secCore({ D, s, L, Q, P1, k }, K, zt) {
   const d = (D - 2 * s) / 1000, q = Q / 3600;
   const { Re, lam } = q > 0 ? glLambda(q, d, k, K) : { Re: 0, lam: null };
   const Lh = glLen(lam, L, d, K);
-  const dLow = lowLaw(K) && q > 0 ? glDropLow(lam, L, q, d, K) : null;          // паст босим: ШНҚ (4), P₁ − P₂, Па
-  const A = !(q > 0) ? 0 : dLow === null ? glDrop(lam, L, q, d, K) : dLow <= P1 ? P1 * P1 - (P1 - dLow) ** 2 : P1 * dLow;
+  const dLow = lowLaw(K) && q > 0 ? glDropLow(lam, L, q, d, K) * zt : null;          // паст босим: ШНҚ (4), P₁ − P₂, Па
+  const A = !(q > 0) ? 0 : dLow === null ? glDrop(lam, L, q, d, K) * zt : dLow <= P1 ? P1 * P1 - (P1 - dLow) ** 2 : P1 * dLow;
   const mass = glMass(D, s, L, K);
   const out ={ D, s, L, Q, d, q, Lh, Re, lam, A, P1, p1: glGauge(P1, K), mass, P2: null, p2: null, v2: null, fail: null, ...(dLow !== null ? { dPlow: dLow } : {}) };
   if (P1 * P1 < A) { out.fail = 'pressure'; return out; }
@@ -15208,7 +15261,7 @@ function glRingSolve(net, K = glConst(), { flowMult = 1, off = null, set = {} } 
 }
 /** Участка қонуни: drop(q) — йўқотиш (Па² ёки паст босимда Па), inv(y) — унга тескари (ишора билан), slope — dq/dy. */
 function pipeLaw(p, K, low) {
-  const f = q => { const { lam } = glLambda(q, p.d, p.k, K); return low ? glDropLow(lam, p.L, q, p.d, K) : glDrop(lam, p.L, q, p.d, K); };
+  const f = q => { const { lam } = glLambda(q, p.d, p.k, K); return (low ? glDropLow(lam, p.L, q, p.d, K) : glDrop(lam, p.L, q, p.d, K)) * (p.zt ?? 1); };
   const inv = y => {
     const a = Math.abs(y); if (!(a > 1e-300)) return 0;
     let x = 0.5 * Math.log(a / f(1)), lo = -Infinity, hi = Infinity, xp = NaN, gp = NaN;
@@ -15779,9 +15832,96 @@ function glRunRing(d, K = glConst(), set = {}) {
   return out;
 }
 
-return { glRunNew, glRunRecon, glRingCriteria, glRingN1, glRingRecon, glRingSens, glRunRing };
+return { glRunNew, chainMixed, glRunRecon, glRingCriteria, glRingN1, glRingRecon, glRingSens, glRunRing };
 })();
-const { glRunNew, glRunRecon, glRingCriteria, glRingN1, glRingRecon, glRingSens, glRunRing } = __m_gl_run_js;
+const { glRunNew, chainMixed, glRunRecon, glRingCriteria, glRingN1, glRingRecon, glRingSens, glRunRing } = __m_gl_run_js;
+
+// ===== gl_real.js =====
+const __m_gl_real_js = (() => {
+// @ts-nocheck
+// Реал газ — карточкалар учун маълумот ҳисоби (Z·T). Меъёрий натижа (ШНҚ 2.04.08-22, 25-банд: 0 °C, 101,325 кПа, Z = 1) шу ерда
+// ҳам ўзгармайди: диаметр танлаш ва хулоса фақат меъёр бўйича. Бу ерда танланган ечим худди шу қувурлар билан газнинг ҳақиқий
+// ҳароратида ва сиқилувчанлиги билан қайта ҳисобланади — асосий ядронинг «Z·T участкалар бўйича» режимидаги формула:
+//   ўрта/юқори босим:  P₁² − P₂² = [ШНҚ (3)] · Z/Z_н · T/T₀;      паст босим:  P₁ − P₂ = [ШНҚ (4)] · Z/Z_н · T/T₀ · P₀/P_ўрт.
+// Z — лойиҳадаги усул (gasz.js): таркиб берилган ва AGA8 танланган бўлса AGA 8 DETAIL, акс ҳолда ОНТП 51-1-85 (зичлик бўйича).
+// Ҳарорат берилмаса ҳисобланмайди (тахмин қилинмайди). λ — меъёрий қовушқоқликда.
+
+
+
+
+const REAL_T = Object.freeze([-50, 60]);   // °C — ердаги ва ер устидаги қувур учун оқилона оралиқ, ундан ташқариси хато деб олинади
+const num = x => (x === null || x === undefined || String(x).trim() === '' ? null : Number(String(x).trim().replace(',', '.')));
+
+/** Z·T кўпайтувчилари: f(P₁, P₂) — йўқотишга, v(P) — тезликка; босим — абсолют, Па. */
+function realFactors(K, gas, tC) {
+  const GZ = gasZ({ rho: K.rho0, rhoAir: gas?.rhoAir, zMethod: gas?.zMethod, gasMix: gas?.gasMix }), T = tC + 273.15, tau = T / K.T0;
+  const z = P => GZ.z(P / 1e6, T) / GZ.zn;
+  const pm = (a, b) => meanPressure(Math.max(a, b), Math.min(a, b));
+  return { z, zn: GZ.zn, tau, pm, v: P => z(P) * tau, f: (a, b) => z(pm(a, b)) * tau * (K.low ? K.P0 / pm(a, b) : 1), method: GZ.method, T };
+}
+
+/**
+ * Танланган ечимни реал газда қайта ҳисоблаш. R — glRunNew / glRunRecon / glRunRing натижаси.
+ * Қайтаради { ok, why? , tC, method, variant, p:{norm,real}, v:{norm,real}, z:[мин, макс], over } ёки null (ҳисоб меъёрий усулда эмас).
+ */
+function glReal(R, gas = null, tIn = null) {
+  const K = R?.K; if (!K || K.lamLaw !== 'shnq' || R.error) return null;
+  const own = num(tIn), tC = own !== null ? own : num(gas?.tGas);
+  if (tC === null) return { ok: false, code: 'noT', why: 'маълумот йўқ: газ ҳарорати киритилмаган' };
+  if (!(tC >= REAL_T[0] && tC <= REAL_T[1])) return { ok: false, code: 'badT', why: `газ ҳарорати ${REAL_T[0]} … ${REAL_T[1]} °C оралиғида сон бўлиши керак`.replace('-', '−') };
+  const F = realFactors(K, gas, tC), Kr = { ...K, real: F }, d = R.d;
+  const pick = R.kind === 'new' ? viaNew(R, Kr) : R.kind === 'recon' ? viaRecon(R, Kr) : viaRing(R, K, F);
+  if (!pick) return { ok: false, code: 'noVar', why: 'мос вариант йўқ, қайта ҳисоблайдиган ечим йўқ' };
+  const out = { tC, method: F.method, variant: pick.variant, where: pick.where, own: own !== null };
+  if (pick.fail) return { ...out, ok: false, code: 'fail', why: 'реал шароитда босим охиригача етмайди' };
+  const Ps = pick.Pabs.map(F.z), pMin = d.p2min ?? d.pMin;
+  return { ...out, ok: true, p: { norm: pick.pn, real: pick.pr }, v: { norm: pick.vn, real: pick.vr }, z: [Math.min(...Ps), Math.max(...Ps)], fx: fxOf(pick.sec, K, F, gas), ...(pick.solution ? { solution: pick.solution } : {}),
+    over: { p: Number.isFinite(pMin) && pick.pr < pMin - 1e-12, v: pick.vLim > 0 && pick.vr > pick.vLim + 1e-12 } };
+}
+const secP = (secs, K) => secs.flatMap(s => [s.P1, s.P2]).filter(x => x > 0).concat(secs.map(s => glAbs(s.p2, K)));
+const cmp = (n, r, K, vLim, variant, where) => ({ variant, where, vLim, fail: !!r.fail, pn: n.p2, pr: r.p2, vn: n.vmax, vr: r.vmax, Pabs: r.fail ? [] : secP(r.sections, K), sec: r.fail ? null : oneSec(r.sections, K) });
+/** Мисол участкаси: оддий қисм; ҳаммаси параллел бўлса — мавжуд қувур ўз улуши (q₁) билан, шу қонун бўйича. */
+function oneSec(secs, K) {
+  const S = secs.find(s => s.lam && !s.par && s.P2 > 0), p = S ? null : secs.find(s => s.par && s.q1 > 0);
+  return S || (p ? { ...glSection({ D: p.main.D, s: p.main.s, L: p.x1 - p.x0, Q: p.q1, P1: Math.sqrt(p.P2 ** 2 + p.A), k: p.main.k }, K), x0: p.x0, x1: p.x1 } : null);
+}
+/** Формулалар бўлими учун битта участканинг реал газдаги сонлари (fx_gl.realFxRows); қайта ҳисобламайди — натижанинг ўзи. */
+const fxOf = (s, K, F, gas) => (!s ? null : { ...s, low: !!K.low, Pm: F.pm(s.P1, s.P2), zm: F.z(F.pm(s.P1, s.P2)) * F.zn, z2: F.z(s.P2) * F.zn, zn: F.zn, tau: F.tau, T: F.T, k: F.f(s.P1, s.P2), rhoAir: gas?.rhoAir ?? null, aga: /AGA/.test(F.method) });
+function viaNew(R, Kr) {
+  const { d, primary: v } = R; if (!v) return null;
+  return cmp(v, glChain({ p1: d.p1, parts: v.parts, taps: d.taps, Qend: d.Qend, k: R.K.kNew }, Kr), Kr, R.vLim, `Ø${v.a.D}×${v.a.s} мм`.replace(/\./g, ','), 'охирги босим');
+}
+function viaRecon(R, Kr) {
+  const { d, best: b } = R;
+  if (R.notNeeded) return cmp(R.current, chainMixed(d, Kr, R.exist), Kr, R.vLim, 'мавжуд қувур', 'охирги босим');
+  if (!b) return null;
+  const r = b.method === 'Б' ? glChain({ p1: d.p1, parts: b.parts, taps: d.taps, Qend: d.Qend, k: R.K.kNew }, Kr)
+    : chainMixed(d, Kr, R.exist, b.method === 'А' ? { rep: { x1: b.x1, x2: b.x2, pipe: b.pipe } } : { par: { x1: b.x1, x2: b.x2, pipe: b.pipe } });
+  return cmp(b, r, Kr, R.vLim, `${b.method} — ${b.name}`, 'охирги босим');
+}
+/** Ҳалқа: Z·T участкалар бўйича, ташқи итерация (кўпайтувчилар 10⁻¹² гача). */
+function viaRing(R, K, F) {
+  const cn = R.connect?.pipe && R.connect.net && R.connect.R && !R.connect.R.error, net = cn ? R.connect.net : R.d.net, n = cn ? R.connect.R : R.base;
+  if (!n || n.error) return null;
+  const P = q => new Map(q.nodes.map(x => [String(x.id), x.P])); let at = P(n), zt = [], r = null;
+  for (let i = 0; i < 40; i++) {
+    const z = net.pipes.map(p => F.f(at.get(String(p.from)), at.get(String(p.to))));
+    if (r && z.every((x, e) => Math.abs(x - zt[e]) <= 1e-12 * x)) break;
+    zt = z; r = glRingSolve({ ...net, pipes: net.pipes.map((p, e) => ({ ...p, zt: zt[e] })) }, K);
+    if (r.error) return { variant: 'тармоқ', where: 'энг паст босим', fail: true };
+    at = P(r);
+  }
+  const big = r.pipes.filter(p => p.lam).sort((a, b) => Math.abs(b.Q) - Math.abs(a.Q))[0], Pa = big && at.get(String(big.from)), Pb = big && at.get(String(big.to)), P1 = Math.max(Pa, Pb), P2 = Math.min(Pa, Pb);
+  const sec = big ? { name: `${big.from}–${big.to}`, D: big.D, s: big.s, L: big.L, d: big.d, Q: Math.abs(big.Q), q: Math.abs(big.Q) / 3600, lam: big.lam, P1, P2, ...(K.low ? { dPlow: P1 - P2 } : { A: P1 * P1 - P2 * P2 }), v2: glSpeed(Math.abs(big.Q) / 3600, big.d, P2, { ...K, real: F }) } : null;
+  const low = q => q.nodes.filter(x => x.type !== 'source').reduce((m, x) => (x.p < m.p ? x : m), { p: Infinity });
+  const v = q => Math.max(...q.pipes.map(p => p.v)), Kv = { ...K, real: F };
+  const vr = Math.max(...r.pipes.map(p => glSpeed(Math.abs(p.Q) / 3600, p.d, Math.min(at.get(String(p.from)), at.get(String(p.to))), Kv)));
+  return { variant: cn ? 'янги уланиш билан тармоқ' : 'мавжуд тармоқ', where: `энг паст босим (${low(n).id})`, vLim: R.C?.vLim, fail: false, pn: low(n).p, pr: low(r).p, vn: v(n), vr, Pabs: r.nodes.map(x => x.P), sec, solution: r };
+}
+
+return { REAL_T, realFactors, glReal };
+})();
+const { REAL_T, realFactors, glReal } = __m_gl_real_js;
 
 // ===== gl_verify.js =====
 const __m_gl_verify_js = (() => {
@@ -16075,7 +16215,19 @@ const glIntro = (goal, d, extra) => [`Ишнинг мақсади: ${goal}.`,
 
 // ═══════════════════════════════ Янги қувур (7.2) ═══════════════════════════════
 /** Илова: формулалар, қўйилган қийматлар ва асослар. */
-function fxPages(D, R, no) { const L = glFxRows(R); if (L.length) { D.newPage(); D.label(no, 'ФОРМУЛАЛАР ВА АСОСЛАР'); D.title(FX_TITLE); D.fx(L); } }
+/** «Реал газ билан солиштириш» — ойна ва PDF учун бир хил сатрлар. */
+const REAL_HEAD = ['Кўрсаткич', 'Меъёр (ШНҚ)', 'Реал газ', 'Фарқ'];
+const pct = (a, b) => (a ? `${b >= a ? '+' : '−'}${glFmt(Math.abs(b / a - 1) * 100, 2)} %` : '—');
+const realRows = x => [[`${x.where[0].toUpperCase()}${x.where.slice(1)}, кгс/см²`, fP(x.p.norm), fP(x.p.real), pct(x.p.norm, x.p.real)], ['Энг катта тезлик, м/с', fV(x.v.norm), fV(x.v.real), pct(x.v.norm, x.v.real)],
+  ['Газ ҳарорати, °C', '0', glFmt(x.tC, 1), '—'], ['Сиқилувчанлик Z/Zн', '1', x.z[1] - x.z[0] < 5e-5 ? glFmt(x.z[0], 4) : `${glFmt(x.z[0], 4)} … ${glFmt(x.z[1], 4)}`, '—']];
+const realNote = x => `Ҳисобланган ечим: ${x.variant}. Z усули: ${x.method === 'ОНТП 51-1-85 (по плотности)' ? 'ОНТП 51-1-85 (зичлик бўйича)' : x.method}. Диаметр ва хулоса меъёр бўйича қабул қилинади, бу жадвал уларга таъсир қилмайди.${x.over.p ? ' Диққат: реал шароитда босим талаб қилинган минимумдан паст.' : ''}${x.over.v ? ' Диққат: реал шароитда тезлик чегарадан юқори.' : ''}`;
+function realPage(D, x) {
+  if (!x?.ok) return;
+  D.sub('Реал газ билан солиштириш (маълумот учун)');
+  D.table(REAL_HEAD, realRows(x).map(r => [r[0], ...r.slice(1).map(c => D.n(c))]), [190, 107, 127, 87]);
+  D.para(realNote(x), 8);
+}
+function fxPages(D, R, no) { realPage(D, R.real); const L = glFxRows(R); if (L.length) { D.newPage(); D.label(no, 'ФОРМУЛАЛАР ВА АСОСЛАР'); D.title(FX_TITLE); D.fx(L); } }
 function glReportNew(R, { jsPDF, fonts, meta = {} }) {
   const { d, K } = R, D = new Doc(jsPDF, fonts, { top: d.start, date: meta.date || today(), version: meta.version, shaIn: meta.shaIn, shaOut: meta.shaOut });
   const pr = R.primary, sc = R.second, vLim = R.vLim;
@@ -16363,9 +16515,9 @@ function glVerifyPdf(pdf, expect, names = []) {
   return { ok: !missing.length && !bad.length, missing, bad, text };
 }
 
-return { glFmt, fP, fM, fL, fA, fV, glTableProbe, glReportNew, glReportRecon, glReportRing, glPdfText, glNames, glVerifyPdf };
+return { glFmt, fP, fM, fL, fA, fV, glTableProbe, REAL_HEAD, realRows, realNote, glReportNew, glReportRecon, glReportRing, glPdfText, glNames, glVerifyPdf };
 })();
-const { glFmt, fP, fM, fL, fA, fV, glTableProbe, glReportNew, glReportRecon, glReportRing, glPdfText, glNames, glVerifyPdf } = __m_gl_report_js;
+const { glFmt, fP, fM, fL, fA, fV, glTableProbe, REAL_HEAD, realRows, realNote, glReportNew, glReportRecon, glReportRing, glPdfText, glNames, glVerifyPdf } = __m_gl_report_js;
 
 // ===== mfy_norms.js =====
 const __m_mfy_norms_js = (() => {
@@ -25556,6 +25708,8 @@ const SHEETS = {
     ['kind', 'Элемент тури', 'Тип элемента'], ['zeta', 'ζ маҳаллий қаршилик', 'Zeta', 'Коэффициент местного сопротивления'],
     // ТТ 100 мезон, 46: арматура/фильтр/ҳисоблагич паспортидаги Kv (м³/соат) — ζ бўш бўлса шундан ҳисобланади (фақат тўлдирилган бўлса ёзилади)
     ['kv', 'Kv м³/соат', 'Kv, м³/соат', 'Kv', 'Kvs', 'Пропускная способность Kv'],
+    // ШНҚ 2.04.08-22, (12): қувурдаги маҳаллий қаршиликлар йиғиндиси Σξ — берилса, шу қувурда % қўшимча ўрнига ишлатилади
+    ['xi', 'Σξ қувурда', 'Σξ', 'Сумма ξ', 'Сумма местных сопротивлений Σξ', 'Маҳаллий қаршиликлар йиғиндиси Σξ'],
     // Девор қалинлиги S: берилса, ички диаметр Dич = Dт − 2·S сифатида ҲИСОБЛАНАДИ (жадвалга қараш шарт эмас)
     ['wall', 'Девор қалинлиги мм', 'Девор қалинлиги', 'S мм', 'S, мм', 'Толщина стенки', 'Стенка'],
     // экспертиза (Гулистон, 4-банд): ПЭ қувурнинг SDR и — берилса, Dич = Dн − 2·Dн/SDR (фақат ўқилади, андозага ёзилмайди)
@@ -25582,9 +25736,9 @@ const SHEETS = {
     // ТЗ §9 қўшимча режимлар: йирик истеъмолчи максимал сарфи (K_бир = 1), мавсумий чекловлар «ID=Q; …»
     ['big', 'Йирик истеъмолчи ID (макс. сарф)'], ['caps', 'Сарф чекловлари (ID=Q; …)']] },
 };
-const IMPORT_ONLY = new Set(['curve', 'isSrc', 'Psrc', 'kv', 'sdr', 'cond', 'rough', 'qMeas', 'inv_no', 'serial', 'setAct', 'crs', 'gis_feature_id', 'scada_tag']);   // Pdop андозага фақат тўлдирилган бўлса (KEEP_IF_SET)
-const KEEP_IF_SET = new Set(['curve', 'kv', 'sdr', 'cond', 'rough', 'qMeas', 'Pdop', 'inv_no', 'serial', 'setAct', 'crs', 'gis_feature_id', 'scada_tag']);   // андозага фақат тўлдирилган бўлса ёзилади (modelWorkbook) // фақат бошқа шаблонлардан ўқиш учун, андозага ёзилмайди
-const NUMERIC = new Set(['sdr', 'rough', 'qMeas', 'Pdop', 'z', 'N', 'p4', 'p2', 'boil', 'col', 'q', 'Pnorm', 'Pmin', 'Pmeas', 'x', 'y', 'L', 'd', 'year', 'dProp', 'Pset', 'PinMin', 'PinMax', 'cap', 'dem', 'growth', 'Psrc', 'people', 'area', 'regPmin', 'zeta', 'kv', 'wall', 'dCalc', 'kn']);
+const IMPORT_ONLY = new Set(['curve', 'isSrc', 'Psrc', 'kv', 'xi', 'sdr', 'cond', 'rough', 'qMeas', 'inv_no', 'serial', 'setAct', 'crs', 'gis_feature_id', 'scada_tag']);   // Pdop андозага фақат тўлдирилган бўлса (KEEP_IF_SET)
+const KEEP_IF_SET = new Set(['curve', 'kv', 'xi', 'sdr', 'cond', 'rough', 'qMeas', 'Pdop', 'inv_no', 'serial', 'setAct', 'crs', 'gis_feature_id', 'scada_tag']);   // андозага фақат тўлдирилган бўлса ёзилади (modelWorkbook) // фақат бошқа шаблонлардан ўқиш учун, андозага ёзилмайди
+const NUMERIC = new Set(['sdr', 'rough', 'qMeas', 'Pdop', 'z', 'N', 'p4', 'p2', 'boil', 'col', 'q', 'Pnorm', 'Pmin', 'Pmeas', 'x', 'y', 'L', 'd', 'year', 'dProp', 'Pset', 'PinMin', 'PinMax', 'cap', 'dem', 'growth', 'Psrc', 'people', 'area', 'regPmin', 'zeta', 'kv', 'xi', 'wall', 'dCalc', 'kn']);
 
 /* ═══════════ Босим бирликлари: Excel кириш/чиқиш нуқталари (этап 2, п. 1) ═══════════ */
 /** Майдонлар — босим (кПа ичида). */
@@ -27393,8 +27547,9 @@ function externalExportCSV(M, R) {
   const nodes = [line(['ID', 'Номи', 'Тури', 'Поғона', 'X', 'Y', 'Z, м', 'Талаб Q, м³/соат (танланган режим)', 'Манба босими P, кПа (ортиқча)', 'Олинган Q, м³/соат (ҳисоб натижаси)', 'Режимдаги манба босими P, кПа (ортиқча)']),
     ...M.nodes.map((n, k) => line([n.id, n.name || '', normType(n.type), STAGE_NAME[R?.nodes?.[k]?.stage] || n.cat || '', f(n.x), f(n.y), f(n.z, 3),
       f(R?.nodes?.[k]?.qReq, 4), normType(n.type) === 'ГТС' ? f(n.Pnorm, 3) : '', f(R?.nodes?.[k]?.qGot, 9), normType(n.type) === 'ГТС' ? f(R?.nodes?.[k]?.P, 6) : '']))];
-  const pipes = [line(['ID', 'Бошланғич', 'Охирги', 'L, м', 'D ички (ҳисобда), мм', 'Материал', 'Ғадир-будурлик k, см', 'Поғона', 'Ҳолат']),
-    ...M.pipes.map((p, e) => line([p.id, p.from, p.to, f(p.L, 3), f(diameterKind(p).din, 3), p.mat || '', f(roughnessOfPipe(p, M.params), 5), STAGE_NAME[R?.pipes?.[e]?.stage] || p.cat || '', p.status || '']))];
+  const hasXi = M.pipes.some(p => pipeXi(p) > 0);           // Σξ устуни фақат киритилган бўлса (файл тузилиши эски лойиҳаларда ўзгармайди)
+  const pipes = [line(['ID', 'Бошланғич', 'Охирги', 'L, м', 'D ички (ҳисобда), мм', 'Материал', 'Ғадир-будурлик k, см', 'Поғона', 'Ҳолат', ...(hasXi ? ['Σξ (бор бўлса — фоизли қўшимча ўрнига)'] : [])]),
+    ...M.pipes.map((p, e) => line([p.id, p.from, p.to, f(p.L, 3), f(diameterKind(p).din, 3), p.mat || '', f(roughnessOfPipe(p, M.params), 5), STAGE_NAME[R?.pipes?.[e]?.stage] || p.cat || '', p.status || '', ...(hasXi ? [pipeXi(p) > 0 ? f(pipeXi(p), 6) : ''] : [])]))];
   const regs = [line(['ID', 'Номи', 'Кириш тугуни', 'Чиқиш тугуни', 'Русум', 'Уставка P чиқиш, кПа', 'P кир.мин (паспорт), кПа', 'Қобилият, м³/соат', 'Режимдаги чиқиш босими, кПа', 'Тескари оқим билан ёпилган (1/0)']),
     ...(M.regs || []).map((g, r) => line([g.id, g.name || '', g.in, g.out, g.model || '', f(R?.regs?.[r]?.Pset ?? g.Pset, 4), f(g.PinMin, 3), f(g.cap, 2), f(R?.regs?.[r]?.Pout, 9), R?.regs?.[r]?.closedBack ? 1 : 0]))];
   // режим шартлари — ташқи дастур айнан шу шартларда ҳисоблаши учун. «Олинган Q»: етишмовчилик бўлган тармоқда дастур
@@ -27449,7 +27604,7 @@ function resultsWorkbook(M, results, problems, tz = null, { calcM = null, calcR 
     XLSX.utils.book_append_sheet(wb, aoaSheet(nd, [10, 24, 10, 18, 14, 14, 16, 10, 7, 16, 12, 12, 12, 14, 12], { filter: true, totals: [4, 5, 6] }), `Р${i + 1} тугунлар`);
     // ΔP — қувур босими сатҳи бирлигида (этап 2, п. 1): паст тармоқда мм сув уст., ўрта/юқорида кгс/см²
     // ТЗ «чап — ўнг», 2-банд: файлдаги диаметр, унинг тури (ички/ташқи) ва ҳисобга кирган ички диаметр — алоҳида устунлар
-    const pp = [['ID', 'Бошланғич', 'Охирги', 'Поғона', 'Элемент', 'L, м', 'd файлда, мм', 'd тури', 'Dич ҳисобда, мм', 'S тасдиқланган', 's_source (S манбаи)', 'Dич оралиғи (сортамент), мм', 'Q, м³/соат', 'Йўналиш', 'v, м/с', 'ΔP', 'ΔP бирлиги', 'Ҳолат', 'L′ ҳисобий = L·(1 + loc/100), м', 'Re', 'λ', 'ε (n), см', 'ε/D']];
+    const pp = [['ID', 'Бошланғич', 'Охирги', 'Поғона', 'Элемент', 'L, м', 'd файлда, мм', 'd тури', 'Dич ҳисобда, мм', 'S тасдиқланган', 's_source (S манбаи)', 'Dич оралиғи (сортамент), мм', 'Q, м³/соат', 'Йўналиш', 'v, м/с', 'ΔP', 'ΔP бирлиги', 'Ҳолат', M.pipes.some(p => pipeXi(p) > 0) ? 'L′ ҳисобий = L·(1 + loc/100); Σξ бор — L + d/(100·λ)·Σξ, м' : 'L′ ҳисобий = L·(1 + loc/100), м', 'Re', 'λ', 'ε (n), см', 'ε/D']];
     const propD = proposalDiameters(M, R), nkP = isNum(M.params?.nk) && num(M.params.nk) > 0 ? num(M.params.nk) : 1;
     M.pipes.forEach((p, e) => { const r = R.pipes[e], dNew = r.arm ? undefined : propD.get(String(p.id)); pp.push([p.id, p.from, p.to, STAGE_NAME[r.stage] || '', r.arm ? 'арматура' : 'қувур', num(p.L) || '', num(p.d), ...(dk => { const un = ['tartib', 'gost10704', 'innerInFile'].includes(dk.src), rg = un ? (isPE(p.mat) ? peRange(num(p.d)) : ttzRange(num(p.d))) : null;
       // таклиф режими: ҳисобда янги диаметр — мавжуд қувурнинг S / s_source бу қаторга тегишли эмас
@@ -27458,7 +27613,7 @@ function resultsWorkbook(M, results, problems, tz = null, { calcM = null, calcR 
       // рецензент: ҳар бир қувур — ҳисобий узунлик, Re, λ, ε/D (ε ва D — см)
       ...(r.arm || !(num(p.L) > 0) ? ['', r.Re ? Math.round(r.Re) : '', '', '', ''] : (() => { // янги (таклиф) қувур: ғадир-будурлик материал бўйича, эски қувур ҳолати қўлланмайди (engine.pipeKn, replaced)
         const eps = dNew ? roughnessOf(p.mat, M.params) * nkP * pipeKn(p, M.params, true) : roughnessOfPipe(p, M.params), Dcm = (dNew || diameterKind(p).din) / 10;
-        return [Math.round(num(p.L) * (1 + num(M.params?.loc) / 100) * 1000) / 1000, Math.round(num(r.Re)), Math.round(num(r.lam) * 1e6) / 1e6, eps, Dcm > 0 ? Math.round(eps / Dcm * 1e8) / 1e8 : '']; })())]); });
+        return [Math.round(calcLenOf(p, num(M.params?.loc), dNew || diameterKind(p).din, r.lam) * 1000) / 1000, Math.round(num(r.Re)), Math.round(num(r.lam) * 1e6) / 1e6, eps, Dcm > 0 ? Math.round(eps / Dcm * 1e8) / 1e8 : '']; })())]); });
     XLSX.utils.book_append_sheet(wb, aoaSheet(pp, [10, 10, 10, 10, 10, 8, 8, 26, 10, 12, 18, 14, 11, 22, 8, 10, 12, 14, 14, 10, 10, 9, 11], { filter: true, totals: [5] }), `Р${i + 1} қувурлар`);
   });
   // ТЗ «Рақамли гидравлик модель», 5.4-банд: юклама таҳлили — қувурлар (ТОП-100) ва ГРП/ШРП, поғоналар бўйича жамлама (1-режим)
@@ -31481,6 +31636,7 @@ function xlRead(kind, wb) {
 /** Қувур / тармоқ лойиҳасига қўйиш: фақат шу бўлим маълумоти алмашади, МФЙ дан ўтган сортамент ва доимийлар олиб ташланади. */
 function xlToGl(P, kind, data) {
   const out = { ...P, cat: kind, ...data };
+  delete out.tReal;   // газ ҳарорати шаблонда йўқ: олдинги объектники янги файлга ўтмасин
   if (kind !== 'ring') for (const k of ['sortament', 'sortSrc', 'stepX', 'constants', 'constantsSrc']) delete out[k];
   return out;
 }
@@ -32090,7 +32246,7 @@ const { htmlToDocx, DOCX_LAST, docxEngine, docxRender, actTemplateParts, actToDo
 const __m_extpp_data_js = (() => {
 // АВТОМАТИК ТУЗИЛГАН — қўлда ўзгартирилмайди. Манба: scripts/ext_pandapipes.py (scripts/gen_extpp.mjs).
 // [RU] Текст скрипта pandapipes без изменений; запускается в браузере через Pyodide (extpp.js).
-const EXT_PP_PY = "# -*- coding: utf-8 -*-\n\"\"\"Тармоқни мустақил дастурда — pandapipes (Fraunhofer IEE, очиқ код) — қайта ҳисоблаш.\n\n    python -I scripts/ext_pandapipes.py \u003cпапка> [--friction colebrook] [--norm]\n\n\u003cпапка> ичида дастурнинг ўз экспорти («Ҳисоботлар» → «Ташқи дастур учун CSV» ёки scripts/ext_export.mjs):\ntashqi_nodes.csv, tashqi_pipes.csv, tashqi_regs.csv, tashqi_params.csv. Натижа: tashqi_natija_pandapipes.csv — «Солиштириш» бўлимига\nюкланадиган файл (тур; ID; қиймат), ва tashqi_hisobot.json — ҳисоб баёни.\n\n[RU] Что берётся из программы: только ИСХОДНЫЕ данные (узлы, трубы: длина, внутренний диаметр, шероховатость; газ) и\nграничные условия режима (давление источника, давление на выходе ГРП/ШРП, отборы узлов). Давления во всех остальных\nузлах и расходы по всем трубам pandapipes находит сам, своим решателем и своей формулой трения (Колбрук–Уайт).\nРезультаты программы этот скрипт не читает.\n\n--norm (18.11.2026) — «норматив эквиваленти» (код-код текшируви): pandapipes ечими, лекин тенгламалар СП 42-101 даги каби —\nпаст босим (4): газ зичлиги ρ₀ (нормал шароит) — pandapipes да «liquid» (сиқилмайдиган) суюқлик ρ₀ билан алоҳида тармоқ;\nўрта/юқори (3): сиқиладиган газ, мутлақ босим; иккала ҳолда λ меъёр коэффициентлари нисбатига кўпайтирилади (626,1/625,44 ва\n1,2687·10⁻⁴/1,26745·10⁻⁴ — меъёр сонлари физик доимийлардан 0,106 % ва 0,098 % катта). Натижа — tashqi_natija_pandapipes_norma.csv.\nБу физик моделни текшириш эмас (у — асосий режим, --norm сиз): бу ерда мустақил решатель бир хил тенгламаларни бир хил жавобга\nкелтирадими — шу текширилади. Асосий режимнинг натижаси ва сабаби (газ зичлиги шароити, коэффициентлар) алоҳида қолади.\n\"\"\"\nimport csv\nimport json\nimport os\nimport sys\n\nimport numpy as np\nimport logging\nimport warnings\n\nimport pandapipes as pp\nfrom pandapipes.properties.fluids import Fluid, FluidPropertyConstant, _add_fluid_to_net\n\nsys.stdout.reconfigure(encoding='utf-8')\nsys.stderr.reconfigure(encoding='utf-8')\nlogging.disable(logging.WARNING)\nwarnings.simplefilter('ignore')\nD = sys.argv[1]\nFR = sys.argv[sys.argv.index('--friction') + 1] if '--friction' in sys.argv else 'sp42101'\nNORM = '--norm' in sys.argv\n# 20.11.2026: --pda (фақат --norm билан) — тугунлар олган сарфи ва ГРП/ШРП чиқиш босими дастурдан ОЛИНМАЙДИ: pandapipes ечими\n# устида ташқи итерация — олиш q = q_р·f(P/P_t) (f — дастурдаги қонун: s ≥ 1 → 1, акс ҳолда (√(s+0,01) − 0,1)/(√1,01 − 0,1)),\n# регулятор чиқиши Pout = min(уставка, Pin); кириш: tashqi_pda.csv (q_р, P_t, уставка). Сўнмали (ω) Пикар итерацияси.\nPDA = '--pda' in sys.argv\nPDA_COLD = os.environ.get('PP_PDA_START', 'qgot') == 'qreq'\nLAMF = [1.0]                                                            # --norm: λ кўпайтувчиси (меъёр коэффициенти / физик доимий)\nREF = [1.0]                                                             # --norm: Re кўпайтувчиси (СП (5) 0,0354 / 4/(3600·π)·100)\n\n\nSMOOTH = [False]                                                       # қайта уриниш: λ сакрашлари Re бўйича ±1 % оралиқда текисланади\nBAND = 0.01\n\n\ndef _lam_raw(r, nd):\n    \"\"\"λ ва dλ/dRe — СП 42-101-2003 (5)–(11), меъёр матни бўйича (r = Re ≥ 1, nd = n/d).\"\"\"\n    lam = 64.0 / r\n    der = -64.0 / r ** 2\n    c = (r > 2000) & (r \u003c= 4000)\n    lam[c] = 0.0025 * r[c] ** 0.333; der[c] = 0.0025 * 0.333 * r[c] ** (0.333 - 1)\n    t = r > 4000\n    rough = t & (r * nd >= 23)\n    s1 = t & ~rough & (r \u003c= 1e5)\n    s2 = t & ~rough & (r > 1e5)\n    lam[s1] = 0.3164 / r[s1] ** 0.25; der[s1] = -0.25 * 0.3164 / r[s1] ** 1.25\n    u = 1.82 * np.log10(r[s2]) - 1.64\n    lam[s2] = 1.0 / u ** 2; der[s2] = -2 * 1.82 / (r[s2] * np.log(10) * u ** 3)\n    x = nd[rough] + 68.0 / r[rough]\n    lam[rough] = 0.11 * x ** 0.25; der[rough] = -0.0275 * x ** -0.75 * 68.0 / r[rough] ** 2\n    return lam, der\n\n\ndef sp42101_lambda(m, eta, d, k, area):\n    \"\"\"СП 42-101-2003, (5)-(11) формулалар: гидравлик ишқаланиш коэффициенти λ ва dλ/dm (меъёр матни бўйича ёзилган).\n    Re ≤ 2000: 64/Re; 2000…4000: 0,0025·Re^0,333; Re > 4000: Re·n/d \u003c 23 — силлиқ (0,3164/Re^0,25 ёки\n    1/(1,82·lgRe − 1,64)², Re > 100 000), акс ҳолда ғадир-будур: 0,11·(n/d + 68/Re)^0,25.\"\"\"\n    re = np.abs(m) * d / (eta * area) * REF[0]\n    r = np.maximum(re, 1.0)\n    nd = np.broadcast_to(np.asarray(k / d, dtype=float), r.shape)\n    lam, der = _lam_raw(r, nd)\n    if SMOOTH[0]:\n        # λ нинг икки томондаги қийматлари орасида чизиқли ўтиш: Re чегараси 2000, 4000, 100 000 ва 23·d/n (4000 дан катта бўлса)\n        rgh = 23.0 / np.maximum(nd, 1e-12)\n        for rc, on in ((np.full_like(r, 2000.0), True), (np.full_like(r, 4000.0), True), (np.full_like(r, 1e5), rgh > 1e5), (rgh, rgh > 4000)):\n            z = on & (np.abs(r / rc - 1) \u003c BAND)\n            if z.any():\n                r1, r2 = rc[z] * (1 - BAND), rc[z] * (1 + BAND)\n                l1, l2 = _lam_raw(r1, nd[z])[0], _lam_raw(r2, nd[z])[0]\n                der[z] = (l2 - l1) / (r2 - r1); lam[z] = l1 + der[z] * (r[z] - r1)\n    der = np.where(re \u003c 1.0, 0.0, der) * np.sign(m) * d / (eta * area) * REF[0]      # dλ/dm = dλ/dRe · dRe/dm\n    if LAMF[0] != 1.0:\n        lam, der = lam * LAMF[0], der * LAMF[0]\n    return lam, re, der\n\n\nif FR == 'sp42101':\n    import pandapipes.pf.derivative_calculation as _dc\n    _dc.calc_lambda = lambda m, eta, d, k, gas_mode, friction_model, lengths, options, area: sp42101_lambda(m, eta, d, k, area)[:2]\n    _dc.calc_der_lambda = lambda m, eta, d, k, friction_model, lambda_pipe, area, re, lengths: sp42101_lambda(m, eta, d, k, area)[2]\n    PF_MODEL = 'nikuradse'\nelse:\n    PF_MODEL = FR\n\n\nRETRY = [False]                                                        # бирор қисм λ сакраши текисланиб ечилган бўлса — натижага ёзилади\n\n\ndef flow(nt, what, **kw):\n    \"\"\"19.11.2026: pandapipes яқинлашмаса — Python хато изи эмас, тушунарли хабар ва код 1 (дастур «яқинлашмади» деб кўрсатади).\n    28.12.2026: СП 42-101 λ чегараларида (Re = 2000, 4000, 100 000, Re·n/d = 23) сакрайди; қувур шу чегарага тушса, Ньютон икки\n    қиймат орасида тебранади ва 1e-8 га етмайди. Шунда ўша аниқлик билан, λ сакраши ±1 % оралиқда текисланиб, қайта ҳисобланади.\n    Биринчи уринишда яқинлашган тармоқ учун ҳеч нарса ўзгармайди.\"\"\"\n    err = ''\n    for SMOOTH[0] in ((False, True) if FR == 'sp42101' else (False,)):\n        try:\n            pp.pipeflow(nt, **kw)\n        except Exception as e:                                         # PipeflowNotConverged ва ш.к.\n            err = (str(e).strip().splitlines() or [type(e).__name__])[0][:200].rstrip('.')\n            if type(e).__name__ != 'PipeflowNotConverged':\n                break\n            continue\n        if nt.converged:\n            if SMOOTH[0]:\n                RETRY[0] = True\n                print(f'  {what}: λ чегарасида тебранди, ±1 % оралиқда текислаб ҳисобланди', file=sys.stderr)\n            return\n    print(f'pandapipes: ҳисоб яқинлашмади ({what}){\" — \" + err if err else \"\"}. Эҳтимолий сабаблар: режимдаги ГРП/ШРП чиқиш босимлари '\n          'ва юклари билан бу қисмда босим етмайди (масалан, юқори поғонада нолдан пасаяди) ёки тармоқ узилган.')\n    sys.exit(1)\n\n\ndef rows(name):\n    with open(os.path.join(D, name), encoding='utf-8-sig', newline='') as f:\n        r = [x for x in csv.reader(f, delimiter=';') if not (x and x[0].startswith('# SHA-256'))]   # охирги «# SHA-256 …» — ҳисоб изи, маълумот эмас\n    return r[0], r[1:]\n\n\nnum = lambda s: float(s) if s not in ('', None) else None\n_, N = rows('tashqi_nodes.csv')\n_, P = rows('tashqi_pipes.csv')\n_, G = rows('tashqi_regs.csv')\n_, PR = rows('tashqi_params.csv')\npar = lambda key: next(r[1] for r in PR if r[0].startswith(key))\ngas = {'rho0': float(par('Газ зичлиги')), 'nu0_mm2s': float(par('Кинематик')), 'T0_K': float(par('Ҳисоб ҳарорати'))}\nT0 = gas['T0_K']\nrho0, mu = gas['rho0'], gas['nu0_mm2s'] * 1e-6 * gas['rho0']          # динамик қовушқоқлик, Па·с\nJ = {'atm_kPa': float(par('Атмосфера')), 'locPct': float(par('Маҳаллий')), 'regime': par('Режим'), 'algo': par('Алгоритм')}\nloc = 1 + J['locPct'] / 100                                            # ҳисобий узунлик L' = L·(1 + loc/100)\n# тугун: [ID, олинган сарф м³/соат, режимдаги манба босими кПа ёки None]; ГРП/ШРП: [ID, режимдаги чиқиш босими кПа, ёпиқ]\ngot = {r[0]: [r[0], num(r[9]) or 0.0, None, num(r[10])] for r in N}\nreg = {r[0]: [r[0], num(r[8]) or 0.0, None, None, r[9] == '1'] for r in G}\n\nids = [r[0] for r in N]\nix = {k: i for i, k in enumerate(ids)}\n# очиқ қувурлар; баландлик Z: бўш бўлса — қувурлар бўйича энг яқин маълум Z (дастурдаги қоида билан бир хил)\npipes = [(r[0], ix[r[1]], ix[r[2]], num(r[3]), num(r[4]), num(r[6])) for r in P if r[8] != 'ёпиқ' and r[1] in ix and r[2] in ix and num(r[3]) and num(r[4])]\nz = [num(r[6]) for r in N]\nadj = [[] for _ in ids]\nfor _, a, b, *_ in pipes:\n    adj[a].append(b); adj[b].append(a)\nfront = [i for i, v in enumerate(z) if v is not None]\nwhile front:\n    acc = {}\n    for k in front:\n        for j in adj[k]:\n            if z[j] is None:\n                s = acc.setdefault(j, [0.0, 0]); s[0] += z[k]; s[1] += 1\n    front = []\n    for j, (s, c) in acc.items():\n        z[j] = s / c; front.append(j)\nzref = min(v for v in z if v is not None) if any(v is not None for v in z) else 0.0\nz = [zref if v is None else v for v in z]\n# атмосфера босими — дастурдаги қиймат (кириш шарти): pandapipes уни баландликдан ҳисоблайди, шунинг учун барча\n# баландликлар бир хил сонга сурилади (тугунлар орасидаги фарқ сақланади)\nfrom pandapipes.component_models.component_toolbox import p_correction_height_air as _pamb\nlo, hi = -2000.0, 9000.0\nfor _ in range(80):\n    mid = (lo + hi) / 2\n    if float(_pamb(np.array([mid]))[0]) * 100 > J['atm_kPa']:\n        lo = mid\n    else:\n        hi = mid\nzmean = sum(z) / len(z)\nz = [v - zmean + (lo + hi) / 2 for v in z]\n\nst = {r[0]: r[7] for r in P}\nif NORM:\n    if FR != 'sp42101':\n        print('--norm фақат СП 42-101 ишқаланиш формуласи билан'); sys.exit(2)\n    import math\n    CL = 626.1 / (8 / math.pi ** 2 / 3600 ** 2 * 1e10)\n    CM = 1.2687e-4 / (16 * 101325 / math.pi ** 2 / 3600 ** 2 * 1e-2)\n    REF[0] = 0.0354 / (4 / (3600 * math.pi) * 100)                     # СП (5): Re = 0,0354·Q/(d·ν) — физик 0,035368 дан 0,091 % катта\n    SECN = int(os.environ.get('PP_SECTIONS', '50'))\n    stg = [r[3] for r in N]\n    isl = lambda i: stg[i] == 'паст'\n    mixed = [x[0] for x in pipes if (st[x[0]] == 'паст') != isl(x[1]) or (st[x[0]] == 'паст') != isl(x[2])]\n    if mixed:\n        print(f'--norm: {len(mixed)} та қувур поғонаси тугунлари билан мос эмас: {mixed[:10]}'); sys.exit(3)\n    pn = {'паст': 0.03, 'ўрта': 3.0, 'юқори II': 5.0, 'юқори I': 6.0}\n\n    def mknet(kind):\n        n = pp.create_empty_network('gts-' + kind, fluid=None)\n        if kind == 'liquid':\n            fx = Fluid('tabiiy gaz (rho0)', 'liquid', density=FluidPropertyConstant(rho0), viscosity=FluidPropertyConstant(mu),\n                       heat_capacity=FluidPropertyConstant(2200.0), compressibility=FluidPropertyConstant(1.0), der_compressibility=FluidPropertyConstant(0.0))\n        else:\n            fx = Fluid('tabiiy gaz', 'gas', density=FluidPropertyConstant(rho0), viscosity=FluidPropertyConstant(mu),\n                       compressibility=FluidPropertyConstant(1.0), der_compressibility=FluidPropertyConstant(0.0),\n                       heat_capacity=FluidPropertyConstant(2200.0), molar_mass=FluidPropertyConstant(rho0 * 22.414))\n        _add_fluid_to_net(n, fx)\n        pp.create_junctions(n, len(ids), pn_bar=[pn.get(r[3], 1.0) for r in N], tfluid_k=T0, height_m=z, name=ids, index=list(range(len(ids))))\n        return n\n    netL, netG = mknet('liquid'), mknet('gas')\n    PL = [x for x in pipes if st[x[0]] == 'паст']\n    PG = [x for x in pipes if st[x[0]] != 'паст']\n    for nt, PX, sec in ((netL, PL, 1), (netG, PG, SECN)):\n        if PX:\n            pp.create_pipes_from_parameters(nt, [x[1] for x in PX], [x[2] for x in PX], length_km=[x[3] * loc / 1000 for x in PX],\n                                            inner_diameter_mm=[x[4] for x in PX], k_mm=[(x[5] or 0.0) * 10 for x in PX], sections=sec, name=[x[0] for x in PX])\n    # 19.11.2026: элементлар бир чақирувда (create_sinks / create_ext_grids) — аввал ҳар бири алоҳида create_sink эди (Гулистон:\n    # 4001 та чақирув, ҳисоб вақтининг ~70 %). Тармоқ, индекслар ва тартиб аввалгидек: аввал манбалар (тугун тартибида), кейин\n    # истеъмолчилар (тугун тартибида), кейин регуляторлар (G тартибида).\n    srcs = {id(netL): [], id(netG): []}; sinks = {id(netL): [], id(netG): []}\n    QR, PT, PS = {}, {}, {}\n    if PDA:\n        _, X = rows('tashqi_pda.csv')\n        for r in X:\n            if r[0] == 'node':\n                QR[r[1]] = float(r[2]); PT[r[1]] = float(r[3])\n            elif r[0] == 'reg' and r[3] != '':\n                PS[r[1]] = float(r[3])\n    for i, r in enumerate(N):\n        g = got[r[0]]\n        nt = netL if isl(i) else netG\n        # PDA: шу тугунда талаб бўлса (q_р > 0) олиш элементи яратилади; бошланғич қиймат — PP_PDA_START: «qgot» (дастур натижаси,\n        # мувофиқлик текшируви) ёки «qreq» (тўлиқ талабдан, совуқ старт)\n        qd = (QR.get(r[0], 0.0) if PDA_COLD else g[1]) if PDA else g[1]\n        if g[3] is not None:\n            srcs[id(nt)].append((i, g[3] / 100, r[0]))\n        elif qd > 0 or (PDA and QR.get(r[0], 0.0) > 0):\n            sinks[id(nt)].append((i, qd * rho0 / 3600, r[0]))\n    nsrc = 0\n    for nt in (netL, netG):\n        L = srcs[id(nt)]\n        if L:\n            pp.create_ext_grids(nt, [a for a, _, _ in L], p_bar=[b for _, b, _ in L], t_k=T0, name=[c for _, _, c in L]); nsrc += len(L)\n        L = sinks[id(nt)]\n        if L:\n            pp.create_sinks(nt, [a for a, _, _ in L], mdot_kg_per_s=[b for _, b, _ in L], name=[c for _, _, c in L])\n    RG = []\n    for r in G:\n        x = reg[r[0]]\n        if r[2] not in ix or r[3] not in ix or x[4] or not ((PS.get(r[0], 0) if PDA_COLD else x[1]) > 0):\n            continue\n        RG.append((r[0], ix[r[3]], ix[r[2]], (PS[r[0]] if PDA and PDA_COLD else x[1]) / 100))\n    regL, regG = [], []\n    if RG:\n        sk0 = len(netG.sink)\n        sks = pp.create_sinks(netG, [i for _, _, i, _ in RG], mdot_kg_per_s=[0.0] * len(RG), name=['reg:' + k for k, _, _, _ in RG])\n        for nt, out in ((netL, regL), (netG, regG)):\n            mine = [(j, x) for j, x in enumerate(RG) if (nt is netL) == isl(x[1])]\n            if mine:\n                egs = pp.create_ext_grids(nt, [x[1] for _, x in mine], p_bar=[x[3] for _, x in mine], t_k=T0, name=['reg:' + x[0] for _, x in mine])\n                for (j, x), eg in zip(mine, egs):\n                    out.append((x[0], int(eg), int(sks[j])))\n    TOL = float(os.environ.get('PP_TOL', '1e-8'))\n    kw = dict(mode='hydraulics', max_iter_hyd=int(os.environ.get('PP_ITER', '300')), tol_p=TOL, tol_m=TOL, tol_res=TOL * 100,\n              nonlinear_method=os.environ.get('PP_METHOD', 'automatic'), max_iter_colebrook=200, tolerance_colebrook=1e-10, ambient_temperature=T0, check_connectivity=True)\n    def _solve_norm():\n      LAMF[0] = CL\n      # 19.11.2026: паст босим қисмида таъминот (манба ёки уставкаси берилган ГРП/ШРП) бўлмаса — бу қисм ҳисобланмайди (физик\n      # моделдаги каби: таъминотсиз тугунлар натижасиз қолади). Аввал pandapipes «All nodes are set out of service» билан тўхтарди.\n      runL = bool(PL) and len(netL.ext_grid) > 0\n      if PL and not runL:\n          print('  --norm: паст босим қисмида таъминот йўқ (ГРП/ШРП чиқиш босими берилмаган) — бу қисм ҳисобланмади', file=sys.stderr)\n      if runL:\n          flow(netL, '--norm, паст босим', friction_model=PF_MODEL, **kw)\n          for _, eg, sk in regL:\n              netG.sink.at[sk, 'mdot_kg_per_s'] = max(0.0, -float(netL.res_ext_grid.at[eg, 'mdot_kg_per_s']))\n      LAMF[0] = CM\n      passes, dmax = 0, None\n      # 20.11.2026: фақат паст босимли тармоқ (ўрта/юқори қувур йўқ) — ўрта/юқори қисм ҳисобланмайди (аввал «All nodes are set out\n      # of service» билан тўхтарди)\n      runG = len(PG) > 0 and len(netG.ext_grid) > 0\n      for passes in (range(1, 13) if runG else ()):\n          flow(netG, f'--norm, ўрта/юқори босим, {passes}-ўтиш', friction_model=PF_MODEL, **kw)\n          dmax = 0.0\n          for _, eg, sk in regG:\n              m = max(0.0, -float(netG.res_ext_grid.at[eg, 'mdot_kg_per_s']))\n              dmax = max(dmax, abs(m - float(netG.sink.at[sk, 'mdot_kg_per_s'])))\n              netG.sink.at[sk, 'mdot_kg_per_s'] = m\n          print(f'  {passes}-ўтиш: ГРП юкидаги энг катта ўзгариш {dmax:.3e} кг/с', file=sys.stderr)\n          if dmax \u003c= 1e-10:\n              break\n      return runL, passes, dmax\n    runL, passes, dmax = _solve_norm()\n    pda_it, pda_dq, pda_first = 0, None, None\n    if PDA:\n        fz = lambda s_: 1.0 if s_ >= 1 else (max(0.0, (max(s_, 0.0) + 0.01) ** 0.5 - 0.1) / (1.01 ** 0.5 - 0.1))\n        sk_of = {}\n        for nt in (netL, netG):\n            for k, nm in nt.sink['name'].items():\n                if nm in QR:\n                    sk_of[nm] = (nt, k)\n        eg_of = {}\n        for nt in (netL, netG):\n            for k, nm in nt.ext_grid['name'].items():\n                if str(nm).startswith('reg:'):\n                    eg_of[str(nm)[4:]] = (nt, k)\n        rin = {x[0]: x[2] for x in RG}            # регулятор → кириш тугуни индекси\n        W = float(os.environ.get('PP_PDA_OMEGA', '0.5'))\n        totq = sum(QR.values()) or 1.0\n        for pda_it in range(1, int(os.environ.get('PP_PDA_IT', '400')) + 1):\n            dq = dp = 0.0; dq_at = ''\n            for nm, (nt, k) in sk_of.items():\n                i = ix[nm]; P = float((netL if isl(i) else netG).res_junction.at[i, 'p_bar']) * 100\n                qt = QR[nm] * fz(P / PT[nm]) if PT[nm] > 0 else QR[nm]\n                q0 = float(nt.sink.at[k, 'mdot_kg_per_s']) * 3600 / rho0\n                q1 = q0 + W * (qt - q0)\n                if abs(qt - q0) > dq: dq, dq_at = abs(qt - q0), nm\n                nt.sink.at[k, 'mdot_kg_per_s'] = max(0.0, q1) * rho0 / 3600\n            for rid, (nt, k) in eg_of.items():\n                i = rin[rid]; Pin = float((netL if isl(i) else netG).res_junction.at[i, 'p_bar']) * 100\n                pt_ = min(PS[rid], max(Pin, 0.0)); p0 = float(nt.ext_grid.at[k, 'p_bar']) * 100\n                p1 = p0 + W * (pt_ - p0); dp = max(dp, abs(pt_ - p0))\n                nt.ext_grid.at[k, 'p_bar'] = max(p1, 1e-9) / 100\n            pda_dq = (dq, dp)\n            if pda_first is None: pda_first = (dq, dp)\n            print(f'  PDA {pda_it}: max|Δq| {dq:.3e} m3/soat ({dq_at}), max|ΔPout| {dp:.3e} kPa', file=sys.stderr)\n            if dq \u003c= 1e-9 * totq and dp \u003c= 1e-7:\n                break\n            runL, passes, dmax = _solve_norm()\n    out = [['tur', 'ID', 'qiymat (P — kPa, ortiqcha; Q — norm. m3/soat)'],\n           ['info', 'dastur', f'pandapipes {pp.__version__}'],\n           ['info', 'ishqalanish modeli', 'SP 42-101-2003, (5)-(11) formulalar (pandapipes yechimiga qoʻyilgan)'],\n           ['info', 'model', f'normativ ekvivalent (kod-kod tekshiruvi): past bosim — rho0 (siqilmaydigan), oʻrta/yuqori — mutlaq bosim; lambda x {CL:.6f} (past) / {CM:.6f} (oʻrta/yuqori), Re x {REF[0]:.6f} — SP 42-101 koeffitsientlari 626,1, 1,2687e-4 va 0,0354'],\n           ['info', 'rejim', str(J['regime'])],\n           ['info', 'kirish maʼlumoti', f\"dastur eksporti (tashqi_*.csv), algoritm {J['algo']}\"],\n           ['info', 'chegara shartlari', ('tugunlar talabi q_r va bosim ostonasi P_t, GRP/SHRP ustavkasi — kirish (tashqi_pda.csv); olingan sarf q = q_r·f(P/P_t) va Pout = min(ustavka, Pin) — pandapipes yechimi ustida tashqi iteratsiya (dasturdan olinmagan)' if PDA else 'tugunlar olgan sarf va GRP/SHRP chiqish bosimi — dastur rejimidan; bosim va quvur sarflarini pandapipes oʻzi hisoblagan')],\n           ['info', 'oʻrta/yuqori bosim quvur boʻlaklari', str(SECN)],\n           ['info', 'yaqinlashish aniqligi', str(TOL)]] + ([['info', 'ishqalanish koeffitsienti chegarasi', 'Re chegarasida ±1 % oraliqda tekislangan']] if RETRY[0] else [])\n    nP = 0\n    for i, k in enumerate(ids):\n        if isl(i) and not runL:\n            continue\n        p = (netL if isl(i) else netG).res_junction.at[i, 'p_bar']\n        if np.isfinite(p):\n            out.append(['node', k, f'{p * 100:.9f}']); nP += 1\n    nQ = 0\n    for nt, PX in ((netL, PL if runL else []), (netG, PG)):\n        for e, (pid, *_r) in enumerate(PX):\n            m = nt.res_pipe.at[e, 'mdot_from_kg_per_s']\n            if np.isfinite(m):\n                out.append(['pipe', pid, f'{m * 3600 / rho0:.12g}']); nQ += 1\n    with open(os.path.join(D, 'tashqi_natija_pandapipes_norma.csv'), 'w', encoding='utf-8-sig', newline='') as fo:\n        csv.writer(fo, delimiter=';').writerows(out)\n    # 20.11.2026: манба паст босимли бўлиши ҳам мумкин (фақат паст босимли тармоқ) — иккала қисмдаги манбалар (ГРП эмас) йиғилади\n    sup = 0.0\n    for nt in (netL, netG):\n        if len(nt.ext_grid) and hasattr(nt, 'res_ext_grid'):\n            for k, nm in nt.ext_grid['name'].items():\n                if not str(nm).startswith('reg:'):\n                    sup -= float(nt.res_ext_grid.at[k, 'mdot_kg_per_s']) * 3600 / rho0\n    dem = sum(g[1] for g in got.values() if g[3] is None and g[1] > 0)\n    rep = {'dastur': f'pandapipes {pp.__version__}', 'model': 'normativ ekvivalent (--norm)' + (' + PDA (olish qonuni va regulyator — pandapipes ustida)' if PDA else ''),\n           **({'pda': {'boshlanish': 'qreq' if PDA_COLD else 'qgot (dastur yechimi — muvofiqlik tekshiruvi)', 'iteratsiya': pda_it, 'birinchi_max_dq_m3soat': pda_first[0] if pda_first else None, 'birinchi_max_dPout_kPa': pda_first[1] if pda_first else None, 'oxirgi_max_dq_m3soat': pda_dq[0] if pda_dq else None}} if PDA else {}), 'lambda_kopaytuvchi': {'past': CL, 'orta_yuqori': CM}, 're_kopaytuvchi': REF[0],\n           'sections': SECN, 'rejim': J['regime'], 'tugun': nP, 'quvur': nQ, 'manba': nsrc, 'regulyator_past': len(regL), 'regulyator_orta': len(regG),\n           'manbadan_m3soat': sup, 'olingan_m3soat': dem, 'otishlar': passes, 'oxirgi_ozgarish_kg_s': dmax}\n    json.dump(rep, open(os.path.join(D, 'tashqi_hisobot_norma.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)\n    print(json.dumps(rep, ensure_ascii=False))\n    sys.exit(0)\nSEC = int(os.environ.get('PP_SECTIONS', '20'))                             # ўрта/юқори босим: қувур бўлаклари (ўртача босим аниқлиги)\nnet = pp.create_empty_network('gts', fluid=None)\nfl = Fluid('tabiiy gaz', 'gas', density=FluidPropertyConstant(rho0), viscosity=FluidPropertyConstant(mu),\n           compressibility=FluidPropertyConstant(1.0), der_compressibility=FluidPropertyConstant(0.0),\n           heat_capacity=FluidPropertyConstant(2200.0), molar_mass=FluidPropertyConstant(rho0 * 22.414))\n_add_fluid_to_net(net, fl)\npn = {'паст': 0.03, 'ўрта': 3.0, 'юқори II': 5.0, 'юқори I': 6.0}\npp.create_junctions(net, len(ids), pn_bar=[pn.get(r[3], 1.0) for r in N], tfluid_k=T0, height_m=z, name=ids, index=list(range(len(ids))))\npp.create_pipes_from_parameters(net, [x[1] for x in pipes], [x[2] for x in pipes], length_km=[x[3] * loc / 1000 for x in pipes],\n                                inner_diameter_mm=[x[4] for x in pipes], k_mm=[(x[5] or 0.0) * 10 for x in pipes], sections=[1 if st[x[0]] == 'паст' else SEC for x in pipes], name=[x[0] for x in pipes])\n# 19.11.2026: манбалар ва истеъмолчилар бир чақирувда (аввал ҳар бири алоҳида — Гулистон: 4001 та create_sink, вақтнинг ~70 %);\n# тармоқ, индекслар ва тартиб аввалгидек\nSRC = [(i, got[r[0]][3] / 100, r[0]) for i, r in enumerate(N) if got[r[0]][3] is not None]       # манба (ГТС): белгиланган босим\nSNK = [(i, got[r[0]][1] * rho0 / 3600, r[0]) for i, r in enumerate(N) if got[r[0]][3] is None and got[r[0]][1] > 0]\nnsrc = len(SRC)\nif SRC:\n    pp.create_ext_grids(net, [a for a, _, _ in SRC], p_bar=[b for _, b, _ in SRC], t_k=T0, name=[c for _, _, c in SRC])\nif SNK:\n    pp.create_sinks(net, [a for a, _, _ in SNK], mdot_kg_per_s=[b for _, b, _ in SNK], name=[c for _, _, c in SNK])\n# ГРП/ШРП: чиқиш тугуни — белгиланган босим (режимдаги чиқиш босими); у орқали ўтган газ кириш тугунига юк бўлиб\n# қўйилади. Ўтган газ миқдорини pandapipes нинг ўзи топади (чиқишдаги таъминот), шунинг учун ҳисоб пастдан юқорига\n# такрорланади, токи юқори поғонадаги юклар ўзгармай қолгунча (каскад чуқурлиги қадар ўтиш).\nRG = [(r[0], ix[r[3]], ix[r[2]], reg[r[0]][1] / 100) for r in G\n      if r[2] in ix and r[3] in ix and not reg[r[0]][4] and reg[r[0]][1] > 0]\nregs = []\nif RG:\n    egs = pp.create_ext_grids(net, [o for _, o, _, _ in RG], p_bar=[p for _, _, _, p in RG], t_k=T0, name=['reg:' + k for k, _, _, _ in RG])\n    sks = pp.create_sinks(net, [i for _, _, i, _ in RG], mdot_kg_per_s=[0.0] * len(RG), name=['reg:' + k for k, _, _, _ in RG])\n    regs = [(k, int(eg), int(sk)) for (k, _, _, _), eg, sk in zip(RG, egs, sks)]\nnreg = len(regs)\nTOL = float(os.environ.get('PP_TOL', '1e-8'))\npasses, dmax = 0, None\nfor passes in range(1, 13):\n    flow(net, f'{passes}-ўтиш', friction_model=PF_MODEL, mode='hydraulics', max_iter_hyd=int(os.environ.get('PP_ITER', '300')), tol_p=TOL, tol_m=TOL, tol_res=TOL * 100,\n                nonlinear_method=os.environ.get('PP_METHOD', 'automatic'), max_iter_colebrook=200, tolerance_colebrook=1e-10, ambient_temperature=T0, check_connectivity=True)\n    dmax = 0.0\n    for _, eg, sk in regs:\n        m = max(0.0, -float(net.res_ext_grid.at[eg, 'mdot_kg_per_s']))\n        dmax = max(dmax, abs(m - float(net.sink.at[sk, 'mdot_kg_per_s'])))\n        net.sink.at[sk, 'mdot_kg_per_s'] = m\n    print(f'  {passes}-ўтиш: ГРП/ШРП юкидаги энг катта ўзгариш {dmax:.3e} кг/с', file=sys.stderr)\n    if dmax \u003c= 1e-10:\n        break\nback = [k for k, eg, _ in regs if float(net.res_ext_grid.at[eg, 'mdot_kg_per_s']) > 1e-9]\n\nrj, rp = net.res_junction, net.res_pipe\nout = [['tur', 'ID', 'qiymat (P — kPa, ortiqcha; Q — norm. m3/soat)']]\n# ташқи дастур ўзи ҳақида: дастурнинг «Солиштириш» бўлими бу қаторларни ҳисоботга (Илова 10) кўчиради\nout += [['info', 'dastur', f'pandapipes {pp.__version__}'],\n        ['info', 'ishqalanish modeli', 'SP 42-101-2003, (5)-(11) formulalar (pandapipes yechimiga qoʻyilgan)' if FR == 'sp42101' else f'pandapipes: {FR}'],\n        ['info', 'rejim', str(J['regime'])],\n        ['info', 'kirish maʼlumoti', f\"dastur eksporti (tashqi_*.csv), algoritm {J['algo']}\"],\n        ['info', 'chegara shartlari', 'tugunlar olgan sarf va GRP/SHRP chiqish bosimi — dastur rejimidan; bosim va quvur sarflarini pandapipes oʻzi hisoblagan'],\n        ['info', 'oʻrta/yuqori bosim quvur boʻlaklari', str(SEC)],\n        ['info', 'yaqinlashish aniqligi', str(TOL)]] + ([['info', 'ishqalanish koeffitsienti chegarasi', 'Re chegarasida ±1 % oraliqda tekislangan']] if RETRY[0] else [])\nnP = 0\nfor i, k in enumerate(ids):\n    p = rj.at[i, 'p_bar']\n    if np.isfinite(p):\n        out.append(['node', k, f'{p * 100:.9f}']); nP += 1\nnQ = 0\nfor e, (pid, *_r) in enumerate(pipes):\n    m = rp.at[e, 'mdot_from_kg_per_s']\n    if np.isfinite(m):\n        out.append(['pipe', pid, f'{m * 3600 / rho0:.12g}']); nQ += 1\nwith open(os.path.join(D, 'tashqi_natija_pandapipes.csv'), 'w', encoding='utf-8-sig', newline='') as f:\n    csv.writer(f, delimiter=';').writerows(out)\n# ўз-ўзини текшириш: манбадан чиққан газ = тугунлар олган газ\nsup = -float(net.res_ext_grid.mdot_kg_per_s[:nsrc].sum()) * 3600 / rho0\ndem = sum(g[1] for g in got.values() if g[3] is None and g[1] > 0)\nrep = {'dastur': f'pandapipes {pp.__version__}', 'friction_model': 'СП 42-101-2003 (5)–(11)' if FR == 'sp42101' else FR, 'atm_kPa': J['atm_kPa'], 'sections': SEC, 'rejim': J['regime'], 'model_algoritmi': J['algo'],\n       'tugun': nP, 'quvur': nQ, 'manba': nsrc, 'regulyator': nreg, 'manbadan_m3soat': sup, 'olingan_m3soat': dem,\n       'sarf_xato_m3soat': sup - dem, 'gaz': gas, 'locPct': J['locPct'],\n       'otishlar': passes, 'oxirgi_ozgarish_kg_s': dmax, 'teskari_oqimli_regulyator': back,\n       'pmin_kPa': float(np.nanmin(rj.p_bar) * 100), 'manfiy_bosimli_tugun': int((rj.p_bar \u003c 0).sum())}\njson.dump(rep, open(os.path.join(D, 'tashqi_hisobot.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)\nprint(json.dumps(rep, ensure_ascii=False))\n";
+const EXT_PP_PY = "# -*- coding: utf-8 -*-\n\"\"\"Тармоқни мустақил дастурда — pandapipes (Fraunhofer IEE, очиқ код) — қайта ҳисоблаш.\n\n    python -I scripts/ext_pandapipes.py \u003cпапка> [--friction colebrook] [--norm]\n\n\u003cпапка> ичида дастурнинг ўз экспорти («Ҳисоботлар» → «Ташқи дастур учун CSV» ёки scripts/ext_export.mjs):\ntashqi_nodes.csv, tashqi_pipes.csv, tashqi_regs.csv, tashqi_params.csv. Натижа: tashqi_natija_pandapipes.csv — «Солиштириш» бўлимига\nюкланадиган файл (тур; ID; қиймат), ва tashqi_hisobot.json — ҳисоб баёни.\n\n[RU] Что берётся из программы: только ИСХОДНЫЕ данные (узлы, трубы: длина, внутренний диаметр, шероховатость; газ) и\nграничные условия режима (давление источника, давление на выходе ГРП/ШРП, отборы узлов). Давления во всех остальных\nузлах и расходы по всем трубам pandapipes находит сам, своим решателем и своей формулой трения (Колбрук–Уайт).\nРезультаты программы этот скрипт не читает.\n\n--norm (18.11.2026) — «норматив эквиваленти» (код-код текшируви): pandapipes ечими, лекин тенгламалар СП 42-101 даги каби —\nпаст босим (4): газ зичлиги ρ₀ (нормал шароит) — pandapipes да «liquid» (сиқилмайдиган) суюқлик ρ₀ билан алоҳида тармоқ;\nўрта/юқори (3): сиқиладиган газ, мутлақ босим; иккала ҳолда λ меъёр коэффициентлари нисбатига кўпайтирилади (626,1/625,44 ва\n1,2687·10⁻⁴/1,26745·10⁻⁴ — меъёр сонлари физик доимийлардан 0,106 % ва 0,098 % катта). Натижа — tashqi_natija_pandapipes_norma.csv.\nБу физик моделни текшириш эмас (у — асосий режим, --norm сиз): бу ерда мустақил решатель бир хил тенгламаларни бир хил жавобга\nкелтирадими — шу текширилади. Асосий режимнинг натижаси ва сабаби (газ зичлиги шароити, коэффициентлар) алоҳида қолади.\n\"\"\"\nimport csv\nimport json\nimport os\nimport sys\n\nimport numpy as np\nimport logging\nimport warnings\n\nimport pandapipes as pp\nfrom pandapipes.properties.fluids import Fluid, FluidPropertyConstant, _add_fluid_to_net\n\nsys.stdout.reconfigure(encoding='utf-8')\nsys.stderr.reconfigure(encoding='utf-8')\nlogging.disable(logging.WARNING)\nwarnings.simplefilter('ignore')\nD = sys.argv[1]\nFR = sys.argv[sys.argv.index('--friction') + 1] if '--friction' in sys.argv else 'sp42101'\nNORM = '--norm' in sys.argv\n# 20.11.2026: --pda (фақат --norm билан) — тугунлар олган сарфи ва ГРП/ШРП чиқиш босими дастурдан ОЛИНМАЙДИ: pandapipes ечими\n# устида ташқи итерация — олиш q = q_р·f(P/P_t) (f — дастурдаги қонун: s ≥ 1 → 1, акс ҳолда (√(s+0,01) − 0,1)/(√1,01 − 0,1)),\n# регулятор чиқиши Pout = min(уставка, Pin); кириш: tashqi_pda.csv (q_р, P_t, уставка). Сўнмали (ω) Пикар итерацияси.\nPDA = '--pda' in sys.argv\nPDA_COLD = os.environ.get('PP_PDA_START', 'qgot') == 'qreq'\nLAMF = [1.0]                                                            # --norm: λ кўпайтувчиси (меъёр коэффициенти / физик доимий)\nREF = [1.0]                                                             # --norm: Re кўпайтувчиси (СП (5) 0,0354 / 4/(3600·π)·100)\n\n\nSMOOTH = [False]                                                       # қайта уриниш: λ сакрашлари Re бўйича ±1 % оралиқда текисланади\nBAND = 0.01\n\n\ndef _lam_raw(r, nd):\n    \"\"\"λ ва dλ/dRe — СП 42-101-2003 (5)–(11), меъёр матни бўйича (r = Re ≥ 1, nd = n/d).\"\"\"\n    lam = 64.0 / r\n    der = -64.0 / r ** 2\n    c = (r > 2000) & (r \u003c= 4000)\n    lam[c] = 0.0025 * r[c] ** 0.333; der[c] = 0.0025 * 0.333 * r[c] ** (0.333 - 1)\n    t = r > 4000\n    rough = t & (r * nd >= 23)\n    s1 = t & ~rough & (r \u003c= 1e5)\n    s2 = t & ~rough & (r > 1e5)\n    lam[s1] = 0.3164 / r[s1] ** 0.25; der[s1] = -0.25 * 0.3164 / r[s1] ** 1.25\n    u = 1.82 * np.log10(r[s2]) - 1.64\n    lam[s2] = 1.0 / u ** 2; der[s2] = -2 * 1.82 / (r[s2] * np.log(10) * u ** 3)\n    x = nd[rough] + 68.0 / r[rough]\n    lam[rough] = 0.11 * x ** 0.25; der[rough] = -0.0275 * x ** -0.75 * 68.0 / r[rough] ** 2\n    return lam, der\n\n\ndef sp42101_lambda(m, eta, d, k, area):\n    \"\"\"СП 42-101-2003, (5)-(11) формулалар: гидравлик ишқаланиш коэффициенти λ ва dλ/dm (меъёр матни бўйича ёзилган).\n    Re ≤ 2000: 64/Re; 2000…4000: 0,0025·Re^0,333; Re > 4000: Re·n/d \u003c 23 — силлиқ (0,3164/Re^0,25 ёки\n    1/(1,82·lgRe − 1,64)², Re > 100 000), акс ҳолда ғадир-будур: 0,11·(n/d + 68/Re)^0,25.\"\"\"\n    re = np.abs(m) * d / (eta * area) * REF[0]\n    r = np.maximum(re, 1.0)\n    nd = np.broadcast_to(np.asarray(k / d, dtype=float), r.shape)\n    lam, der = _lam_raw(r, nd)\n    if SMOOTH[0]:\n        # λ нинг икки томондаги қийматлари орасида чизиқли ўтиш: Re чегараси 2000, 4000, 100 000 ва 23·d/n (4000 дан катта бўлса)\n        rgh = 23.0 / np.maximum(nd, 1e-12)\n        for rc, on in ((np.full_like(r, 2000.0), True), (np.full_like(r, 4000.0), True), (np.full_like(r, 1e5), rgh > 1e5), (rgh, rgh > 4000)):\n            z = on & (np.abs(r / rc - 1) \u003c BAND)\n            if z.any():\n                r1, r2 = rc[z] * (1 - BAND), rc[z] * (1 + BAND)\n                l1, l2 = _lam_raw(r1, nd[z])[0], _lam_raw(r2, nd[z])[0]\n                der[z] = (l2 - l1) / (r2 - r1); lam[z] = l1 + der[z] * (r[z] - r1)\n    der = np.where(re \u003c 1.0, 0.0, der) * np.sign(m) * d / (eta * area) * REF[0]      # dλ/dm = dλ/dRe · dRe/dm\n    if LAMF[0] != 1.0:\n        lam, der = lam * LAMF[0], der * LAMF[0]\n    return lam, re, der\n\n\nif FR == 'sp42101':\n    import pandapipes.pf.derivative_calculation as _dc\n    _dc.calc_lambda = lambda m, eta, d, k, gas_mode, friction_model, lengths, options, area: sp42101_lambda(m, eta, d, k, area)[:2]\n    _dc.calc_der_lambda = lambda m, eta, d, k, friction_model, lambda_pipe, area, re, lengths: sp42101_lambda(m, eta, d, k, area)[2]\n    PF_MODEL = 'nikuradse'\nelse:\n    PF_MODEL = FR\n\n\nRETRY = [False]                                                        # бирор қисм λ сакраши текисланиб ечилган бўлса — натижага ёзилади\n\n\ndef flow(nt, what, **kw):\n    \"\"\"19.11.2026: pandapipes яқинлашмаса — Python хато изи эмас, тушунарли хабар ва код 1 (дастур «яқинлашмади» деб кўрсатади).\n    28.12.2026: СП 42-101 λ чегараларида (Re = 2000, 4000, 100 000, Re·n/d = 23) сакрайди; қувур шу чегарага тушса, Ньютон икки\n    қиймат орасида тебранади ва 1e-8 га етмайди. Шунда ўша аниқлик билан, λ сакраши ±1 % оралиқда текисланиб, қайта ҳисобланади.\n    Биринчи уринишда яқинлашган тармоқ учун ҳеч нарса ўзгармайди.\"\"\"\n    err = ''\n    for SMOOTH[0] in ((False, True) if FR == 'sp42101' else (False,)):\n        try:\n            pp.pipeflow(nt, **kw)\n        except Exception as e:                                         # PipeflowNotConverged ва ш.к.\n            err = (str(e).strip().splitlines() or [type(e).__name__])[0][:200].rstrip('.')\n            if type(e).__name__ != 'PipeflowNotConverged':\n                break\n            continue\n        if nt.converged:\n            if SMOOTH[0]:\n                RETRY[0] = True\n                print(f'  {what}: λ чегарасида тебранди, ±1 % оралиқда текислаб ҳисобланди', file=sys.stderr)\n            return\n    print(f'pandapipes: ҳисоб яқинлашмади ({what}){\" — \" + err if err else \"\"}. Эҳтимолий сабаблар: режимдаги ГРП/ШРП чиқиш босимлари '\n          'ва юклари билан бу қисмда босим етмайди (масалан, юқори поғонада нолдан пасаяди) ёки тармоқ узилган.')\n    sys.exit(1)\n\n\ndef rows(name):\n    with open(os.path.join(D, name), encoding='utf-8-sig', newline='') as f:\n        r = [x for x in csv.reader(f, delimiter=';') if not (x and x[0].startswith('# SHA-256'))]   # охирги «# SHA-256 …» — ҳисоб изи, маълумот эмас\n    return r[0], r[1:]\n\n\nnum = lambda s: float(s) if s not in ('', None) else None\n_, N = rows('tashqi_nodes.csv')\n_, P = rows('tashqi_pipes.csv')\n_, G = rows('tashqi_regs.csv')\n_, PR = rows('tashqi_params.csv')\npar = lambda key: next(r[1] for r in PR if r[0].startswith(key))\ngas = {'rho0': float(par('Газ зичлиги')), 'nu0_mm2s': float(par('Кинематик')), 'T0_K': float(par('Ҳисоб ҳарорати'))}\nT0 = gas['T0_K']\nrho0, mu = gas['rho0'], gas['nu0_mm2s'] * 1e-6 * gas['rho0']          # динамик қовушқоқлик, Па·с\nJ = {'atm_kPa': float(par('Атмосфера')), 'locPct': float(par('Маҳаллий')), 'regime': par('Режим'), 'algo': par('Алгоритм')}\nloc = 1 + J['locPct'] / 100                                            # ҳисобий узунлик L' = L·(1 + loc/100)\n# тугун: [ID, олинган сарф м³/соат, режимдаги манба босими кПа ёки None]; ГРП/ШРП: [ID, режимдаги чиқиш босими кПа, ёпиқ]\ngot = {r[0]: [r[0], num(r[9]) or 0.0, None, num(r[10])] for r in N}\nreg = {r[0]: [r[0], num(r[8]) or 0.0, None, None, r[9] == '1'] for r in G}\n\nids = [r[0] for r in N]\nix = {k: i for i, k in enumerate(ids)}\n# очиқ қувурлар; баландлик Z: бўш бўлса — қувурлар бўйича энг яқин маълум Z (дастурдаги қоида билан бир хил)\npipes = [(r[0], ix[r[1]], ix[r[2]], num(r[3]), num(r[4]), num(r[6]), (num(r[9]) or 0.0) if len(r) > 9 else 0.0) for r in P if r[8] != 'ёпиқ' and r[1] in ix and r[2] in ix and num(r[3]) and num(r[4])]\n# Σξ berilgan quvur (ШНҚ 2.04.08-22, (12)): uzunlikka foizli qoʻshimcha yoʻq, mahalliy qarshilik loss_coefficient bilan\nLkm = lambda x: x[3] / 1000 if x[6] > 0 else x[3] * loc / 1000\n# pandapipes loss_coefficient ni quvurning HAR BIR boʻlagiga toʻliq qoʻyadi — shuning uchun boʻlaklar soniga boʻlinadi; k — --norm koeffitsient nisbati\nXI = lambda PX, sec, k=1.0: {'loss_coefficient': [x[6] * k / n for x, n in zip(PX, sec)]} if any(x[6] > 0 for x in PX) else {}\nz = [num(r[6]) for r in N]\nadj = [[] for _ in ids]\nfor _, a, b, *_ in pipes:\n    adj[a].append(b); adj[b].append(a)\nfront = [i for i, v in enumerate(z) if v is not None]\nwhile front:\n    acc = {}\n    for k in front:\n        for j in adj[k]:\n            if z[j] is None:\n                s = acc.setdefault(j, [0.0, 0]); s[0] += z[k]; s[1] += 1\n    front = []\n    for j, (s, c) in acc.items():\n        z[j] = s / c; front.append(j)\nzref = min(v for v in z if v is not None) if any(v is not None for v in z) else 0.0\nz = [zref if v is None else v for v in z]\n# атмосфера босими — дастурдаги қиймат (кириш шарти): pandapipes уни баландликдан ҳисоблайди, шунинг учун барча\n# баландликлар бир хил сонга сурилади (тугунлар орасидаги фарқ сақланади)\nfrom pandapipes.component_models.component_toolbox import p_correction_height_air as _pamb\nlo, hi = -2000.0, 9000.0\nfor _ in range(80):\n    mid = (lo + hi) / 2\n    if float(_pamb(np.array([mid]))[0]) * 100 > J['atm_kPa']:\n        lo = mid\n    else:\n        hi = mid\nzmean = sum(z) / len(z)\nz = [v - zmean + (lo + hi) / 2 for v in z]\n\nst = {r[0]: r[7] for r in P}\nif NORM:\n    if FR != 'sp42101':\n        print('--norm фақат СП 42-101 ишқаланиш формуласи билан'); sys.exit(2)\n    import math\n    CL = 626.1 / (8 / math.pi ** 2 / 3600 ** 2 * 1e10)\n    CM = 1.2687e-4 / (16 * 101325 / math.pi ** 2 / 3600 ** 2 * 1e-2)\n    REF[0] = 0.0354 / (4 / (3600 * math.pi) * 100)                     # СП (5): Re = 0,0354·Q/(d·ν) — физик 0,035368 дан 0,091 % катта\n    SECN = int(os.environ.get('PP_SECTIONS', '50'))\n    stg = [r[3] for r in N]\n    isl = lambda i: stg[i] == 'паст'\n    mixed = [x[0] for x in pipes if (st[x[0]] == 'паст') != isl(x[1]) or (st[x[0]] == 'паст') != isl(x[2])]\n    if mixed:\n        print(f'--norm: {len(mixed)} та қувур поғонаси тугунлари билан мос эмас: {mixed[:10]}'); sys.exit(3)\n    pn = {'паст': 0.03, 'ўрта': 3.0, 'юқори II': 5.0, 'юқори I': 6.0}\n\n    def mknet(kind):\n        n = pp.create_empty_network('gts-' + kind, fluid=None)\n        if kind == 'liquid':\n            fx = Fluid('tabiiy gaz (rho0)', 'liquid', density=FluidPropertyConstant(rho0), viscosity=FluidPropertyConstant(mu),\n                       heat_capacity=FluidPropertyConstant(2200.0), compressibility=FluidPropertyConstant(1.0), der_compressibility=FluidPropertyConstant(0.0))\n        else:\n            fx = Fluid('tabiiy gaz', 'gas', density=FluidPropertyConstant(rho0), viscosity=FluidPropertyConstant(mu),\n                       compressibility=FluidPropertyConstant(1.0), der_compressibility=FluidPropertyConstant(0.0),\n                       heat_capacity=FluidPropertyConstant(2200.0), molar_mass=FluidPropertyConstant(rho0 * 22.414))\n        _add_fluid_to_net(n, fx)\n        pp.create_junctions(n, len(ids), pn_bar=[pn.get(r[3], 1.0) for r in N], tfluid_k=T0, height_m=z, name=ids, index=list(range(len(ids))))\n        return n\n    netL, netG = mknet('liquid'), mknet('gas')\n    PL = [x for x in pipes if st[x[0]] == 'паст']\n    PG = [x for x in pipes if st[x[0]] != 'паст']\n    for nt, PX, sec in ((netL, PL, 1), (netG, PG, SECN)):\n        if PX:\n            pp.create_pipes_from_parameters(nt, [x[1] for x in PX], [x[2] for x in PX], length_km=[Lkm(x) for x in PX], **XI(PX, [sec] * len(PX), CL if nt is netL else CM),\n                                            inner_diameter_mm=[x[4] for x in PX], k_mm=[(x[5] or 0.0) * 10 for x in PX], sections=sec, name=[x[0] for x in PX])\n    # 19.11.2026: элементлар бир чақирувда (create_sinks / create_ext_grids) — аввал ҳар бири алоҳида create_sink эди (Гулистон:\n    # 4001 та чақирув, ҳисоб вақтининг ~70 %). Тармоқ, индекслар ва тартиб аввалгидек: аввал манбалар (тугун тартибида), кейин\n    # истеъмолчилар (тугун тартибида), кейин регуляторлар (G тартибида).\n    srcs = {id(netL): [], id(netG): []}; sinks = {id(netL): [], id(netG): []}\n    QR, PT, PS = {}, {}, {}\n    if PDA:\n        _, X = rows('tashqi_pda.csv')\n        for r in X:\n            if r[0] == 'node':\n                QR[r[1]] = float(r[2]); PT[r[1]] = float(r[3])\n            elif r[0] == 'reg' and r[3] != '':\n                PS[r[1]] = float(r[3])\n    for i, r in enumerate(N):\n        g = got[r[0]]\n        nt = netL if isl(i) else netG\n        # PDA: шу тугунда талаб бўлса (q_р > 0) олиш элементи яратилади; бошланғич қиймат — PP_PDA_START: «qgot» (дастур натижаси,\n        # мувофиқлик текшируви) ёки «qreq» (тўлиқ талабдан, совуқ старт)\n        qd = (QR.get(r[0], 0.0) if PDA_COLD else g[1]) if PDA else g[1]\n        if g[3] is not None:\n            srcs[id(nt)].append((i, g[3] / 100, r[0]))\n        elif qd > 0 or (PDA and QR.get(r[0], 0.0) > 0):\n            sinks[id(nt)].append((i, qd * rho0 / 3600, r[0]))\n    nsrc = 0\n    for nt in (netL, netG):\n        L = srcs[id(nt)]\n        if L:\n            pp.create_ext_grids(nt, [a for a, _, _ in L], p_bar=[b for _, b, _ in L], t_k=T0, name=[c for _, _, c in L]); nsrc += len(L)\n        L = sinks[id(nt)]\n        if L:\n            pp.create_sinks(nt, [a for a, _, _ in L], mdot_kg_per_s=[b for _, b, _ in L], name=[c for _, _, c in L])\n    RG = []\n    for r in G:\n        x = reg[r[0]]\n        if r[2] not in ix or r[3] not in ix or x[4] or not ((PS.get(r[0], 0) if PDA_COLD else x[1]) > 0):\n            continue\n        RG.append((r[0], ix[r[3]], ix[r[2]], (PS[r[0]] if PDA and PDA_COLD else x[1]) / 100))\n    regL, regG = [], []\n    if RG:\n        sk0 = len(netG.sink)\n        sks = pp.create_sinks(netG, [i for _, _, i, _ in RG], mdot_kg_per_s=[0.0] * len(RG), name=['reg:' + k for k, _, _, _ in RG])\n        for nt, out in ((netL, regL), (netG, regG)):\n            mine = [(j, x) for j, x in enumerate(RG) if (nt is netL) == isl(x[1])]\n            if mine:\n                egs = pp.create_ext_grids(nt, [x[1] for _, x in mine], p_bar=[x[3] for _, x in mine], t_k=T0, name=['reg:' + x[0] for _, x in mine])\n                for (j, x), eg in zip(mine, egs):\n                    out.append((x[0], int(eg), int(sks[j])))\n    TOL = float(os.environ.get('PP_TOL', '1e-8'))\n    kw = dict(mode='hydraulics', max_iter_hyd=int(os.environ.get('PP_ITER', '300')), tol_p=TOL, tol_m=TOL, tol_res=TOL * 100,\n              nonlinear_method=os.environ.get('PP_METHOD', 'automatic'), max_iter_colebrook=200, tolerance_colebrook=1e-10, ambient_temperature=T0, check_connectivity=True)\n    def _solve_norm():\n      LAMF[0] = CL\n      # 19.11.2026: паст босим қисмида таъминот (манба ёки уставкаси берилган ГРП/ШРП) бўлмаса — бу қисм ҳисобланмайди (физик\n      # моделдаги каби: таъминотсиз тугунлар натижасиз қолади). Аввал pandapipes «All nodes are set out of service» билан тўхтарди.\n      runL = bool(PL) and len(netL.ext_grid) > 0\n      if PL and not runL:\n          print('  --norm: паст босим қисмида таъминот йўқ (ГРП/ШРП чиқиш босими берилмаган) — бу қисм ҳисобланмади', file=sys.stderr)\n      if runL:\n          flow(netL, '--norm, паст босим', friction_model=PF_MODEL, **kw)\n          for _, eg, sk in regL:\n              netG.sink.at[sk, 'mdot_kg_per_s'] = max(0.0, -float(netL.res_ext_grid.at[eg, 'mdot_kg_per_s']))\n      LAMF[0] = CM\n      passes, dmax = 0, None\n      # 20.11.2026: фақат паст босимли тармоқ (ўрта/юқори қувур йўқ) — ўрта/юқори қисм ҳисобланмайди (аввал «All nodes are set out\n      # of service» билан тўхтарди)\n      runG = len(PG) > 0 and len(netG.ext_grid) > 0\n      for passes in (range(1, 13) if runG else ()):\n          flow(netG, f'--norm, ўрта/юқори босим, {passes}-ўтиш', friction_model=PF_MODEL, **kw)\n          dmax = 0.0\n          for _, eg, sk in regG:\n              m = max(0.0, -float(netG.res_ext_grid.at[eg, 'mdot_kg_per_s']))\n              dmax = max(dmax, abs(m - float(netG.sink.at[sk, 'mdot_kg_per_s'])))\n              netG.sink.at[sk, 'mdot_kg_per_s'] = m\n          print(f'  {passes}-ўтиш: ГРП юкидаги энг катта ўзгариш {dmax:.3e} кг/с', file=sys.stderr)\n          if dmax \u003c= 1e-10:\n              break\n      return runL, passes, dmax\n    runL, passes, dmax = _solve_norm()\n    pda_it, pda_dq, pda_first = 0, None, None\n    if PDA:\n        fz = lambda s_: 1.0 if s_ >= 1 else (max(0.0, (max(s_, 0.0) + 0.01) ** 0.5 - 0.1) / (1.01 ** 0.5 - 0.1))\n        sk_of = {}\n        for nt in (netL, netG):\n            for k, nm in nt.sink['name'].items():\n                if nm in QR:\n                    sk_of[nm] = (nt, k)\n        eg_of = {}\n        for nt in (netL, netG):\n            for k, nm in nt.ext_grid['name'].items():\n                if str(nm).startswith('reg:'):\n                    eg_of[str(nm)[4:]] = (nt, k)\n        rin = {x[0]: x[2] for x in RG}            # регулятор → кириш тугуни индекси\n        W = float(os.environ.get('PP_PDA_OMEGA', '0.5'))\n        totq = sum(QR.values()) or 1.0\n        for pda_it in range(1, int(os.environ.get('PP_PDA_IT', '400')) + 1):\n            dq = dp = 0.0; dq_at = ''\n            for nm, (nt, k) in sk_of.items():\n                i = ix[nm]; P = float((netL if isl(i) else netG).res_junction.at[i, 'p_bar']) * 100\n                qt = QR[nm] * fz(P / PT[nm]) if PT[nm] > 0 else QR[nm]\n                q0 = float(nt.sink.at[k, 'mdot_kg_per_s']) * 3600 / rho0\n                q1 = q0 + W * (qt - q0)\n                if abs(qt - q0) > dq: dq, dq_at = abs(qt - q0), nm\n                nt.sink.at[k, 'mdot_kg_per_s'] = max(0.0, q1) * rho0 / 3600\n            for rid, (nt, k) in eg_of.items():\n                i = rin[rid]; Pin = float((netL if isl(i) else netG).res_junction.at[i, 'p_bar']) * 100\n                pt_ = min(PS[rid], max(Pin, 0.0)); p0 = float(nt.ext_grid.at[k, 'p_bar']) * 100\n                p1 = p0 + W * (pt_ - p0); dp = max(dp, abs(pt_ - p0))\n                nt.ext_grid.at[k, 'p_bar'] = max(p1, 1e-9) / 100\n            pda_dq = (dq, dp)\n            if pda_first is None: pda_first = (dq, dp)\n            print(f'  PDA {pda_it}: max|Δq| {dq:.3e} m3/soat ({dq_at}), max|ΔPout| {dp:.3e} kPa', file=sys.stderr)\n            if dq \u003c= 1e-9 * totq and dp \u003c= 1e-7:\n                break\n            runL, passes, dmax = _solve_norm()\n    out = [['tur', 'ID', 'qiymat (P — kPa, ortiqcha; Q — norm. m3/soat)'],\n           ['info', 'dastur', f'pandapipes {pp.__version__}'],\n           ['info', 'ishqalanish modeli', 'SP 42-101-2003, (5)-(11) formulalar (pandapipes yechimiga qoʻyilgan)'],\n           ['info', 'model', f'normativ ekvivalent (kod-kod tekshiruvi): past bosim — rho0 (siqilmaydigan), oʻrta/yuqori — mutlaq bosim; lambda x {CL:.6f} (past) / {CM:.6f} (oʻrta/yuqori), Re x {REF[0]:.6f} — SP 42-101 koeffitsientlari 626,1, 1,2687e-4 va 0,0354'],\n           ['info', 'rejim', str(J['regime'])],\n           ['info', 'kirish maʼlumoti', f\"dastur eksporti (tashqi_*.csv), algoritm {J['algo']}\"],\n           ['info', 'chegara shartlari', ('tugunlar talabi q_r va bosim ostonasi P_t, GRP/SHRP ustavkasi — kirish (tashqi_pda.csv); olingan sarf q = q_r·f(P/P_t) va Pout = min(ustavka, Pin) — pandapipes yechimi ustida tashqi iteratsiya (dasturdan olinmagan)' if PDA else 'tugunlar olgan sarf va GRP/SHRP chiqish bosimi — dastur rejimidan; bosim va quvur sarflarini pandapipes oʻzi hisoblagan')],\n           ['info', 'oʻrta/yuqori bosim quvur boʻlaklari', str(SECN)],\n           ['info', 'yaqinlashish aniqligi', str(TOL)]] + ([['info', 'ishqalanish koeffitsienti chegarasi', 'Re chegarasida ±1 % oraliqda tekislangan']] if RETRY[0] else [])\n    nP = 0\n    for i, k in enumerate(ids):\n        if isl(i) and not runL:\n            continue\n        p = (netL if isl(i) else netG).res_junction.at[i, 'p_bar']\n        if np.isfinite(p):\n            out.append(['node', k, f'{p * 100:.9f}']); nP += 1\n    nQ = 0\n    for nt, PX in ((netL, PL if runL else []), (netG, PG)):\n        for e, (pid, *_r) in enumerate(PX):\n            m = nt.res_pipe.at[e, 'mdot_from_kg_per_s']\n            if np.isfinite(m):\n                out.append(['pipe', pid, f'{m * 3600 / rho0:.12g}']); nQ += 1\n    with open(os.path.join(D, 'tashqi_natija_pandapipes_norma.csv'), 'w', encoding='utf-8-sig', newline='') as fo:\n        csv.writer(fo, delimiter=';').writerows(out)\n    # 20.11.2026: манба паст босимли бўлиши ҳам мумкин (фақат паст босимли тармоқ) — иккала қисмдаги манбалар (ГРП эмас) йиғилади\n    sup = 0.0\n    for nt in (netL, netG):\n        if len(nt.ext_grid) and hasattr(nt, 'res_ext_grid'):\n            for k, nm in nt.ext_grid['name'].items():\n                if not str(nm).startswith('reg:'):\n                    sup -= float(nt.res_ext_grid.at[k, 'mdot_kg_per_s']) * 3600 / rho0\n    dem = sum(g[1] for g in got.values() if g[3] is None and g[1] > 0)\n    rep = {'dastur': f'pandapipes {pp.__version__}', 'model': 'normativ ekvivalent (--norm)' + (' + PDA (olish qonuni va regulyator — pandapipes ustida)' if PDA else ''),\n           **({'pda': {'boshlanish': 'qreq' if PDA_COLD else 'qgot (dastur yechimi — muvofiqlik tekshiruvi)', 'iteratsiya': pda_it, 'birinchi_max_dq_m3soat': pda_first[0] if pda_first else None, 'birinchi_max_dPout_kPa': pda_first[1] if pda_first else None, 'oxirgi_max_dq_m3soat': pda_dq[0] if pda_dq else None}} if PDA else {}), 'lambda_kopaytuvchi': {'past': CL, 'orta_yuqori': CM}, 're_kopaytuvchi': REF[0],\n           'sections': SECN, 'rejim': J['regime'], 'tugun': nP, 'quvur': nQ, 'manba': nsrc, 'regulyator_past': len(regL), 'regulyator_orta': len(regG),\n           'manbadan_m3soat': sup, 'olingan_m3soat': dem, 'otishlar': passes, 'oxirgi_ozgarish_kg_s': dmax}\n    json.dump(rep, open(os.path.join(D, 'tashqi_hisobot_norma.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)\n    print(json.dumps(rep, ensure_ascii=False))\n    sys.exit(0)\nSEC = int(os.environ.get('PP_SECTIONS', '20'))                             # ўрта/юқори босим: қувур бўлаклари (ўртача босим аниқлиги)\nnet = pp.create_empty_network('gts', fluid=None)\nfl = Fluid('tabiiy gaz', 'gas', density=FluidPropertyConstant(rho0), viscosity=FluidPropertyConstant(mu),\n           compressibility=FluidPropertyConstant(1.0), der_compressibility=FluidPropertyConstant(0.0),\n           heat_capacity=FluidPropertyConstant(2200.0), molar_mass=FluidPropertyConstant(rho0 * 22.414))\n_add_fluid_to_net(net, fl)\npn = {'паст': 0.03, 'ўрта': 3.0, 'юқори II': 5.0, 'юқори I': 6.0}\npp.create_junctions(net, len(ids), pn_bar=[pn.get(r[3], 1.0) for r in N], tfluid_k=T0, height_m=z, name=ids, index=list(range(len(ids))))\npp.create_pipes_from_parameters(net, [x[1] for x in pipes], [x[2] for x in pipes], length_km=[Lkm(x) for x in pipes], **XI(pipes, [1 if st[x[0]] == 'паст' else SEC for x in pipes]),\n                                inner_diameter_mm=[x[4] for x in pipes], k_mm=[(x[5] or 0.0) * 10 for x in pipes], sections=[1 if st[x[0]] == 'паст' else SEC for x in pipes], name=[x[0] for x in pipes])\n# 19.11.2026: манбалар ва истеъмолчилар бир чақирувда (аввал ҳар бири алоҳида — Гулистон: 4001 та create_sink, вақтнинг ~70 %);\n# тармоқ, индекслар ва тартиб аввалгидек\nSRC = [(i, got[r[0]][3] / 100, r[0]) for i, r in enumerate(N) if got[r[0]][3] is not None]       # манба (ГТС): белгиланган босим\nSNK = [(i, got[r[0]][1] * rho0 / 3600, r[0]) for i, r in enumerate(N) if got[r[0]][3] is None and got[r[0]][1] > 0]\nnsrc = len(SRC)\nif SRC:\n    pp.create_ext_grids(net, [a for a, _, _ in SRC], p_bar=[b for _, b, _ in SRC], t_k=T0, name=[c for _, _, c in SRC])\nif SNK:\n    pp.create_sinks(net, [a for a, _, _ in SNK], mdot_kg_per_s=[b for _, b, _ in SNK], name=[c for _, _, c in SNK])\n# ГРП/ШРП: чиқиш тугуни — белгиланган босим (режимдаги чиқиш босими); у орқали ўтган газ кириш тугунига юк бўлиб\n# қўйилади. Ўтган газ миқдорини pandapipes нинг ўзи топади (чиқишдаги таъминот), шунинг учун ҳисоб пастдан юқорига\n# такрорланади, токи юқори поғонадаги юклар ўзгармай қолгунча (каскад чуқурлиги қадар ўтиш).\nRG = [(r[0], ix[r[3]], ix[r[2]], reg[r[0]][1] / 100) for r in G\n      if r[2] in ix and r[3] in ix and not reg[r[0]][4] and reg[r[0]][1] > 0]\nregs = []\nif RG:\n    egs = pp.create_ext_grids(net, [o for _, o, _, _ in RG], p_bar=[p for _, _, _, p in RG], t_k=T0, name=['reg:' + k for k, _, _, _ in RG])\n    sks = pp.create_sinks(net, [i for _, _, i, _ in RG], mdot_kg_per_s=[0.0] * len(RG), name=['reg:' + k for k, _, _, _ in RG])\n    regs = [(k, int(eg), int(sk)) for (k, _, _, _), eg, sk in zip(RG, egs, sks)]\nnreg = len(regs)\nTOL = float(os.environ.get('PP_TOL', '1e-8'))\npasses, dmax = 0, None\nfor passes in range(1, 13):\n    flow(net, f'{passes}-ўтиш', friction_model=PF_MODEL, mode='hydraulics', max_iter_hyd=int(os.environ.get('PP_ITER', '300')), tol_p=TOL, tol_m=TOL, tol_res=TOL * 100,\n                nonlinear_method=os.environ.get('PP_METHOD', 'automatic'), max_iter_colebrook=200, tolerance_colebrook=1e-10, ambient_temperature=T0, check_connectivity=True)\n    dmax = 0.0\n    for _, eg, sk in regs:\n        m = max(0.0, -float(net.res_ext_grid.at[eg, 'mdot_kg_per_s']))\n        dmax = max(dmax, abs(m - float(net.sink.at[sk, 'mdot_kg_per_s'])))\n        net.sink.at[sk, 'mdot_kg_per_s'] = m\n    print(f'  {passes}-ўтиш: ГРП/ШРП юкидаги энг катта ўзгариш {dmax:.3e} кг/с', file=sys.stderr)\n    if dmax \u003c= 1e-10:\n        break\nback = [k for k, eg, _ in regs if float(net.res_ext_grid.at[eg, 'mdot_kg_per_s']) > 1e-9]\n\nrj, rp = net.res_junction, net.res_pipe\nout = [['tur', 'ID', 'qiymat (P — kPa, ortiqcha; Q — norm. m3/soat)']]\n# ташқи дастур ўзи ҳақида: дастурнинг «Солиштириш» бўлими бу қаторларни ҳисоботга (Илова 10) кўчиради\nout += [['info', 'dastur', f'pandapipes {pp.__version__}'],\n        ['info', 'ishqalanish modeli', 'SP 42-101-2003, (5)-(11) formulalar (pandapipes yechimiga qoʻyilgan)' if FR == 'sp42101' else f'pandapipes: {FR}'],\n        ['info', 'rejim', str(J['regime'])],\n        ['info', 'kirish maʼlumoti', f\"dastur eksporti (tashqi_*.csv), algoritm {J['algo']}\"],\n        ['info', 'chegara shartlari', 'tugunlar olgan sarf va GRP/SHRP chiqish bosimi — dastur rejimidan; bosim va quvur sarflarini pandapipes oʻzi hisoblagan'],\n        ['info', 'oʻrta/yuqori bosim quvur boʻlaklari', str(SEC)],\n        ['info', 'yaqinlashish aniqligi', str(TOL)]] + ([['info', 'ishqalanish koeffitsienti chegarasi', 'Re chegarasida ±1 % oraliqda tekislangan']] if RETRY[0] else [])\nnP = 0\nfor i, k in enumerate(ids):\n    p = rj.at[i, 'p_bar']\n    if np.isfinite(p):\n        out.append(['node', k, f'{p * 100:.9f}']); nP += 1\nnQ = 0\nfor e, (pid, *_r) in enumerate(pipes):\n    m = rp.at[e, 'mdot_from_kg_per_s']\n    if np.isfinite(m):\n        out.append(['pipe', pid, f'{m * 3600 / rho0:.12g}']); nQ += 1\nwith open(os.path.join(D, 'tashqi_natija_pandapipes.csv'), 'w', encoding='utf-8-sig', newline='') as f:\n    csv.writer(f, delimiter=';').writerows(out)\n# ўз-ўзини текшириш: манбадан чиққан газ = тугунлар олган газ\nsup = -float(net.res_ext_grid.mdot_kg_per_s[:nsrc].sum()) * 3600 / rho0\ndem = sum(g[1] for g in got.values() if g[3] is None and g[1] > 0)\nrep = {'dastur': f'pandapipes {pp.__version__}', 'friction_model': 'СП 42-101-2003 (5)–(11)' if FR == 'sp42101' else FR, 'atm_kPa': J['atm_kPa'], 'sections': SEC, 'rejim': J['regime'], 'model_algoritmi': J['algo'],\n       'tugun': nP, 'quvur': nQ, 'manba': nsrc, 'regulyator': nreg, 'manbadan_m3soat': sup, 'olingan_m3soat': dem,\n       'sarf_xato_m3soat': sup - dem, 'gaz': gas, 'locPct': J['locPct'],\n       'otishlar': passes, 'oxirgi_ozgarish_kg_s': dmax, 'teskari_oqimli_regulyator': back,\n       'pmin_kPa': float(np.nanmin(rj.p_bar) * 100), 'manfiy_bosimli_tugun': int((rj.p_bar \u003c 0).sum())}\njson.dump(rep, open(os.path.join(D, 'tashqi_hisobot.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)\nprint(json.dumps(rep, ensure_ascii=False))\n";
 
 return { EXT_PP_PY };
 })();
@@ -33824,6 +33980,7 @@ const __m_rep_method_js = (() => {
 
 
 
+
 function formulasHTML(P, M = null) {
   const mixed = M ? mixedEquipStreets(M) : [];
   return `<p><b>Ҳисобий сарф</b> (СП 42-101): Q<sub>ном</sub> = 1,2·n<sub>4к</sub> + 0,6·n<sub>2к</sub> + 2,5·n<sub>котел</sub> + 2,2·n<sub>колонка</sub>, м³/соат;
@@ -33891,7 +34048,7 @@ function workedHTML(M, R, k, path, P) {
     if (s.e !== null) {
       const p = M.pipes[s.e], rp = R.pipes[s.e], dist = num(p.streetCollapsed) > 1;
       anyDist ||= dist;
-      rows.push([`${esc(p.id)}${dist ? '*' : ''}<br><span class="muted">${esc(M.nodes[path[t - 1].k].name || M.nodes[path[t - 1].k].id)} → ${esc(to.name || to.id)}</span>`, repLen(p.L), nf(num(p.L) * (1 + P.loc / 100), 1), dCell(p), esc(p.mat || '—'),
+      rows.push([`${esc(p.id)}${dist ? '*' : ''}<br><span class="muted">${esc(M.nodes[path[t - 1].k].name || M.nodes[path[t - 1].k].id)} → ${esc(to.name || to.id)}</span>`, repLen(p.L), nf(calcLenOf(p, P.loc, dInOf(p), rp.lam), 1), dCell(p), esc(p.mat || '—'),
         nf(Math.abs(rp.Q), 2), c(Math.round(rp.Re)), nf(rp.lam, 4), c(fmtDeltaU(rp.dP, R.nodes[path[t - 1].k].P)), `${fmtPU(tr.P)}`]);
       if (!dist) { const x = { p, rp, from: R.nodes[path[t - 1].k], to: tr }; if (rp.stage === 'low') lastLow = x; else lastHi = x; }
     } else if (s.r !== null) {
@@ -33906,8 +34063,8 @@ function workedHTML(M, R, k, path, P) {
   // 3-қадам: сарфи ўзгармайдиган охирги қувур — формулага сонлар қўйилган (паст босим — (8), ўрта/юқори — (9))
   const last = lastLow || lastHi;
   if (last && last.rp.stage !== 'low') {
-    const { p, rp, from, to } = last, dcm = dInOf(p) / 10, Q = Math.abs(rp.Q), Lp = num(p.L) * (1 + P.loc / 100);
-    const d2 = pipeResistance(num(p.L), dInOf(p), P.rho, P.loc, rp.stage) * rp.lam * Q * Q;
+    const { p, rp, from, to } = last, dcm = dInOf(p) / 10, Q = Math.abs(rp.Q), Lp = calcLenOf(p, P.loc, dInOf(p), rp.lam);
+    const d2 = pipeResistance(Lp, dInOf(p), P.rho, 0, rp.stage) * rp.lam * Q * Q;
     const atmL = (R?.atm?.mpa > 0 ? R.atm.mpa : resolveAtmLocal(M).mpa);   // P_atm_local
     const pa = from.P / 1000 + atmL;
     const pe = pressureOfPotential(potentialOfPressure(from.P, rp.stage, atmL) - d2, rp.stage, atmL) / 1000;
@@ -33922,7 +34079,7 @@ function workedHTML(M, R, k, path, P) {
       `<p class="formula">P<sub>о</sub> = √(P<sub>б,абс</sub>² − ${nf(d2, 8)}) − P<sub>atm_local</sub> = √(${nf(pa, 6)}² − ${nf(d2, 8)}) − ${c(atmL)} = ${nf(pe, 6)} МПа = ${kg(pe)} кгс/см²</p>`,
       `<p>Дастур ҳисоби: P охирида = ${c(fmtPressure(to.P, { unit: 'kgf' }).text)} кгс/см²${Math.abs(to.P - pe * 1000) <= 0.05 ? ' — формула билан бир хил' : ` (фарқ ${c(fmtDeltaU(Math.abs(to.P - pe * 1000), to.P))})`}.</p>`);
   } else if (last) {
-    const { p, rp, from, to } = last, dcm = dInOf(p) / 10, Q = Math.abs(rp.Q), Re = rp.Re, Lp = num(p.L) * (1 + P.loc / 100);
+    const { p, rp, from, to } = last, dcm = dInOf(p) / 10, Q = Math.abs(rp.Q), Re = rp.Re, Lp = calcLenOf(p, P.loc, dInOf(p), rp.lam);
     const nk = (isNum(P.nk) && num(P.nk) > 0 ? num(P.nk) : 1) * (isNum(p.kn) && num(p.kn) > 0 ? num(p.kn) : 1), nr = roughnessOfPipe(p, P);
     const smooth = Re * nr * nk / dcm;
     const RsLim = nr * nk > 0 ? 23 / (nr * nk / dcm) : Infinity;
@@ -33934,11 +34091,11 @@ function workedHTML(M, R, k, path, P) {
           : zKey === 'roughMax'
             ? `Re·n·k<sub>n</sub>/d = ${nf(smooth, 1)} ≥ 23 (Rs ≈ ${c(Math.round(RsLim))} &gt; 10⁵) — max((10);(11)) = ${nf(rp.lam, 4)} (λ узлуксиз)`
             : `Re·n·k<sub>n</sub>/d = ${nf(smooth, 1)} ≥ 23 — девор ғадир-будур: λ = ${FXC.alt}·(n·k<sub>n</sub>/d + ${FXC.altRe}/Re)<sup>${FXC.exp}</sup> = ${FXC.alt}·(${c(nr)}·${c(nk)}/${c(dcm)} + ${FXC.altRe}/${c(Math.round(Re))})<sup>${FXC.exp}</sup> = ${nf(rp.lam, 4)}`;
-    const dPa = pipeResistance(num(p.L), dInOf(p), P.rho, P.loc, 'low') * rp.lam * Q * Q;
+    const dPa = pipeResistance(Lp, dInOf(p), P.rho, 0, 'low') * rp.lam * Q * Q;
     // этап 2, п. 1: (8) формула СИ да (Па) — манбадаги ёзув; натижа сатҳ бирлигида (кгс/см² ёки мм сув уст.)
     const uk = pressureUnitKey(from.P), uu = pressureUnit(from.P), pu = x => c(fmtPressure(x, { unit: uk }).text);
     const du = x => c(fmtDeltaP(x, from.P).text);
-    out.push(`<p><b>3-қадам. «${esc(p.id)}» қувуридаги босим йўқотилиши</b> (паст босим; d = ${c(dcm)} см, L′ = L·(1 + ${c(P.loc)}/100) = ${nf(Lp, 1)} м, ν = ${c(P.nu)}·10⁻⁶ м²/с, ρ = ${c(P.rho)} кг/м³, n = ${c(nr)} см — ${isPE(p.mat) ? 'ПЭ' : 'пўлат'}):</p>`,
+    out.push(`<p><b>3-қадам. «${esc(p.id)}» қувуридаги босим йўқотилиши</b> (паст босим; d = ${c(dcm)} см, L′ = ${pipeXi(p) > 0 ? `L + d/(100·λ)·Σξ (Σξ = ${c(pipeXi(p))}; ШНҚ 2.04.08-22, (12))` : `L·(1 + ${c(P.loc)}/100)`} = ${nf(Lp, 1)} м, ν = ${c(P.nu)}·10⁻⁶ м²/с, ρ = ${c(P.rho)} кг/м³, n = ${c(nr)} см — ${isPE(p.mat) ? 'ПЭ' : 'пўлат'}):</p>`,
       `<p class="formula">(3): Re = ${FXC.reK}·Q/(d·ν) = ${FXC.reK}·${nf(Q, 2)}/(${c(dcm)}·${c(P.nu)}·10⁻⁶) = ${c(Math.round(Re))}</p>`,
       `<p class="formula">(4)–(6): ${lamTxt}</p>`,
       `<p class="formula">(8): ΔP = ${FXC.low}·λ·Q²·ρ·L′/d⁵ = ${FXC.low}·${nf(rp.lam, 4)}·${nf(Q, 2)}²·${c(P.rho)}·${nf(Lp, 1)}/${c(dcm)}⁵ = ${nf(dPa, 1)} Па = ${du(dPa / 1000)} ${uu}</p>`,
@@ -33997,7 +34154,7 @@ function lossEquationsHTML(M, R) {
   const mpa = kpa => (kpa / 1000).toFixed(3).replace('.', ',');
   const range = { low: `≤ ${mpa(5)} МПа`, mid: `${mpa(5)} … ${mpa(300)} МПа`, high2: `${mpa(300)} … ${mpa(600)} МПа`, high1: `${mpa(600)} … ${mpa(1200)} МПа` };
   const EQ_LOW = `ΔP = P<sub>н</sub> − P<sub>к</sub> = ${FXC.low}·λ·Q²·ρ·l/d⁵`, EQ_SQ = `P<sub>н</sub>² − P<sub>к</sub>² = ${FXC.mid}·λ·Q²·ρ·l/d⁵`;
-  const COMMON = 'Q — м³/соат (0 °C, 101,325 кПа); ρ — кг/м³; l = L·(1 + loc/100) — м; d — ҳисобий ички диаметр, см';
+  const COMMON = `Q — м³/соат (0 °C, 101,325 кПа); ρ — кг/м³; l = L·(1 + loc/100) — м${xiTail(M, 'l')}; d — ҳисобий ички диаметр, см`;
   const rows = X.map(x => x.stage === 'low'
     ? [`${STAGE_NAME.low} (${range.low})`, `${EQ_LOW} <span class="muted">— ${ref('sp')}, (4) / ${ref('shnq')}, (4)</span>`,
       `ΔP, P — Па, ортиқча босим (1 кгс/см² = 98 066,5 Па; 1 мм сув уст. = 9,80665 Па); ${COMMON}`]
@@ -34348,12 +34505,13 @@ function localResistanceHTML(M, R) {
   const ff = (x, d = 0) => (Number(x) || 0).toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }).replace(/ /g, ' ');
   const dpU = (kpa, st) => (st === 'low' ? `${nf(kpa * 1000 / PA_PER_MMH2O, 1)} мм сув уст.` : `${nf(kpa / KPA_PER_KGF, 4)} кгс/см²`);
   const share = X.loc > 0 ? X.loc / (100 + X.loc) * 100 : 0;
+  const sumLp = xiTail(M) ? M.pipes.reduce((u, p, e) => (R.pipes[e]?.active && !isArmature(p) ? u + calcLenOf(p, X.loc, dInOf(p), R.pipes[e].lam) : u), 0) : X.tot.L * (1 + X.loc / 100);
   const lowNoTee = X.branches.filter(b => b.stage === 'low').every(b => b.tees === 0);
   const rows = X.branches.map(b => [`${esc(STAGE_NAME[b.stage] || b.stage)}: ${esc(b.from)} → ${esc(b.to)}${b.toName ? ` <span class="muted">(${esc(b.toName)})</span>` : ''}`, String(b.n), `${nf(b.L / 1000, 2)} / ${nf(b.Lp / 1000, 2)}`,
     dpU(b.dP, b.stage), dpU(b.dPloc, b.stage), `${b.tees} / ${b.red} / ${b.arm}`, b.v !== null ? nf(b.v, 2) : (b.v0 !== null ? nf(b.v0, 2) : '—'), b.zEq !== null ? nf(b.zEq, 1) : '—', b.zPer !== null ? nf(b.zPer, 1) : '—']);
   const S = X.sens, dp = (a, b) => (a > 0 ? `${b < a ? '−' : '+'}${nf(Math.abs(b - a) / a * 100, 1)} %` : '');
   return `<h3>Маҳаллий қаршиликлар: узунликка қўшимча ва асосий тармоқлар мезони</h3>
-    <p>Қабул қилинган: L′ = L·(1 + loc/100), loc = ${c(X.loc)} % — барча участкаларга бир хил (${ref('shnq')}, 39-банд / ${ref('sp')}, 3.30-банд: 5–10 %); ΣL = ${nf(X.tot.L / 1000, 2)} км → ΣL′ = ${nf(X.tot.L * (1 + X.loc / 100) / 1000, 2)} км. Ҳар бир участкада ишқаланиш билан ҳисобланган ΔP нинг ${nf(share, 1)} % и (loc/(100 + loc)) — шу қўшимча. Арматура (кран, задвижка) ζ билан алоҳида элемент сифатида киритилиши мумкин (ТЗ §4.3) — бу ҳисобда ${ff(X.tot.arm)} та; бир участкада иккала усул аралашса, дастур огоҳлантиради.</p>
+    <p>Қабул қилинган: L′ = L·(1 + loc/100), loc = ${c(X.loc)} % — ${xiTail(M) ? 'Σξ киритилмаган' : 'барча'} участкаларга бир хил (${ref('shnq')}, 39-банд / ${ref('sp')}, 3.30-банд: 5–10 %)${xiTail(M)}; ΣL = ${nf(X.tot.L / 1000, 2)} км → ΣL′ = ${nf(sumLp / 1000, 2)} км. ${xiTail(M) ? 'Σξ киритилмаган ҳар' : 'Ҳар'} бир участкада ишқаланиш билан ҳисобланган ΔP нинг ${nf(share, 1)} % и (loc/(100 + loc)) — шу қўшимча. Арматура (кран, задвижка) ζ билан алоҳида элемент сифатида киритилиши мумкин (ТЗ §4.3) — бу ҳисобда ${ff(X.tot.arm)} та; бир участкада иккала усул аралашса, дастур огоҳлантиради.</p>
     <p>Мезон — асосий тармоқлар: ҳар бир ишлаётган поғонанинг манбадан (ГТС ёки ГРП чиқиши) энг паст босимли нуқтасигача йўли — ўрта ва юқори босимнинг барчаси ҳамда паст босимнинг босим йўқотиши энг катта ${X.branches.filter(b => b.stage === 'low').length} таси (жами ${X.nLowAll} та паст босимли поғонадан). Ҳар бир тармоқ учун моделдаги маҳаллий қаршиликлар (тройник — 3 ва ундан ортиқ қувур туташган тугун, диаметр ўтиши, арматура) саналади ва ${c(X.loc)} % қўшимча бош участканинг тезлик босимида ифодаланади: Σζ<sub>э</sub> = ΔP<sub>қўшимча</sub>/(ρ·v²/2). v — қувурлар реестри билан бир хил (pipeResults): ўрта/юқорида v = v₀·P₀/P<sub>абс</sub>${isNum(M.params?.tGas) ? `·T/T₀ (t<sub>газ</sub> = ${c(M.params.tGas)} °C)` : ' (газ ҳарорати берилмаган — T = T₀)'}, P<sub>абс</sub> = (P<sub>а</sub>+P<sub>б</sub>)/2 + P<sub>атм</sub>; ўрта/юқорида ρ·v² = ρ₀·v₀²·P₀/P<sub>абс</sub>${isNum(M.params?.tGas) ? '·T/T₀' : ''}. Агар тармоқдаги ҳақиқий маҳаллий қаршиликлар йиғиндиси Σζ<sub>э</sub> дан катта бўлса (арматура кўп тугунлар), ${c(X.loc)} % етарли эмас — бундай тугунлар учун арматура ζ билан алоҳида киритилади.</p>
     ${table(['Поғона: асосий тармоқ (манба → энг паст нуқта)', 'Участкалар', 'L / L′, км', 'ΔP тармоқда', `шундан ${c(X.loc)} % қўшимча`, 'Тройник / ўтиш / арматура', 'v иш шароитида, м/с', 'Σζ<sub>э</sub>', 'Σζ<sub>э</sub> битта қаршиликка'], rows, 'num wide', 'Асосий тармоқлар бўйича маҳаллий қаршиликлар')}
     <p>${X.tot.arm === 0 ? 'Моделда арматура ζ билан киритилмаган' : `Моделда ${ff(X.tot.arm)} та арматура ζ билан ҳисобланган`}${lowNoTee ? '; паст босимли кўчалар — тармоқланишсиз занжир (кўча блоки; бир кўча учун катта кварталлар — магистрал + параллел тармоқлар, фараз Илова 4 да), шунинг учун кўча бўйидаги тройник ва бурилишлар схемада йўқ — уларни узунлик қўшимчаси қоплайди' : ''}. Кран қудуқлари, ГРП кириш/чиқиш узеллари каби арматура кўп тугунларни алоҳида ҳисоблаш учун уларнинг ζ қийматлари (ижро чизмаси ёки инвентаризация) керак.${S ? ` Сезгирлик (тўлиқ қайта ҳисоб${R?.scen?.variant && R?.autoChanges?.length ? ', 6-режим таклиф диаметрлари билан' : ''}): k = ${c(X.loc / 100)} (асос) ва k = ${c(S.loc2 / 100)} (ШНҚ 39-банд оралиғининг ${S.loc2 < X.loc ? 'пастки' : 'юқори'} чеккаси): етишмовчилик ${ff(S.short, 1)} → ${ff(S.short2, 1)} м³/соат (${dp(S.short, S.short2)}), паст босимда меъёрда хонадонлар ${ff(S.nOk)} → ${ff(S.nOk2)}, қониқарсиз ${ff(S.nBad)} → ${ff(S.nBad2)}${X.loc >= 10 ? `; ${c(X.loc)} % — норманинг юқори чегараси, хавфсиз томонга` : ''}.` : ''}</p>`;
@@ -36180,9 +36338,10 @@ const __m_rep_audit_js = (() => {
 
 
 
+
 const AUDIT_C = Object.freeze({ low: 626.1, sq: 1.2687e-4, Pbase: 0.101325 }); // Pbase — фақат P_atm_local номаълум режимда (QUESTIONS F-02)
-function auditDphi(Lm, dmm, rho, locPct, lam, Q, stage) {
-  const l = Number(Lm) * (1 + (Number(locPct) || 0) / 100), d = Number(dmm) / 10;
+function auditDphi(Lm, dmm, rho, locPct, lam, Q, stage, xi = 0) {
+  const d = Number(dmm) / 10, l = xi > 0 && lam > 0 ? Number(Lm) + d / (100 * lam) * xi : Number(Lm) * (1 + (Number(locPct) || 0) / 100);   // Σξ — ШНҚ (12)
   return (stage === 'low' ? AUDIT_C.low : AUDIT_C.sq) * lam * Q * Q * rho * l / Math.pow(d, 5);
 }
 function auditPhi(PkPa, stage, Patm = AUDIT_C.Pbase) {
@@ -36266,7 +36425,7 @@ function reportAudit(M, results, { davr = null } = {}) {
       const dphiE = e => { // e бўйича from→to йўналишда Δφ (тенгламадан), ёки null — текширувга яроқсиз
         const p = M.pipes[e], r = R.pipes[e];
         if (isArmature(p) || !isNum(r.lam) || !(num(p.L) > 0) || jset.has(String(p.id))) return null;
-        return Math.sign(num(r.Q)) * auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(r.lam), num(r.Q), r.stage);
+        return Math.sign(num(r.Q)) * auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(r.lam), num(r.Q), r.stage, num(p.xi));
       };
       (M.pipes || []).forEach((p, e) => {
         const r = R.pipes?.[e];
@@ -36333,7 +36492,7 @@ function reportAudit(M, results, { davr = null } = {}) {
           if (x && isNum(x.lamL) && isNum(x.lamR) && i !== undefined && j !== undefined) {
             const zl = !!off && r.stage === 'low', oi = zl ? off[i] : 0, oj = zl ? off[j] : 0;
             const lhs = Math.abs((auditPhi(num(R.nodes[i].P), r.stage, AUDIT_PATM) - oi) - (auditPhi(num(R.nodes[j].P), r.stage, AUDIT_PATM) - oj));
-            const a1 = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(x.lamL), Q, r.stage), a2 = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(x.lamR), Q, r.stage);
+            const a1 = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(x.lamL), Q, r.stage, num(p.xi)), a2 = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(x.lamR), Q, r.stage, num(p.xi));
             const lo = Math.min(a1, a2) * (1 - TA.lambda_jump_margin), hi = Math.max(a1, a2) * (1 + TA.lambda_jump_margin);
             if (lhs >= lo && lhs <= hi) jumpIn++; else { jumpOut++; if (jumpOutIds.length < 6) jumpOutIds.push(String(p.id)); }
           } else jumpOut++;
@@ -36343,7 +36502,7 @@ function reportAudit(M, results, { davr = null } = {}) {
         const Pi = num(R.nodes[i].P), Pj = num(R.nodes[j].P), Phi = Math.max(Pi, Pj), Plo = Math.min(Pi, Pj);
         const zl = !!off && r.stage === 'low', oi = zl ? off[i] : 0, oj = zl ? off[j] : 0;
         const lhs = Math.abs((auditPhi(Pi, r.stage, AUDIT_PATM) - oi) - (auditPhi(Pj, r.stage, AUDIT_PATM) - oj));
-        const rhs = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(r.lam), Q, r.stage);
+        const rhs = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(r.lam), Q, r.stage, num(p.xi));
         // босим бирлигида: қайта ҳисобланган босим йўқотиши ва решателники (кПа); баландлик тузатмаси бўлса — ишқаланиш йўқотиши (потенциаллар фарқи)
         const dPl = zl ? lhs / 1000 : Phi - Plo, dPr = auditDropKpa(Phi, rhs, r.stage, AUDIT_PATM);
         n++; byStage[r.stage] = (byStage[r.stage] || 0) + 1;
@@ -36387,7 +36546,7 @@ function reportAudit(M, results, { davr = null } = {}) {
         if (i === undefined || j === undefined || !(Math.abs(Q) > floor)) return;
         const Pi = num(R.nodes[i].P), Pj = num(R.nodes[j].P);
         if (Math.abs(Pi - Pj) < 1e-6) { tiny++; return; }            // < 0,001 Па: double аниқлиги («А» даги каби)
-        const rhs = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(r.lam), Q, r.stage);
+        const rhs = auditDphi(num(p.L), dOf(R, p), P.rho, P.loc, num(r.lam), Q, r.stage, num(p.xi));
         const lhsA = Math.abs(auditPhi(Pi, r.stage, AUDIT_PATM) - auditPhi(Pj, r.stage, AUDIT_PATM));
         const lhsG = Math.abs((Pi / 1000) ** 2 - (Pj / 1000) ** 2);
         const dA = rel(lhsA, rhs), dG = rel(lhsG, rhs);
@@ -36499,7 +36658,7 @@ function reportAudit(M, results, { davr = null } = {}) {
         if (!live_(r) || i === undefined || j === undefined || i === j) return;
         let dphi = null;
         if (!isArmature(p) && isNum(r.lam) && num(p.L) > 0 && !jset.has(String(p.id))) {
-          const Q = num(r.Q), K = pipeResistance(num(p.L), dOf(R, p), P.rho, P.loc, r.stage);
+          const Q = num(r.Q), K = pipeResistance(calcLenOf(p, P.loc, dOf(R, p), num(r.lam)), dOf(R, p), P.rho, 0, r.stage);
           dphi = Math.sign(Q) * K * num(r.lam) * Q * Q;
         }
         E.push({ i, j, dphi, id: String(p.id) });
@@ -36931,6 +37090,7 @@ const { reconEffect, reconGroupTotal } = __m_recon_effect_js;
 const __m_rep_final_js = (() => {
 // rep_final.js — ҳисобот: якуний таклиф, босқичлар, алмаштириш рўйхати.
 // report.js дан сўзма-сўз кўчирилган (мустақил текширув: «report.js — 7 800 қаторли монолит»); мантиқ ўзгармаган.
+
 
 
 
@@ -37454,7 +37614,7 @@ function replaceListHTML(M, R1, R6) {
       const p = M.pipes[e], r = R1.pipes?.[e];
       if (!r || !Number.isFinite(r.Q) || !(num(p.L) > 0)) return null;
       const stage = r.stage || 'low', kn = pipeKn(p, M.params, true);   // dNew — янги қувур
-      const dphi = Math.abs(dphiOfQ(pipeHyd(num(p.L), dNew, p.mat, stage, M.params, kn, null, r.zt ?? 1), Math.abs(r.Q)));
+      const dphi = Math.abs(dphiOfQ(pipeHyd(num(p.L), dNew, p.mat, stage, M.params, kn, null, r.zt ?? 1, pipeXi(p)), Math.abs(r.Q)));
       if (stage === 'low') { s += dphi / 1000; continue; }
       const up = R1.nodes?.[nIx.get(String(r.Q >= 0 ? p.from : p.to))];
       if (!up || !Number.isFinite(up.P)) return null;
@@ -37573,6 +37733,7 @@ const __m_rep_annex_js = (() => {
 
 
 
+
 const STD_RHO = GAS_RHO_3018, STD_NU = GAS_NU_3018;
 const nearVal = (a, b) => Number.isFinite(Number(a)) && Math.abs(Number(a) - b) < 1e-9;
 function gasConstBasis(params) {
@@ -37607,7 +37768,7 @@ function acceptedValuesHTML(M) {
     ['Сиқилувчанлик Z ва газ ҳарорати', `${P.ztMode === 'pipe' && isNum(P.tGas) ? '(3) формулага ўрта/юқори босимда участкалар бўйича Z(P, T)·T/T₀ кўпайтувчиси киритилган (ихтиёрий режим)' : '(3) формулада Z·T/T₀ = 1 (идеал газ, T = T₀)'}${isNum(P.tGas) ? `; газ ҳарорати ${c2(P.tGas)} °C` : '; газ ҳарорати ўлчанмаган'}. Z(P<sub>ўрт</sub>, T) ва ҳарорат таъсири 4-бўлимда тўлиқ қайта ҳисоб билан баҳоланган`, 'ОНТП 51-1-85 (Z); 2025 йил газ паспорти берилмаган'],
     ['Газ зичлиги ρ', `${c2(P.rho)} кг/м³`, gasConstSourceHTML(P, 'rho')],
     ['Кинематик қовушоқлик ν', `${c2(P.nu)}·10⁻⁶ м²/с (параметр nu = ${c2(P.nu)} × 10⁻⁶). 14,3·10⁻⁵ м²/с қовушоқлик сифатида ишлатилмайди`, gasConstSourceHTML(P, 'nu')],
-    ['Маҳаллий қаршиликлар k', `k = ${c2(num(P.loc) / 100)} (${c2(P.loc)} %; L′ = L·(1 + k))`, `ТТ F-09: ${ref('shnq')}, 39-банд — ҳисобий узунликни 5–10 % ошириш (${ref('sp')}, 3.30). Қўлланиш соҳаси: барча поғоналар (паст, ўрта, юқори) ва барча участкалар учун бир хил k (ички пўлат/ПЭ тармоқлар учун алоҳида k киритилмаган); ζ билан берилган арматурага қўлланмайди. Сезгирлик k = 0,05 ва 0,10 — «Маҳаллий қаршиликлар» бўлимида (тўлиқ қайта ҳисоб). Тури: NORMATIVE (оралиқ), танлов — ҳисоб параметри`],
+    ['Маҳаллий қаршиликлар k', `k = ${c2(num(P.loc) / 100)} (${c2(P.loc)} %; L′ = L·(1 + k)${xiTail(M)})`, `ТТ F-09: ${ref('shnq')}, 39-банд — ҳисобий узунликни 5–10 % ошириш (${ref('sp')}, 3.30). Қўлланиш соҳаси: барча поғоналар (паст, ўрта, юқори) ва ${xiTail(M) ? 'Σξ киритилмаган' : 'барча'} участкалар учун бир хил k (ички пўлат/ПЭ тармоқлар учун алоҳида k киритилмаган); ζ билан берилган арматурага қўлланмайди. Сезгирлик k = 0,05 ва 0,10 — «Маҳаллий қаршиликлар» бўлимида (тўлиқ қайта ҳисоб). Тури: NORMATIVE (оралиқ), танлов — ҳисоб параметри`],
     ['Ички ғадир-будурлик n', `пўлат — ${c2(nSteelOf(P))} см${nSteelOf(P) >= ROUGHNESS_CM.steelUsed ? ' — қувур ҳолати (ётқизилган йили, коррозия) берилмаган, фойдаланишдаги пўлат ҳисобий чегара сифатида (буюртмачи техник топшириғи, 09.11.2026); янги пўлат (0,01 см) билан жуфт ҳисоб — «Ғадир-будурлик ва λ» бўлимида' : ''}. ПЭ — ${c2(ROUGHNESS_CM.pe)} см; k<sub>n</sub> = ${c2(P.nk ?? 1)}`, `${ref('sp')}, 3.28-банд; ШНҚ 2.04.08-22, 37-банд: янги пўлат 0,01 см, ишлаётган пўлат 0,1 см, ПЭ 0,0007 см`],
     ['Меъёрий босим (паст босим)', `«яхши» ≥ ${fmtPU(P.norms.low.exc)}, паст, лекин рухсат этилган ≥ ${fmtPU(P.norms.low.sat)}, қониқарсиз — ундан паст${num(P.norms.low.max) > 0 ? `; максимал ${fmtPU(num(P.norms.low.max))}` : ''}`, `${LOW_BAND_SRC}; ҳисоб параметри («Созламалар»)`],
     ['Рухсат этилган тезлик (паст босим)', `${c2(P.vmax.low)} м/с (47-банд — ер усти ва ички қувурлар учун; дастурда барча участкаларда — консерватив)`, `${ref('shnq')}, 47-банд; ${ref('sp')}, 3.38-банд`],
@@ -37630,6 +37791,7 @@ function acceptedValuesHTML(M) {
     ['Суткада газдан фойдаланиш соати', isNum(P.norm?.hours) ? `${c2(num(P.norm.hours))} соат/сутка — давр ҳажмининг сценарий параметри, ўлчанган иш вақти эмас` : '<span class="red">киритилмаган</span>', `K<sub>max</sub> = 1/${isNum(P.norm?.kmax) ? c2(num(P.norm.kmax)) : '—'} фақат ҳисобий соатлик сарф учун; ${isNum(P.norm?.kmax) ? c2(num(P.norm.kmax)) : '—'}/365 бу соатга тенглаштирилмайди. Ўтказувчанлик текшируви — 24 соат/сутка (ойма-ой «модель ↔ ўлчов»)`],
     ['Ҳаво зичлиги ρ<sub>ҳаво</sub>', `${c2(P.rhoAir ?? 1.293)} кг/м³`, 'баландлик тузатмаси учун (паст босим): ΔP<sub>h</sub> = g·(ρ<sub>ҳаво</sub> − ρ<sub>газ</sub>)·Δz — ҳисоб параметри'],
     ['Баландлик белгилари Z', (() => { const zs = (M.nodes || []).filter(n => isNum(n.z) || isNum(n.Z)).map(n => (isNum(n.z) ? Number(n.z) : Number(n.Z))), z = zs.length, same = z > 1 && Math.max(...zs) - Math.min(...zs) < 1e-9; return z ? (same ? `${z} та тугунда киритилган, лекин ҳаммасида бир хил (${zs[0]} м) — Δz = 0, гидростатик тузатма ҳамма жойда нол (тузатма формуласи ишлайди, баландлик фарқи йўқ; ҳақиқий белгилар — съёмка бўйича)` : `${z} та тугунда киритилган — баландлик тузатмаси ҳисобга олинган`) : '<span class="red">киритилмаган — баландлик тузатмаси ҳисобга олинмади; паст босим натижалари шу жиҳатдан шартли</span>'; })(), 'ТЗ 13.1-банд; белгилар «Тугунлар» варағидан. Белги йўқ бўлса тузатма қўлланмайди (нол деб олинмайди — ҳисобланмаган). ' + (() => { const dp = G_STD * ((isNum(P.rhoAir) ? num(P.rhoAir) : 1.293) - (num(P.rho) || 0.73)) * 10; return `10 м фарқ паст босимни ≈ ${c2((dp / 1000 / KPA_PER_MMH2O).toFixed(1))} мм сув уст. (${c2(dp.toFixed(1))} Па) ўзгартиради (ρ<sub>газ</sub> = ${c2(Math.round((num(P.rho) || 0.73) * 1e4) / 1e4)} кг/м³ да)`; })()],
+    ...((M.pipes || []).some(p => pipeXi(p) > 0) ? [['Σξ киритилган қувурлар', `${(M.pipes || []).filter(p => pipeXi(p) > 0).length} та қувурда L′ = L + d/(100·λ)·Σξ; уларда фоизли қўшимча ишлатилмаган`, `${ref('shnq')}, (12) формула`]] : []),
     ['Арматура (маҳаллий қаршилик ζ)', (() => { const a = (M.pipes || []).filter(p => num(p.zeta) > 0 || (isArmature(p) && num(p.kv) > 0)).length; return a ? `${a} та элементда ζ (ёки паспорт Kv) киритилган — алоҳида ҳисобга олинган` : `алоҳида киритилмаган; маҳаллий қаршиликлар умумий ${c2(P.loc)} % қўшимча билан ҳисобга олинган`; })(), `${ref('sp')}, 3.30-банд`],
     // «етказилган / олинган газ» ва барча етишмовчиликлар шу қонунга боғлиқ — формула ва P_t очиқ берилади (engine.js
     // demand: ε = 0,01 — s → 0 да ҳосила чекли бўлиши учун силлиқлаш; Ньютон шу ҳосилани ишлатади)
@@ -37956,6 +38118,7 @@ const { gasConstBasis, acceptedValuesHTML, countLinkHTML, monthCapacityHTML, set
 const __m_rep_score_js = (() => {
 // rep_score.js — ўз-ўзини баҳолаш (reviewScore), ташқи солиштирма изоҳи, ИИ пакети.
 // report.js дан сўзма-сўз кўчирилган (мустақил текширув: «report.js — 7 800 қаторли монолит»); мантиқ ўзгармаган.
+
 
 
 
@@ -38966,7 +39129,7 @@ function wolframChecks(M, results, { perStage = 2, digits = 12 } = {}) {
   });
   for (const st of STAGES) {
     for (const c of cand.filter(x => x.r.stage === st).sort((a, b) => b.dP - a.dP).slice(0, perStage)) {
-      const { p, r } = c, dmm = dOf(p), dcm = dmm / 10, Q = Math.abs(num(r.Q)), Re = num(r.Re), lam = num(r.lam), Lp = num(p.L) * (1 + loc / 100);
+      const { p, r } = c, dmm = dOf(p), dcm = dmm / 10, Q = Math.abs(num(r.Q)), Re = num(r.Re), lam = num(r.lam), Lp = calcLenOf(p, loc, dmm, lam);
       // оқим йўналиши: юқори босимли учдан пастига
       const up = c.Pi >= c.Pj ? c.i : c.j, dn = up === c.i ? c.j : c.i, Pu = num(R.nodes[up].P), Pd = num(R.nodes[dn].P);
       const grp = (STAGE_NAME[st] || st) + ' босим, участка ' + p.id + ' (D_ич ' + String(Math.round(dmm * 10) / 10).replace('.', ',') + ' мм, L ' + Math.round(num(p.L)) + ' м)';
@@ -43781,6 +43944,7 @@ const __m_transient_js = (() => {
 
 
 
+
 const G_ACC = G_STD;
 const T_N = 273.15, P_N = 101325;               // нормал шароит (м³ — 0 °C, 101,325 кПа)
 const isN = v => v !== '' && v !== null && v !== undefined && Number.isFinite(Number(v));
@@ -43831,7 +43995,7 @@ function buildTransientNet(M, R, { dxMax = 200 } = {}) {
     const L = nm(p.L), Dm = (variant && dProp > 0 ? dProp : dCalc > 0 ? dCalc : nm(p.d)) / 1000;
     const planned = rp.active === false && /таклиф|taklif|proposed/i.test(String(p.status || ''));
     if (a === undefined || b === undefined || !(L > 0) || !(Dm > 0) || planned) { pipeSegs.push(null); return; }
-    const A = Math.PI * Dm * Dm / 4, lam = isN(rp.lam) && nm(rp.lam) > 0 ? nm(rp.lam) : 0.03;
+    const A = Math.PI * Dm * Dm / 4, lam = isN(rp.lam) && nm(rp.lam) > 0 ? nm(rp.lam) + pipeXi(p) * Dm / L : 0.03;   // Σξ: λ + ξ·D/L
     const ns = Math.max(1, Math.ceil(L / dxMax)), dx = L / ns;
     const za = pts[a].z, zb = pts[b].z, sin = za !== null && zb !== null ? (zb - za) / L : 0;
     const Pa = pts[a].P0, Pb = pts[b].P0;
@@ -44182,7 +44346,7 @@ function* explicitGen(M, R, sched = {}, o = {}) {
   const P = [...Pn], vol = [...V], segs = [], firstSeg = [];
   M.pipes.forEach((p, e) => {
     const a = idx.get(String(p.from)), b = idx.get(String(p.to)), L = nm(p.L), D = nm(p.d) / 1000, A = Math.PI * D * D / 4;
-    const lam0 = nm(R.pipes[e]?.lam) || 0.03, ns = Math.max(2, Math.ceil(L / dxMax)), dx = L / ns, m0 = (nm(R.pipes[e]?.Q) || 0) * gp.rhoN / 3600;
+    const lam0 = (nm(R.pipes[e]?.lam) || 0.03) + (pipeXi(p) > 0 ? pipeXi(p) * D / L : 0), ns = Math.max(2, Math.ceil(L / dxMax)), dx = L / ns, m0 = (nm(R.pipes[e]?.Q) || 0) * gp.rhoN / 3600;
     const lam = lamEquiv(lam0, L, D, A, Pn[a], Pn[b], 0, m0, c2, nm(R.pipes[e]?.Q) || 0).lam;
     let prev = a; firstSeg.push(segs.length);
     for (let s = 0; s < ns; s++) {
@@ -51454,7 +51618,7 @@ const ENTITY_SCHEMA = Object.freeze({
   Pipe: { label: 'Участок трубы', sheet: 'Қувурлар', fields: [F('id', 'ID', '', 'id', 'req'), F('from', 'Начальный узел', '', 'ref', 'req'), F('to', 'Конечный узел', '', 'ref', 'req'),
     F('cat', 'Ступень давления', '', 'cat', 'req'), F('L', 'Длина L', 'м', 'num', 'req', [0.01, 50000]), F('d', 'Наружный диаметр Dн', 'мм', 'num', 'req', [10, 1420]),
     F('wall', 'Толщина стенки S', 'мм', 'num', 'pass', [0.5, 40]), F('sdr', 'SDR (ПЭ)', '', 'num', 'opt', [5, 41]), F('dCalc', 'Внутренний диаметр Dвн', 'мм', 'num', 'req', [5, 1420]),
-    F('mat', 'Материал', '', 'str', 'pass'), F('year', 'Год укладки', 'год', 'num', 'pass', [1900, 2100]), F('Pdop', 'Допустимое рабочее давление Pдоп', 'кПа', 'num', 'pass', [0.1, 1300]),
+    F('xi', 'Σξ', '', 'num', 'opt', [0, 1000]), F('mat', 'Материал', '', 'str', 'pass'), F('year', 'Год укладки', 'год', 'num', 'pass', [1900, 2100]), F('Pdop', 'Допустимое рабочее давление Pдоп', 'кПа', 'num', 'pass', [0.1, 1300]),
     F('lay', 'Прокладка', '', 'str', 'opt'), F('status', 'Состояние (открыт/закрыт)', '', 'str', 'opt'), F('inv_no', 'Инвентарный номер', '', 'str', 'pass'), ...GIS] },
   Source: { label: 'Источник (ГТС)', sheet: 'Тугунлар', fields: [F('id', 'ID', '', 'id', 'req'), F('Pnorm', 'Давление на выходе (расчётное)', 'кПа', 'num', 'req', [0.1, 1300]),
     F('Pmin', 'Минимальное давление на выходе', 'кПа', 'num', 'opt', [0.1, 1300]), ...GIS] },
@@ -51830,6 +51994,7 @@ const __m_ekspert_js = (() => {
 // построчные технологические утечки, истечение газа через отверстие (критический/докритический режим), причины низкого
 // давления по зонам ГРП, контроль двойного счёта, источники ключевых чисел, топология, выборочный независимый пересчёт
 // участков, чувствительность к режиму, соответствие формул ШНҚ 2.04.08-22.
+
 
 
 
@@ -52226,11 +52391,11 @@ function eksSampleRecheck(M, R, { n = 9 } = {}) {
   return [...pickSet.values()].map(x => {
     const { p, r } = x;
     const dmm = isNum(p.dCalc) && num(p.dCalc) > 0 ? num(p.dCalc) : num(p.d), dcm = dmm / 10;
-    const Lp = num(p.L) * (1 + num(P.loc) / 100), Q = Math.abs(r.Q), rho = num(P.rho), nu = num(P.nu);
+    const Q = Math.abs(r.Q), rho = num(P.rho), nu = num(P.nu);
     const Re = 0.0354 * Q / (dcm * nu * 1e-6);
     const kn = isNum(p.kn) && num(p.kn) > 0 ? num(p.kn) : 1, nd = roughnessOfPipe(p, P) * nk * kn / dcm;
     const lam = eq === 'shnq' ? frictionFactor(Re, nd) : frictionEq(eq, Re, nd, dmm);
-    const low = r.stage === 'low', C = low ? LOSS_C.low : LOSS_C.midHigh;
+    const low = r.stage === 'low', C = low ? LOSS_C.low : LOSS_C.midHigh, Lp = calcLenOf(p, num(P.loc), dmm, lam);
     const dphi = C * lam * Q * Q * rho * Lp / Math.pow(dcm, 5);
     const Pin = num(R.nodes[x.up].P), PoutS = num(R.nodes[x.dn].P);
     const A = R?.atm?.mpa > 0 ? R.atm.mpa : resolveAtmLocal(M).mpa;   // P_atm_local
@@ -52367,7 +52532,7 @@ function eksLoadReserveHTML(M, R) {
 
 /* ───────── 20. Формулалар ва ШНҚ 2.04.08-22 мувофиқлиги ───────── */
 
-function eksNormCorrespondenceHTML() {
+function eksNormCorrespondenceHTML(M = null) {
   const S = refE('shnq'), SP = refE('sp');
   const rows = [
     ['Паст босимда босим йўқотиши', 'ΔP = 626,1·λ·Q²·ρ·l/d⁵', `${S}, (4) формула (4-жадвалда 626)`, `${SP}, (4) формула (626,1)`, 'ΔP — Па; Q — м³/соат; ρ — кг/м³; l — м; d — см'],
@@ -52384,17 +52549,17 @@ function eksNormCorrespondenceHTML() {
   return `<h3>Формулалар, коэффициентлар ва бирликлар — ШНҚ 2.04.08-22 бандлари бўйича (экспертиза, 20-банд)</h3>
     <p>Ўзбекистонда қўлланадиган асосий ҳужжат — ШНҚ 2.04.08-22 ${S}; СП 42-101-2003 ${SP} — таққослаш (ўлчамлар ва тенглама шакли) учун. Ҳисобий сарф бўйича ШНҚ да мос банд аниқланмаган — СП 42-101 бўйича (буюртмачи билан келишилган); ШНҚ нинг амалдаги таҳририда мос банд бўлса, жадвал янгиланади.</p>
     ${tbl(['Катталик', 'Ифода', 'ШНҚ 2.04.08-22', 'СП 42-101-2003 (таққослаш)', 'Бирликлар'], rows, 'num', 'Формулалар ва ШНҚ мувофиқлиги')}
-    ${methodPassportHTML()}`;
+    ${methodPassportHTML(M)}`;
 }
 
 /**
  * методика паспорти — ҳар бир формула алоҳида функция, кириш/чиқиш бирликлари, босим тури (ортиқча / мутлақ), амал қилиш
  * поғонаси, коэффициент, синов мисоли. Коэффициентлар — formulas.LOSS_C (Object.freeze).
  */
-function methodPassportHTML() {
+function methodPassportHTML(M = null) {
   const c = x => String(x).replace('.', ',');
   const rows = [
-    ['Паст босим: ΔP = C·λ·Q²·ρ·l′/d⁵', 'engine.pipeHyd → dphiOfQ (stage = low)', 'Q — м³/соат (0 °C, 101,325 кПа); d — см (ички); l′ = L·(1 + loc/100) — м; ρ — кг/м³', 'ΔP — Па', 'ортиқча (манометрик), Па', 'паст: P ≤ 5 кПа', `C = ${c(LOSS_C.low)}`, 'эталон №1–4, 7–9 (Илова 3, «Э» текшируви)'],
+    ['Паст босим: ΔP = C·λ·Q²·ρ·l′/d⁵', 'engine.pipeHyd → dphiOfQ (stage = low)', `Q — м³/соат (0 °C, 101,325 кПа); d — см (ички); l′ = L·(1 + loc/100) — м${xiTail(M, 'l′')}; ρ — кг/м³`, 'ΔP — Па', 'ортиқча (манометрик), Па', 'паст: P ≤ 5 кПа', `C = ${c(LOSS_C.low)}`, 'эталон №1–4, 7–9 (Илова 3, «Э» текшируви)'],
     ['Ўрта/юқори: P₁² − P₂² = C·λ·Q²·ρ·l′/d⁵', 'engine.pipeHyd → dphiOfQ (stage ≠ low)', 'Q — м³/соат; d — см; l′ — м; ρ — кг/м³', 'P₁² − P₂² — МПа²', 'мутлақ: P<sub>абс</sub> = P<sub>ортиқча</sub> + P<sub>atm_local</sub> (3018 В.4; бир марта, «R» текшируви); P<sub>base</sub> = 0,101325 МПа — фақат Q₀ базаси ва 1,2687·10⁻⁴ коэффициенти ичида (ТТ F-01)', 'ўрта 5…300 кПа; юқори II 0,3…0,6 МПа; юқори I 0,6…1,2 МПа', `C = ${c(LOSS_C.midHigh)}`, 'эталон №5–6'],
     ['Re = 0,0354·Q₀/(d·ν₀) ≈ v·D/ν (иш шароитида; 0,0354 — СП (5) даги 1/(9π) = 0,035368 нинг яхлитланган қиймати, Re +0,09 %)', 'formulas.frictionFactor', 'Q₀ — нормал м³/соат; d — см; ν₀ — ×10⁻⁶ м²/с (ρ билан бир база)', 'Re — ўлчамсиз', '— (масса сарфи ва μ босимга боғлиқ эмас — Re нормал ва иш шароитида бир хил)', 'барча поғоналар', '0,0354', '«B» текшируви (ҳар бир қувур)'],
     ['ρ = p·M/(Z·R·T) (реал газ зичлиги)', 'engine.gasDensity / gasBasisCheck', 'p — Па (мутлақ); M — кг/моль; T — К; Z — ўлчамсиз; R = 8,3145 Ж/(моль·К)', 'ρ — кг/м³', 'мутлақ', 'нормал шароит: 0 °C, 101,325 кПа (ШНҚ 2.04.08-22)', '—', 'паспорт M берилса — фарқ > 1 % блок'],
@@ -52483,15 +52648,16 @@ function tt4RefDphi(x) {
     return { dphi: low ? dp * zl : 2 * dp * R_.PBASE * 1e-6 * zt, Re: tt4RefRe(Q, x.d, x.nu), lam: 0, zone: 'арматура (ζ)' };
   }
   const Re = tt4RefRe(Q, x.d, x.nu), f = tt4RefLambda(Re, x.n / dcm);
-  const base = f.lam * Q * Q * x.rho * x.L * (1 + (x.loc || 0) / 100) / (dcm * dcm * dcm * dcm * dcm);
+  const lamL = x.xi > 0 ? f.lam * x.L + x.xi * dcm / 100 : f.lam * x.L * (1 + (x.loc || 0) / 100);   // Σξ: ШНҚ (12)
+  const base = lamL * Q * Q * x.rho / (dcm * dcm * dcm * dcm * dcm);
   return { dphi: (low ? R_.C_LOW * zl : R_.C_MID * zt) * base, Re, lam: f.lam, lit: f.lit, zone: f.zone };
 }
 
 /** СИ даги Дарси–Вейсбах (мустақил кесишма текшируви): паст — Па, ўрта/юқори — МПа². Меъёр коэффициентидан фарқи ≈ 0,1 %. */
 function tt4DarcySI(x) {
-  const D = x.d / 1000, A = Math.PI * D * D / 4, v0 = Math.abs(x.Q) / 3600 / A, Lp = x.L * (1 + (x.loc || 0) / 100);
+  const D = x.d / 1000, A = Math.PI * D * D / 4, v0 = Math.abs(x.Q) / 3600 / A, xi = x.xi > 0 ? x.xi : 0, Lp = xi ? x.L : x.L * (1 + (x.loc || 0) / 100);
   const lam = x.lam > 0 ? x.lam : tt4RefLambda(tt4RefReSI(x.Q, x.d, x.nu), x.n / (x.d / 10)).lam;   // lam берилса — фақат коэффициентлар солиштирилади
-  const dpN = lam * Lp / D * x.rho * v0 * v0 / 2;               // Па, н.ш. зичлиги билан
+  const dpN = (lam * Lp / D + xi) * x.rho * v0 * v0 / 2;               // Па, н.ш. зичлиги билан
   return x.stage === 'low' ? dpN : 2 * dpN * 101325 * 1e-12;    // P₁² − P₂² = 2·P₀·ΔP_н (изотермик идеал газ), МПа²
 }
 
@@ -52548,7 +52714,7 @@ function tt4RefVerify(M, R, { keep = 8 } = {}) {
     const n = (isPE(p.mat) ? 0.0007 : nSteel) * nk * (Number.isFinite(p.kn) && p.kn > 0 ? p.kn : 1);
     const kPipe = Number(r.zt) > 0 ? Number(r.zt) : 1;         // участка бўйича кўпайтувчи (ихтиёрий Z·T режими) — эталон ҳам шу билан
     const ztE = low ? kPipe : zt * kPipe;                      // ztFactor (сезгирлик) паст босимга қўлланилмайди
-    const x = { Q, L: p.L, d: p.d, stage, rho, nu, loc, n, zt: low ? 1 : ztE, ztLow: low ? ztE : 1, zeta: p.arm ? p.zeta : null };
+    const x = { Q, L: p.L, d: p.d, stage, rho, nu, loc, n, zt: low ? 1 : ztE, ztLow: low ? ztE : 1, zeta: p.arm ? p.zeta : null, xi: p.arm || !isNum(M.pipes[e].xi) ? 0 : num(M.pipes[e].xi) };
     const ref = tt4RefDphi(x), sgn = Q >= 0 ? 1 : -1;
     dref[e] = sgn * ref.dphi;
     // асосий ядро: тугун потенциаллари фарқи (паст босимда баландлик тузатмаси олиб ташланади)
@@ -52702,7 +52868,7 @@ function tt4Mini(stage, Psrc, nodes, pipes, par = {}) {
 }
 const tt4Solve = M => solveScenario(M, M.scen[0]);
 const tt4N = (M, e) => { const T = buildTopology(M, M.scen[0]), p = T.pipes[e], P = T.P; return (isPE(p.mat) ? 0.0007 : (num(P.nSteel) > 0 ? num(P.nSteel) : 0.1)) * (num(P.nk) > 0 ? num(P.nk) : 1) * (p.kn > 0 ? p.kn : 1); };
-const tt4X = (M, e, Q, stage) => ({ Q, L: num(M.pipes[e].L), d: num(M.pipes[e].d), stage, rho: num(M.params.rho), nu: num(M.params.nu), loc: num(M.params.loc) || 0, n: tt4N(M, e), zt: Number(M.params.ztFactor) > 0 ? Number(M.params.ztFactor) : 1, zeta: null });
+const tt4X = (M, e, Q, stage) => ({ Q, L: num(M.pipes[e].L), d: num(M.pipes[e].d), stage, rho: num(M.params.rho), nu: num(M.params.nu), loc: num(M.params.loc) || 0, xi: isNum(M.pipes[e].xi) ? num(M.pipes[e].xi) : 0, n: tt4N(M, e), zt: Number(M.params.ztFactor) > 0 ? Number(M.params.ztFactor) : 1, zeta: null });
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
 const f6 = x => (Number.isFinite(x) ? Number(x).toPrecision(7) : String(x));
 
@@ -53394,6 +53560,7 @@ const __m_rep_ftrace_js = (() => {
 
 
 
+
 const c = s => String(s).replace('.', ',');
 const nf = (x, d) => (Number.isFinite(Number(x)) ? c(Number(x).toFixed(d)) : '—');
 const cz = v => (v === null || v === undefined || Number.isNaN(v) ? '—' : c(v));   // Excel да бўш катак — «—»
@@ -53466,10 +53633,17 @@ function formulaTrace(M, results) {
   }
   // 3) ҳисобий узунлик
   if (pipes.length) {
-    const p = (pipes.find(x => x.p.srcRow) || pipes[0]).p, loc = num(P.loc) || 0;
-    out.push({ id: 'F3', name: 'Ҳисобий узунлик (маҳаллий қаршиликлар)', norm: 'ШНҚ 2.04.08-22, 39-банд; СП 42-101-2003, 3.30-банд', formula: `L′ = L·(1 + ${c(loc)}/100)`, used: `${f0(pipes.length)} та фаол участка`,
+    const p = (pipes.find(x => x.p.srcRow && !(pipeXi(x.p) > 0)) || pipes.find(x => !(pipeXi(x.p) > 0)) || pipes[0]).p, nXi = pipes.filter(x => pipeXi(x.p) > 0).length, loc = num(P.loc) || 0;
+    out.push({ id: 'F3', name: 'Ҳисобий узунлик (маҳаллий қаршиликлар)', norm: 'ШНҚ 2.04.08-22, 39-банд; СП 42-101-2003, 3.30-банд', formula: `L′ = L·(1 + ${c(loc)}/100)${nXi ? '; Σξ киритилган қувурда L′ = L + d/(100·λ)·Σξ (ШНҚ 2.04.08-22, (12))' : ''}`, used: `${f0(pipes.length)} та фаол участка`,
       vars: [['L', 'участка узунлиги, м', S.L], ['loc', `маҳаллий қаршиликлар қўшимчаси, ${c(loc)} %`, 'ҳисоб параметри (СП 42-101: 5–10 %)']],
       example: `«${p.id}» (${S.pipeAddr(p, 'G')}): L = ${nf(num(p.L), 1)} м → L′ = ${nf(calcLength(p.L, loc), 1)} м` });
+    const X = pipes.filter(x => pipeXi(x.p) > 0 && x.r.lam > 0).sort((a, b) => Math.abs(num(b.r.Q)) - Math.abs(num(a.r.Q)))[0];
+    if (X) {
+      const q = X.p, xi = pipeXi(q), dm = isNum(q.dCalc) && num(q.dCalc) > 0 ? num(q.dCalc) : num(q.d);
+      out.push({ id: 'F3x', name: 'Ҳисобий узунлик: маҳаллий қаршиликлар йиғиндиси Σξ берилган қувур', norm: 'ШНҚ 2.04.08-22, 40-банд, (12)', formula: 'L′ = L + d/(100·λ)·Σξ', used: `${f0(nXi)} та участка`,
+        vars: [['L', 'участка узунлиги, м', S.L], ['d', 'ички диаметр, см', S.Din], ['λ', 'ишқаланиш коэффициенти', 'ҳисоб'], ['Σξ', 'қувурдаги маҳаллий қаршилик коэффициентлари йиғиндиси', 'қувурлар жадвали, «Σξ» устуни']],
+        example: `«${q.id}»: ${nf(num(q.L), 1)} + ${nf(dm / 10, 2)}/(100·${nf(X.r.lam, 6)})·${c(xi)} = ${nf(calcLenOf(q, loc, dm, X.r.lam), 2)} м (фоизли қўшимча ишлатилмаган)` });
+    }
   }
   // 4) Рейнольдс ва λ (ҳисобда учраган зоналар)
   if (pipes.length) {
@@ -54473,9 +54647,27 @@ const flowRow = (d, S) => (!d.taps?.length ? [] : [{ name: 'Оралиқ оли�
 const limRow = (d, vLim, p2, vmax, extra = '') => ({ name: 'Танлаш шарти', formula: `p₂ ≥ p_мин${vLim ? ' ва v ≤ v_чегара' : ''}; мос вариантлар ичидан энг кичик массалиси`, vars: [['p_мин', 'охирги нуқтада талаб қилинган босим, кгс/см²'], ...(vLim ? [['v_чегара', 'ер усти қувури учун тезлик чегараси, м/с']] : [])],
   example: `${fxNum(p2, 4)} ≥ ${fxNum(d.p2min, 4)}${vLim ? `; ${fxNum(vmax, 3)} ≤ ${vLim}` : ''}${extra}`, norm: `${SHNQ}, 34 ва 47-бандлар; ${MOD}, 6-бўлим`, assume: [vLim ? '' : 'ер ости қувурига 47-банд тезлик чегараси қўлланмаган'] });
 
+/** Реал газ билан солиштириш (gl_real.js, фақат маълумот учун): Z, босим ва тезлик — R.real.fx даги участка сонлари билан. */
+function realFxRows(R) {
+  const X = R.real?.ok ? R.real.fx : null, K = R.K; if (!X) return [];
+  const M = v => fxNum(v / 1e6, 6), w = `${X.name || `${fxNum(X.x0, 0)}–${fxNum(X.x1, 0)} м`}, ${lbl(X)}`, c3 = pseudoCritical(K.rho0, X.rhoAir > 0 ? X.rhoAir : GAS_BASE.rhoAir), Tr = X.T / c3.Tpc, Pr = X.Pm / 1e6 / c3.Ppc, tau = 1 - 1.68 * Tr + 0.78 * Tr * Tr + 0.0107 * Tr ** 3;
+  const pm = `P_ўрт = 2/3·(${M(X.P1)} + ${M(X.P2)}²/(${M(X.P1)} + ${M(X.P2)})) = ${M(X.Pm)} МПа`, kf = `k = Z/Zн·T/T₀${X.low ? '·P₀/P_ўрт' : ''}`;
+  const tA = `газ ҳарорати ${fxNum(X.T - 273.15, 1)} °C қувур бўйлаб ўзгармас, киритилган қиймат`, Lh = `${fxNum(X.lam, 6)}·${fxNum(X.Q, 3)}²·${c(K.rho0)}·${fxNum(glLen(X.lam, X.L, X.d, K), 3)}/${fxNum(X.d * 100, 2)}⁵`;
+  return [
+    { name: 'Реал газ (маълумот учун): сиқилувчанлик коэффициенти', formula: `P_ўрт = 2/3·(P₁ + P₂²/(P₁ + P₂)); ${X.aga ? 'Z = Z(P_ўрт, T, таркиб) — AGA 8 DETAIL ҳолат тенгламаси' : 'ρ_ст = ρ₀·273,15/293,15; T_пк = 155,24·(0,564 + ρ_ст); P_пк = 0,1773·(26,831 − ρ_ст); T_пр = T/T_пк; P_пр = P_ўрт/P_пк; τ = 1 − 1,68·T_пр + 0,78·T_пр² + 0,0107·T_пр³; Z = 1 − 0,0241·P_пр/τ'}`,
+      vars: [['P₁, P₂, P_ўрт', 'участка боши, охиридаги ва ўртача мутлақ босим, МПа'], ['T', 'газ ҳарорати, K'], ['Zн', '0 °C ва 101,325 кПа даги Z'], ...(X.aga ? [] : [['ρ_ст', '20 °C даги зичлик, кг/м³'], ['T_пк, P_пк', 'псевдокритик ҳарорат (K) ва босим (МПа)']])],
+      example: `${w}: ${pm}; T = ${fxNum(X.T, 2)} K; ${X.aga ? '' : `ρ_ст = ${fxNum(c3.rhoSt, 5)}; T_пк = ${fxNum(c3.Tpc, 3)} K; P_пк = ${fxNum(c3.Ppc, 4)} МПа; T_пр = ${fxNum(Tr, 5)}; P_пр = ${fxNum(Pr, 5)}; τ = ${fxNum(tau, 5)}; `}Z = ${fxNum(X.zm, 5)}; Zн = ${fxNum(X.zn, 5)}`,
+      norm: X.aga ? 'AGA 8 DETAIL' : 'ОНТП 51-1-85', assume: [tA, X.aga ? '' : 'Z таркиб бўйича эмас, газ зичлиги бўйича олинган'] },
+    { name: 'Реал газ (маълумот учун): участкадаги босим йўқотиши', formula: `${kf}; ${X.low ? `P₁ − P₂ = k·${FXC.low}·λ·Q₀²·ρ₀·L_ҳ/d⁵ (Па)` : `P₁² − P₂² = k·${FXC.mid}·λ·Q₀²·ρ₀·L_ҳ/d⁵ (МПа²)`}`, vars: [['k', 'реал газ кўпайтувчиси (меъёрий ҳисобда 1)'], ['T₀', `${c(K.T0)} K`], ...(X.low ? [['P₀', `${c(K.P0)} Па`]] : []), ['d', 'ички диаметр, см']],
+      example: `${w}: k = ${fxNum(X.zm, 5)}/${fxNum(X.zn, 5)}·${fxNum(X.T, 2)}/${c(K.T0)}${X.low ? `·${c(K.P0)}/${fxNum(X.Pm, 1)}` : ''} = ${fxNum(X.k, 5)}; ${X.low ? `P₁ − P₂ = ${fxNum(X.k, 5)}·${FXC.low}·${Lh} = ${fxNum(X.dPlow, 2)} Па` : `P₁² − P₂² = ${fxNum(X.k, 5)}·${FXC.mid}·${Lh} = ${fxSig(X.A / 1e12, 6)} МПа²`}; P₂ = ${M(X.P2)} МПа (мутлақ)`,
+      norm: `${SHNQ}, 36-банд, ${X.low ? '(4)' : '(3)'}; k кўпайтувчиси меъёрда йўқ (25-банд: 0 °C, 101,325 кПа), унга асос кўрсатилмаган`, assume: [tA, 'λ меъёрий қовушқоқликда олинган, ҳарорат ва босим таъсири ҳисобга кирмаган'] },
+    { name: 'Реал газ (маълумот учун): участка охиридаги тезлик', formula: 'v₂ = 4·q·P₀/(π·d²·P₂)·Z₂/Zн·T/T₀', vars: [['q', 'сарф, м³/с (0 °C, 101,325 кПа)'], ['d', 'ички диаметр, м'], ['Z₂', 'P₂ ва T даги Z']],
+      example: `${w}: v₂ = 4·${fxSig(X.q, 7)}·${c(K.P0)}/(π·${fxNum(X.d, 4)}²·${fxNum(X.P2, 1)})·${fxNum(X.z2, 5)}/${fxNum(X.zn, 5)}·${fxNum(X.T, 2)}/${c(K.T0)} = ${fxNum(X.v2, 3)} м/с`, norm: `тезлик чегараси — ${SHNQ}, 47-банд; Z·T тузатмасига асос кўрсатилмаган`, assume: [tA] },
+  ];
+}
 /** Газ қувури модули натижаси (glRunNew / glRunRecon / glRunRing) учун ёзувлар. */
-function glFxRows(R) {
-  if (!R || R.error) return [];
+const glFxRows = R => (!R || R.error ? [] : [...normRows(R), ...realFxRows(R)]);
+function normRows(R) {
   const { d, K } = R;
   if (R.kind === 'ring') return ringRows(R);
   if (R.kind === 'recon') {
@@ -55012,6 +55204,7 @@ const __m_kalib9_js = (() => {
 
 
 
+
 const MMK = KPA_PER_MMH2O;
 const nf = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d).replace('.', ',') : '—');
 const f0 = x => (Number.isFinite(x) ? Math.round(x).toLocaleString('ru-RU') : '—');
@@ -55302,7 +55495,7 @@ function controlCalc(M, results) {
   const R = results?.[0]; if (!R?.pipes) return null;
   const P = M.params || {}, rho = num(P.rho), nu = num(P.nu), loc = num(P.loc), nS = nSteelOf(P), idx = new Map(M.nodes.map((n, k) => [String(n.id), k]));
   let best = null;
-  M.pipes.forEach((p, e) => { const r = R.pipes[e]; if (!r?.active || r.stage !== 'low' || !(Math.abs(num(r.Q)) > 1) || !(num(p.L) > 5) || /ПЭ|PE|полиэт/i.test(String(p.mat))) return; const d = num(p.dCalc) > 0 ? num(p.dCalc) : num(p.d); if (!(d > 0)) return;
+  M.pipes.forEach((p, e) => { const r = R.pipes[e]; if (!r?.active || r.stage !== 'low' || !(Math.abs(num(r.Q)) > 1) || !(num(p.L) > 5) || pipeXi(p) > 0 || /ПЭ|PE|полиэт/i.test(String(p.mat))) return; const d = num(p.dCalc) > 0 ? num(p.dCalc) : num(p.d); if (!(d > 0)) return;
     const Re = etRe(num(r.Q), d, nu); if (Re > 1900 && Re < 4200) return;   // ўтиш полосасидан четда
     const i = idx.get(String(p.from)), j = idx.get(String(p.to)); if (i === undefined || j === undefined) return;
     const zi = M.nodes[i]?.z, zj = M.nodes[j]?.z; if (Number.isFinite(Number(zi)) && zi !== '' && Number.isFinite(Number(zj)) && zj !== '' && Number(zi) !== Number(zj)) return;   // баландлик фарқи бўлса — олинмайди
@@ -55748,6 +55941,7 @@ const __m_tt37_js = (() => {
 
 
 
+
 const T37_VERSION = 'tt37-2026.12.07';
 const V37 = Object.freeze({ OK: 'ўтди', NO: 'ўтмади', NC: 'текширилмаган', NS: 'ечим олинмаган', OPEN: 'очиқ (сабаби аниқланган)' });
 const nf = (x, d = 3) => (Number.isFinite(x) ? x.toFixed(d).replace('.', ',') : '—');
@@ -55826,7 +56020,7 @@ function upstreamPath(M, R, k0) {
 function pipeData(M, p) {
   const P = M.params || {}, d = diameterKind(p).din, nk = num(P.nk) > 0 ? num(P.nk) : 1, kn = num(p.kn) > 0 ? num(p.kn) : 1;
   const n = roughnessOfPipe(p, P) * nk * kn;
-  return { d, n, nd: n / (d / 10), L: num(p.L), loc: num(P.loc), rho: num(P.rho), nu: num(P.nu) };
+  return { d, n, nd: n / (d / 10), L: num(p.L), loc: pipeXi(p) > 0 ? 0 : num(P.loc), kx: num(p.L) > 0 ? pipeXi(p) * d / (1000 * num(p.L)) : 0, rho: num(P.rho), nu: num(P.nu) };
 }
 /** Мустақил: шу Q да чап ва ўнг λ билан участка ΔP (кПа) ва Re чегараси. Паст босим — ΔP = 626,1·λ·Q²·ρ·l′/d⁵ (Па);
  * ўрта/юқори — P₂ = √(P₁² − 1,2687·10⁻⁴·λ·Q²·ρ·l′/d⁵) (МПа абс.), P1abs — бошидаги мутлақ босим. */
@@ -55834,7 +56028,7 @@ function jumpInterval(D, Q, stage = 'low', P1abs = NaN) {
   const Re = etRe(Q, D.d, D.nu), Rs = D.nd > 0 ? 23 / D.nd : Infinity;
   const B = [2000, 4000, 1e5, Rs].find(b => Number.isFinite(b) && Math.abs(Re - b) <= 1e-6 * b);
   const K = Q * Q * D.rho * D.L * (1 + D.loc / 100) / Math.pow(D.d / 10, 5);
-  const dp = lam => (stage === 'low' || !(P1abs > 0) ? 626.1 * lam * K / 1000 : (P1abs - Math.sqrt(Math.max(0, P1abs * P1abs - 1.2687e-4 * lam * K))) * 1000);
+  const dp = l0 => { const lam = l0 + (D.kx || 0); return (stage === 'low' || !(P1abs > 0) ? 626.1 * lam * K / 1000 : (P1abs - Math.sqrt(Math.max(0, P1abs * P1abs - 1.2687e-4 * lam * K))) * 1000); };
   if (!B) { const l = etLamProgram(Re, D.nd); return { Re, B: null, lamL: l, lamR: l, dpL: dp(l), dpR: dp(l) }; }
   const lL = etLamProgram(B * (1 - 1e-9), D.nd), lR = etLamProgram(B * (1 + 1e-9), D.nd);
   return { Re, B, lamL: lL, lamR: lR, dpL: dp(Math.min(lL, lR)), dpR: dp(Math.max(lL, lR)) };
@@ -56366,6 +56560,7 @@ const __m_tt38b_js = (() => {
 
 
 
+
 const T38B_VERSION = 'tt38b-2026.12.08';
 const V24 = Object.freeze({ OK: V38.OK, NO: V38.NO, OPEN: V38.OPEN, DATA: 'буюртмачи маълумоти керак', DEC: 'буюртмачи қарори керак', EXCL: 'буюртмачи қарори билан чиқарилган' });
 const nf = (x, d = 1) => (Number.isFinite(x) ? x.toFixed(d).replace('.', ',').replace('-', '−') : '—');
@@ -56407,6 +56602,7 @@ function pathFlowRule(M, R) {
     if (!Q.every(q => q > 1e-9)) continue;                       // оқим кўча бўйлаб бир йўналишда бўлсин
     const D = chain.map(e => diameterKind(M.pipes[e]).din); if (D.some(d => Math.abs(d - D[0]) > 1e-9) || !(D[0] > 0)) continue;   // бир хил диаметр
     const n = chain.map(e => roughnessOfPipe(M.pipes[e], P) * nk * (num(M.pipes[e].kn) > 0 ? num(M.pipes[e].kn) : 1)); if (n.some(x => Math.abs(x - n[0]) > 1e-12)) continue;
+    if (chain.some(e => pipeXi(M.pipes[e]) > 0)) continue;   // Σξ ли қувур: фоизли қўшимча қоидаси билан солиштирилмайди
     const L = chain.reduce((a, e) => a + num(M.pipes[e].L), 0);
     const dpD = chain.reduce((a, e) => a + Math.abs(num(R.pipes[e].dP)), 0) * 1000;   // Па, дискрет ечим (ечувчи)
     const last = M.pipes[chain[chain.length - 1]], kEnd = idx.get(String(last.to));
@@ -56576,7 +56772,7 @@ function t38bMatrix(M, results, { extRows = null, heavy = true } = {}) {
       PF.n ? `1-режим, паст босимли кўчалар (бир хил диаметр, бир йўналишли оқим): ${PF.all} та; қоида шарти (етишмовчилик йўқ: олинган ≥ ${nf(PF_SUP * 100, 0)} % талаб; отборнинг ≥ ${nf(PF_SHARE * 100, 0)} % и — кўчадаги истеъмолчилар; ҳисобий талаб текис: оғирлик маркази 0,5·L ± ${nf(PF_XC, 2)}·L) ${PF.n} тасида бажарилади. Улар бўйича 0,5·Q_йўл қоидаси ΔP ↔ дискрет ечим ΔP: фарқ медианаси ${nf(PF.med * 100, 1)} %, энг каттаси ${nf(PF.max * 100, 1)} %, ±10 % ичида ${PF.within10} та. Шарт бажарилмаган ${PF.excl} та: ${Object.entries(PF.why).filter(([, v]) => v).map(([k, v]) => `${PF_WHY[k]} — ${v}`).join('; ') || '—'} (жадвалда алоҳида). Асосий ҳисоб — дискрет (истеъмолчилар тугунларда)` : 'мос кўча топилмади',
       'tt38b.pathFlowRule', PF.n ? V24.OK : V24.OPEN); }
   add('05', '', 'Бир тирсак/арматура қаршилиги фоиз ва ζ орқали икки марта қўшилмасин',
-    `Умумий маҳаллий қаршилик ${nf(num(M?.params?.loc), 0)} % (l′ = l·(1 + loc/100)); арматура ζ/Kv — алоҳида қатор; ζ ва Kv иккаласи мос келмаса текширув хатоси`, 'eng_validate (ζ, Kv)', V24.OK);
+    `Умумий маҳаллий қаршилик ${nf(num(M?.params?.loc), 0)} % (l′ = l·(1 + loc/100)${xiTail(M, 'l′')}); арматура ζ/Kv — алоҳида қатор; ζ ва Kv иккаласи мос келмаса текширув хатоси`, 'eng_validate (ζ, Kv)', V24.OK);
   if (heavy) { const S5 = steelSensitivity(M, results);
     add('05', '', 'Номаълум пўлат ҳолати учун сезгирлик қайта ҳисоблансин',
       S5?.ran ? `ҳолати берилмаган пўлат: ${f0(S5.unk)} участка, шундан 1-режимда сарфи борлари ${f0(S5.unkQ)} (λ жадвалидаги сон); n = ${nf(S5.n0, 2)} см олинган. n = 0,01 см («янги») билан 1-режим тўлиқ қайта ечилди: етишмовчилик ${nf(S5.short0, 1)} → ${nf(S5.short1, 1)} м³/соат, қониқарсиз хонадонлар ${f0(S5.bad0)} → ${f0(S5.bad1)}. Муҳандислик қарори: ҳолати номаълум пўлат — «фойдаланишдаги» (n = 0,1 см, СП 42-101, 3.28; буюртмачи ТТ 09.11.2026) — захирали (ноқулай) фараз сақланади; ГИС/филиал ҳолатни тасдиқласа натижа фақат яхшиланади` : S5 ? `ҳолати номаълум пўлат участкаси: ${S5.unk}` : '—',
@@ -57869,6 +58065,7 @@ const __m_parkent_js = (() => {
 
 
 
+
 // build.mjs import сатрларини олиб ташлайди — «as» тахаллуслари йиғилган файлда йўқолади, шунинг учун алоҳида
 const table = repTable, esc = repEsc;
 
@@ -58397,7 +58594,7 @@ async function buildParkentReportHTML(M, results, opts = {}) {
     (${V.length ? `${V.length} та вариант` : 'вариантлар тузилмади'}; I вариант — энг паст босим).</p>
     ${acceptedValuesHTML(M)}
     <p>Гидравлик ҳисоб ушбу дастур бўйича СП 42-101-2003 ${ref('sp')} ва ШНҚ 2.04.08-22 ${ref('shnq')} бўйича бажарилди. Босим йўқотилиши — битта қонун Δφ = C·λ·Q²·ρ·L′/d⁵: паст босимда C = ${FXC.low} ва Δφ = ΔP (Па); ўрта ва юқори босимда C = ${FXC.mid} ва Δφ = P<sub>б</sub>² − P<sub>о</sub>² (МПа, мутлақ босим). Коэффициент тоифага қараб олинади.
-    Бу ерда L′ = L·(1 + ${(Number(P.loc) || 10).toString().replace('.', ',')}/100) — маҳаллий қаршиликлар учун узунликка қўшимча (params.loc; ШНҚ п. 39 / СП 42-101 п. 3.30, одатда 5–10 %); ρ = ${String(P.rho ?? 0.73).replace('.', ',')} кг/м³${Math.abs(Number(P.rho ?? 0.73) - 0.73) < 1e-9 ? ` (${ref('yoriq')}, 22-илова мисоли; буюртмачи жадвали «3018 параметрлар»)` : ''}.
+    Бу ерда L′ = L·(1 + ${(Number(P.loc) || 10).toString().replace('.', ',')}/100)${xiTail(M)} — маҳаллий қаршиликлар учун узунликка қўшимча (params.loc; ШНҚ п. 39 / СП 42-101 п. 3.30, одатда 5–10 %); ρ = ${String(P.rho ?? 0.73).replace('.', ',')} кг/м³${Math.abs(Number(P.rho ?? 0.73) - 0.73) < 1e-9 ? ` (${ref('yoriq')}, 22-илова мисоли; буюртмачи жадвали «3018 параметрлар»)` : ''}.
     Кинематик қовушоқлик — фақат ν = ${String(P.nu ?? 14.04).replace('.', ',')}·10⁻⁶ м²/с (параметр nu шу бирликда${Math.abs(Number(P.nu ?? 14.04) - 14.04) < 1e-6 ? `; Йўриқнома 3018, ρ = 0,73 кг/м³: μ₀/ρ = 10,25·10⁻⁶ / 0,73 = 14,04·10⁻⁶` : ''}). 14,3·10⁻⁵ м²/с қовушоқлик сифатида ишлатилмайди; фланец сизиши формуласидаги 10⁻⁵ бошқа коэффициент.
     ${(() => { const rho = Number(P.rho ?? 0.73), nu = Number(P.nu ?? 14.04), nc = 10.25 / rho, d = Math.abs(nc - nu) / nu * 100;
       // рецензент (дастурчилар учун, 6-банд): ρ ва ν турли шароитдан — сабаби ва таъсири очиқ ёзилади (доимийлар қотирилган)
@@ -58405,7 +58602,7 @@ async function buildParkentReportHTML(M, results, opts = {}) {
     Ғадир-будурлик n = ${String(P.nSteel ?? 0.1).replace('.', ',')} см пўлат қувурда: қувур ҳолати (ётқизилган йили, ички коррозия) берилмаган — фойдаланишдаги пўлат ҳисобий чегара сифатида олинади (СП 42-101, 3.28; ШНҚ 2.04.08-22, 37-банд; буюртмачи техник топшириғи, 09.11.2026). Янги пўлат (n = 0,01 см) билан жуфт ҳисоб — «Ғадир-будурлик ва λ» бўлимида.</p>
     ${R1 ? lossEquationsHTML(M, R1) : ''}
     ${referenceCasesHTML(M)}
-    ${eksNormCorrespondenceHTML()}
+    ${eksNormCorrespondenceHTML(M)}
     ${R1 ? gasStateHTML(M, R1) : ''}
     ${R1 ? atmSensitivityHTML(M, R1) : ''}${R1 ? hydrostaticHTML(M, R1) : ''}
     ${R1 ? lambdaTableHTML(M, R1) : ''}
@@ -59096,6 +59293,7 @@ const __m_rep_official_annex_js = (() => {
 
 
 
+
 const fx = ofx;
 
 const esc = escHtml, ok = x => Number.isFinite(x);
@@ -59313,7 +59511,7 @@ function offAnnexConsts(M) {
     ['Кинематик қовушоқлик ν', `${f3(num(P.nu))} · 10⁻⁶ м²/с`, 'Ҳисоб параметри'],
     ['Пўлат ғадир-будурлиги', `${f2(num(P.nSteel) > 0 ? num(P.nSteel) * 10 : ROUGHNESS_CM.steelUsed * 10)} мм`, 'СП 42-101-2003, 3.28-банд (фойдаланишдаги пўлат) {{R:sp}}'],
     ['Полиэтилен ғадир-будурлиги', `${fx(ROUGHNESS_CM.pe * 10, 3)} мм`, 'СП 42-101-2003, 3.28-банд {{R:sp}}'],
-    ['Маҳаллий қаршиликлар', `L′ = ${f2(1 + num(P.loc) / 100)} · L`, 'Узунлик устамаси {{R:sp}}'],
+    ['Маҳаллий қаршиликлар', `L′ = ${f2(1 + num(P.loc) / 100)} · L${xiTail(M)}`, 'Узунлик устамаси {{R:sp}}'],
     ['Паст босим: меъёрда', `≥ ${mmT(N.low?.exc)}`, 'Буюртмачи тавсиялари {{R:bosim}}'],
     ['Паст босим: рухсат этилган минимум', `≥ ${mmT(N.low?.sat)}`, 'Тўлиқ сарф шу босимдан бошланади'],
     ['Паст босим: юқори чегара', `≤ ${mmT(N.low?.max)}`, 'Уй ичи жиҳозлари учун {{R:bosim}}'],
@@ -59358,6 +59556,7 @@ const __m_rep_official_crit_js = (() => {
 // rep_official_crit.js — асосий (расмий) ҳисоботнинг «Кириш», «10 мезон бўйича баҳолаш» ва «Ҳисоблаш усули» бўлимлари.
 // Мезонлар — rep_score.reviewScore нинг ўзи (дастурдаги «Баҳолаш» билан бир хил сон ва далил); формулалар — ядро
 // тенгламалари (formulas.js, engine.js) билан бир хил ифода ва коэффициентлар, фақат ёзилиши академик кўринишда.
+
 
 
 
@@ -59459,7 +59658,7 @@ function offMethodHTML(M, F) {
     <p>Агар 23 · d / n &gt; 10⁵ бўлса, {{E:silliq2}} ва {{E:gadir}} бўйича топилган қийматларнинг каттаси олинади.</p>
     <h3>Ҳисобий узунлик${anyZ ? ', мутлақ босим ва баландлик' : ' ва мутлақ босим'}</h3>
     <p>Маҳаллий қаршиликлар узунлик устамаси орқали ҳисобга олинган:</p>
-    ${eqn('uzun', `L′ = L · ( 1 + ${FR('a', '100')} ),`, `L — геометрик узунлик, м; a = ${f1(num(P.loc))} % — маҳаллий қаршиликлар устамаси.`)}
+    ${eqn('uzun', `L′ = L · ( 1 + ${FR('a', '100')} ),`, `L — геометрик узунлик, м; a = ${f1(num(P.loc))} % — маҳаллий қаршиликлар устамаси${xiTail(M)}.`)}
     ${eqn('mutlaq', `${S('P', 'абс')} = ${S('P', 'ортиқча')} + ${S('P', 'атм')},`, `${S('P', 'атм')} — объект жойидаги барометрик босим.`)}
     ${anyZ ? eqn('baland', `Δ${S('P', 'h')} = g · (${S('ρ', 'ҳаво')} − ${S('ρ', 0)}) · Δz,`, `g = ${dec(G_STD)} м/с²; ${S('ρ', 'ҳаво')} = ${fx(num(P.rhoAir) || 1.293, 3)} кг/м³; Δz — участка учлари баландлигининг фарқи, м.`) : '<p>Тугунлар баландлиги берилмаган, шунинг учун баландлик фарқининг таъсири ҳисобга олинмаган (Δz = 0).</p>'}
     <h3>Абонентлар сарфи</h3>
@@ -59535,6 +59734,7 @@ const __m_rep_official_js = (() => {
 // мажбурий маълумот етишмаса — шу қарор остида «маълумот йўқ: … таъсири … тасдиқлаш шарти». Ички код номлари матнга
 // чиқмайди.
 // Тўлиқ диагностика (271 бет) — алоҳида экспорт («Тўлиқ диагностика (PDF)», parkent.js).
+
 
 
 
@@ -59653,7 +59853,7 @@ function network(M, F) {
     ['Кинематик қовушоқлик ν', `${f2(num(P.nu))} · 10⁻⁶ м²/с`, 'Рейнольдс сонига киради.'],
     ...(atm?.mpa > 0 ? [['Барометрик босим', `${f3(atm.mpa * 1000)} кПа`, `${esc(atm.source || '')}${/Йўриқнома/.test(atm.source || '') ? ' {{R:yoriq}}' : ''}`]] : []),
     ['Пўлат қувур ғадир-будурлиги', `${f1(num(P.nSteel) * 10)} мм`, 'Ҳолати номаълум пўлат қувур учун СП 42-101-2003, 3.28-банд {{R:sp}}.'],
-    ['Маҳаллий қаршиликлар', `L′ = ${f2(1 + num(P.loc) / 100)} · L`, 'Узунлик устамаси {{R:sp}}.'],
+    ['Маҳаллий қаршиликлар', `L′ = ${f2(1 + num(P.loc) / 100)} · L${xiTail(M)}`, 'Узунлик устамаси {{R:sp}}.'],
     ...(mon.length ? [['Ойлик газ қабули', `${yr > 0 ? `${yr} йил, ` : ''}${mon.length} ой`, pg.length ? `ГТС нинг ойлик минимал чиқиш босими ${kgf(Math.min(...pg)) === kgf(Math.max(...pg)) ? kgf(pg[0]) : `${kgf(Math.min(...pg))}–${kgf(Math.max(...pg))}`} кгс/см².` : 'ГТС ойлик босими берилмаган.']] : []),
   ].map(r => row(L(r[0]), R(r[1]), L(r[2])));
   const wall = D?.NONE > 0 ? ` ${f0(D.NONE)} та участканинг девор қалинлиги ҳужжат билан тасдиқланмаган${g107 ? `; ${f0(g107)} та участкада қалинлик ГОСТ 10704-91 сортаменти бўйича олинган {{R:g10704}}` : ''}.` : '';
@@ -59853,7 +60053,7 @@ function annexPath(M, F) {
       R(f2(roughnessOfPipe(p, P) * 10)), R(f2(q)), R(f2(num(r?.v))), R(z ? '—' : f0(num(r?.Re))), R(z ? '—' : fx(num(r?.lam), 4)), R(mm(ra?.P)), R(mm(rb?.P)), R(mm(num(ra?.P) - num(rb?.P))));
   });
   const mats = [...new Set(steps.map(s => String(M.pipes[s.e].mat || '')).filter(Boolean))];
-  return { title: 'Критик йўл бўйича участкалар (1-режим)', html: `<p>Йўл ${esc(B.from)} тугунидан ${esc(B.to)} тугунига${B.toName ? ` («${esc(B.toName)}»)` : ''} боради${mats.length ? `; қувур материали — ${esc(mats.join(', ').toLowerCase())}` : ''}. Ҳисобий узунлик L′ = ${f2(1 + num(P.loc) / 100)} · L. Босимлар — ортиқча, мм сув уст. Йўл бўйлаб босимнинг ўзгариши {{F:yol}}да кўрсатилган.</p>
+  return { title: 'Критик йўл бўйича участкалар (1-режим)', html: `<p>Йўл ${esc(B.from)} тугунидан ${esc(B.to)} тугунига${B.toName ? ` («${esc(B.toName)}»)` : ''} боради${mats.length ? `; қувур материали — ${esc(mats.join(', ').toLowerCase())}` : ''}. Ҳисобий узунлик L′ = ${f2(1 + num(P.loc) / 100)} · L${xiTail(M)}. Босимлар — ортиқча, мм сув уст. Йўл бўйлаб босимнинг ўзгариши {{F:yol}}да кўрсатилган.</p>
     ${offFigPath(prof, num(P.norms?.low?.sat))}
     ${otbl('yol', 'Критик йўл участкаларининг ҳисоби', ['№', 'Участка', 'L, м', 'D ташқи / ички, мм', 'n, мм', 'Q, м³/соат', 'v, м/с', 'Re', 'λ', 'P боши', 'P охири', 'ΔP'], rows, { cls: 'num ax sm', cols: [4, 16, 7, 11, 6, 8, 6, 9, 8, 9, 9, 7] })}
     ${zero ? '<p class="note">«—»: участкада сарф 0,005 м³/соатдан кам, оқим амалда йўқ, шунинг учун Re ва λ келтирилмаган.</p>' : ''}` };
@@ -66717,6 +66917,7 @@ const __m_gl_ui_js = (() => {
 
 
 
+
 const LS = 'gaz_gasline_draft_v1';
 // (пентест, 4-давра): ёпиқ нусхада қоралама — фақат шу вкладка хотирасида (бошқа маҳаллий HTML ўқий олмасин).
 const lsStore = () => (globalThis.__GAZ_CLOSED === true ? sessionStorage : localStorage);
@@ -66738,7 +66939,8 @@ const del = act => `<button type="button" class="gl-del" data-act="${act}" title
 
 /* ═══ шакллар ═══ */
 /** Газ хоссалари: одатда лойиҳаники (ШНҚ, 0 °C); модуль топшириғидаги намуна қийматлари фақат танланганда. */
-const gasRow = () => (U.P.constants ? '' : `<tr><td>Газ хоссалари</td><td>${sel('gas', U.P.gas, GL_GAS, 'ШНҚ 2.04.08-22 (0 °C)')}</td><td class="gl-hint">сарф м³/соат да, 0 °C ва 101,325 кПа шароитида ёзилади (ШНҚ 25-банд)</td></tr>`);
+const gasRow = () => (U.P.constants ? '' : `<tr><td>Газ хоссалари</td><td>${sel('gas', U.P.gas, GL_GAS, 'ШНҚ 2.04.08-22 (0 °C)')}</td><td class="gl-hint">сарф м³/соат да, 0 °C ва 101,325 кПа шароитида ёзилади (ШНҚ 25-банд)</td></tr>
+    <tr><td>Газнинг ҳақиқий ҳарорати, °C</td><td>${inp('tReal', U.P.tReal, { num: true })}</td><td class="gl-hint">ихтиёрий: берилса, меъёрий натижа ёнида реал газ ҳисоби ҳам чиқади; бўш бўлса лойиҳадагиси олинади${Number.isFinite(U.gas?.()?.tGas) ? ` (${glFmt(U.gas().tGas, 1)})` : ', у ҳам бўлмаса ҳисобланмайди'}</td></tr>`);
 function pipeCells() {
   return step(1, 'Қувур', `<table class="t gl-x"><thead><tr><th>Кўрсаткич</th><th>Қиймат</th><th>Қандай тўлдирилади</th></tr></thead><tbody>
     ${GL_PIPE_FIELDS.map(f => `<tr><td>${esc(f.name)}</td><td>${f.type === 'list' ? sel(`pipe.${f.key}`, U.P.pipe[f.key], f.list) : inp(`pipe.${f.key}`, U.P.pipe[f.key], { num: f.type === 'num' })}</td><td class="gl-hint">${esc(f.hint)}</td></tr>`).join('')}${gasRow()}</tbody></table>`);
@@ -66801,6 +67003,14 @@ function errBox() {
   if (!U.errs.length) return '';
   return `<div class="gl-err"><b>Ҳисоб бошланмади.</b><ul>${U.errs.map((e, i) => `<li><button type="button" class="gl-link" data-act="goto:${i}">${esc(e.code)}: ${esc(e.text)}</button></li>`).join('')}</ul></div>`;
 }
+/** Меъёрий натижа ёнида — реал газ (Z·T), ёпиқ блок. */
+function realBox(x) {
+  if (!x) return '';
+  if (!x.ok) return `<details class="gl-fold gl-real"><summary><b>Реал газ билан солиштириш</b><span>${x.code === 'noT' ? 'маълумот йўқ' : 'ҳисобланмади'}</span></summary><p class="gl-hint">${esc(x.why)}.${x.code === 'noT' ? ' Юқоридаги «Газнинг ҳақиқий ҳарорати» катагини тўлдиринг.' : ''}</p></details>`;
+  return `<details class="gl-fold gl-real"><summary><b>Реал газ билан солиштириш</b><span>маълумот учун</span></summary>
+    <div class="tw"><table class="t"><thead><tr>${REAL_HEAD.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${realRows(x).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="gl-hint">${esc(realNote(x))}</p></details>`;
+}
 function resultBox() {
   const O = U.out; if (!O) return U.msg ? `<p class="gl-msg">${esc(U.msg)}</p>` : '';
   const R = O.R; let s = '';
@@ -66808,6 +67018,7 @@ function resultBox() {
   if (R.kind === 'recon') s = R.notNeeded ? '<b>Реконструкция талаб этилмайди.</b>' : R.best ? `<b>Тавсия: ${esc(R.best.method)} — ${esc(R.best.name)}</b>, янги пўлат ${fM(R.best.newMass)} т.` : '<b>Мос усул топилмади.</b>';
   if (R.kind === 'ring') s = R.error ? `<b>${esc(R.code || 'R20')}:</b> ${esc(R.error)}` : `<b>Ҳолат: ${esc(R.d.work === 'connect' ? R.connect.status : R.C.status)}</b> — энг паст босим ${fP(R.C.minNode.p)} (${esc(R.C.minNode.id)}), энг катта тезлик ${fV(R.C.maxPipe.v, R.C.vLim)} м/с.${R.connect?.Qmax !== undefined ? ` Q_max = ${glFmt(R.connect.Qmax, 0)} м³/соат.` : ''}`;
   if (R.narrow) s += `<br>Энг тор жой: ${esc(R.narrow.name)}, километрига ${glFmt(R.narrow.perKm, 3)} кгс/см² йўқотилади.`;
+  s += realBox(O.real);
   return `<div class="gl-res">${s}${R.warn?.length ? `<br><span class="gl-warn">${R.warn.map(w => esc(w.text)).join(' ')}</span>` : ''}
     <div class="gl-row">${O.saved ? `<span class="gl-ok">Сақланди: ${esc(O.name)}</span> <button type="button" data-act="open">Файлни очиш</button>` : ''}${O.verify && !O.verify.ok ? `<span class="gl-bad">E12: ҳисобот текширувдан ўтмади — ${esc(O.verify.missing.concat(O.verify.bad).slice(0, 5).join(', '))} ҳисоб натижасига мос эмас. Файл сақланмади.</span>` : ''}</div></div>`;
 }
@@ -66887,6 +67098,7 @@ async function calc() {
   await new Promise(r => setTimeout(r, 20));
   try {
     const d = V.data, set = d.stepX ? { stepX: d.stepX } : {}, KK = d.K ? glConst(d.K) : undefined, R = d.cat === 'new' ? glRunNew(d, KK, set) : d.cat === 'recon' ? glRunRecon(d, KK, set) : glRunRing(d, KK);
+    const real = glReal(R, U.gas?.() || null, U.P.tReal); if (real?.ok) R.real = real;   // маълумот учун; хулоса ва диаметрга таъсири йўқ
     const jsPDF = window.jspdf?.jsPDF; if (!jsPDF) throw new Error('ПДФ кутубхонаси (jsPDF) юкланмаган');
     const shaOf = o => { try { return sha256Hex(JSON.stringify(o)); } catch { return ''; } };     // ҳисоб изи: кириш маълумоти ва натижа
     const meta = { date: new Date().toLocaleDateString('ru-RU'), version: typeof BUILD !== 'undefined' ? BUILD : '', shaIn: shaOf(d), shaOut: shaOf(R) };
@@ -66894,7 +67106,7 @@ async function calc() {
     const verify = glVerifyPdf(X.pdf, X.expect, glNames(U.P));
     const end = d.cat === 'ring' ? d.name : d.end;
     const name = `Гидравлик_ҳисоб_${String(end).replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_')}_${ymd()}.pdf`;
-    U.out = { R, verify, name, saved: false };
+    U.out = { R, real, verify, name, saved: false };
     if (verify.ok) {
       const bytes = new Uint8Array(X.pdf.length); for (let i = 0; i < X.pdf.length; i++) bytes[i] = X.pdf.charCodeAt(i) & 255;
       const blob = new Blob([bytes], { type: 'application/pdf' });
@@ -67189,6 +67401,7 @@ const __m_bundle_js = (() => {
 
 
 
+
 const enc = s => new TextEncoder().encode(String(s));
 const nz = v => (Number.isFinite(v) ? v : null);
 
@@ -67263,7 +67476,7 @@ function resultFullJSON(M, results) {
     no: i + 1, name: R?.scen?.name ?? '', conv: !!R?.conv, iters: R?.outerIters ?? null,
     tot: nz(R?.tot), deliv: nz(R?.deliv), short: nz(R?.short),
     nodes: (M.nodes || []).map((n, k) => { const r = R?.nodes?.[k] || {}; const qs = (Number(r.qReq) || 0) - (Number(r.qGot) || 0); return { id: String(n.id), stage: r.stage ?? null, P: nz(r.P), Praw: nz(r.Praw), st: r.st ?? null, qReq: nz(r.qReq), qGot: nz(r.qGot), qShort: nz(qs) }; }),
-    pipes: (M.pipes || []).map((p, e) => { const r = R?.pipes?.[e] || {}; return { id: String(p.id), from: String(p.from), to: String(p.to), L: nz(Number(p.L)), Lcalc: nz(calcLength(p.L, M.params?.loc)), active: !!r.active, ...formulaDiag(r.stage, r.arm), Q: nz(r.Q), dP: nz(r.dP), v: nz(r.v), Re: nz(r.Re), lam: nz(r.lam), lamRegime: r.lamRegime ?? null }; }),
+    pipes: (M.pipes || []).map((p, e) => { const r = R?.pipes?.[e] || {}; return { id: String(p.id), from: String(p.from), to: String(p.to), L: nz(Number(p.L)), Lcalc: nz(calcLenOf(p, M.params?.loc, Number(p.dCalc) > 0 ? Number(p.dCalc) : Number(p.d), r.lam)), active: !!r.active, ...formulaDiag(r.stage, r.arm), Q: nz(r.Q), dP: nz(r.dP), v: nz(r.v), Re: nz(r.Re), lam: nz(r.lam), lamRegime: r.lamRegime ?? null }; }),
     // ташқи солиштириш фильтри учун: сарфи нол ёки фаол бўлмаган қувурлар рўйхати ядро ТТ: ҳар регуляторда кириш,
     // чиқиш, сарф, Q_max ва фаол чеклов (setpoint / inlet / capacity / backflow / dead)
     regs: (M.regs || []).map((g, r) => { const x = R?.regs?.[r] || {}; return { id: String(g.id), Pin: nz(x.Pin), Pout: nz(x.Pout), Q: nz(x.Q), cap: nz(Number(g.cap)), qMaxAt: nz(x.qMaxAt), load: nz(x.load), bind: x.bind ?? null, capHard: !!x.capHard, capHit: !!x.capHit, over: !!x.over, st: x.st ?? null }; }),
@@ -69772,7 +69985,7 @@ function transientRun(/** @type {Model} */ M, /** @type {ModeResult} */ R, opts 
     const tp = ctx.pipes[e], a0 = tp.i, b0 = tp.j, st = stage[a0];
     const L = num(p.L), dmm = num(tp.d);
     const n = !tp.arm && L > dx ? Math.min(200, Math.ceil(L / dx)) : 1;
-    const h = n === 1 ? h0 : pipeHyd(L / n, dmm, tp.mat, st, Par, tp.kn, null, ctx.ztArr ? ctx.ztArr[e] : 1);
+    const h = n === 1 ? h0 : pipeHyd(L / n, dmm, tp.mat, st, Par, tp.kn, null, ctx.ztArr ? ctx.ztArr[e] : 1, (tp.xi || 0) / n);
     const vol = tp.arm ? 0 : Math.PI * Math.pow(dmm / 1000, 2) / 4 * L;
     let prev = a0; const ids = [];
     for (let s = 1; s <= n; s++) {
@@ -74322,6 +74535,7 @@ const HINTS = {
   growth: ['Истиқболли юклама ўсиши', '%', 0, 300],
   zeta: ['Арматура (жўмрак, компенсатор) маҳаллий қаршилик коэффициенти ζ — паспорт ёки СП 42-101 жадвали; қувур учун бўш', '', 0, 50],
   kv: ['Арматура / фильтр / ҳисоблагич паспортидаги Kv — ΔP = 1 бар да сув сарфи, м³/соат; ζ бўш бўлса шундан ҳисобланади', 'м³/соат', 0.01, 100000],
+  xi: ['Қувурдаги маҳаллий қаршиликлар йиғиндиси Σξ (бурилиш, учлик, торайиш) — ШНҚ 2.04.08-22, (12) формула; берилса, шу қувурда фоизли қўшимча ўрнига ишлатилади; бўш — фоизли қўшимча', '', 0, 1000],
   wall: ['Девор қалинлиги S: берилса, ички диаметр жадвалдан олинмайди, ҳисобланади — Dич = Dт − 2·S', 'мм', 1, 40],
   dCalc: ['Ҳисобий ички диаметр (ифлосланиш, торайиш ҳисобга олинган) — бўлса, паспорт d ўрнига ишлатилади', 'мм', 10, 1400],
   kn: ['Қувур ҳолат коэффициенти: ғадир-будурлик кўпайтувчиси (1 — янги қувур); бўш — 1', '', 0.1, 30],
@@ -76209,15 +76423,15 @@ function pipesTab() {
   const rows = v.rows.map(({ q, i }) => {
     const r = R?.pipes[i], p = `pipes.${i}.`;
     return `<tr><td>${inp(p + 'id', q.id)}</td><td>${kindSel(p + 'kind', q.kind)}</td><td>${inp(p + 'from', q.from)}</td><td>${inp(p + 'to', q.to)}</td><td>${stageSel(p + 'cat', q.cat)}</td><td>${inp(p + 'L', q.L, 'w0', true)}</td>
-      <td>${inp(p + 'd', q.d, 'w0', true)}</td><td>${inp(p + 'wall', q.wall, 'w0', true)}</td><td>${inp(p + 'dCalc', q.dCalc, 'w0', true)}</td><td>${inp(p + 'kn', q.kn, 'w0', true)}</td><td>${inp(p + 'zeta', q.zeta, 'w0', true)}</td><td>${inp(p + 'kv', q.kv, 'w0', true)}</td><td>${inp(p + 'mat', q.mat, 'w0')}</td><td>${inp(p + 'lay', q.lay, 'w1')}</td><td>${inp(p + 'year', q.year, 'w0', true)}</td><td>${statusSel(p + 'status', q.status)}</td>
+      <td>${inp(p + 'd', q.d, 'w0', true)}</td><td>${inp(p + 'wall', q.wall, 'w0', true)}</td><td>${inp(p + 'dCalc', q.dCalc, 'w0', true)}</td><td>${inp(p + 'kn', q.kn, 'w0', true)}</td><td>${inp(p + 'zeta', q.zeta, 'w0', true)}</td><td>${inp(p + 'kv', q.kv, 'w0', true)}</td><td>${inp(p + 'xi', q.xi, 'w0', true)}</td><td>${inp(p + 'mat', q.mat, 'w0')}</td><td>${inp(p + 'lay', q.lay, 'w1')}</td><td>${inp(p + 'year', q.year, 'w0', true)}</td><td>${statusSel(p + 'status', q.status)}</td>
       <td>${inp(p + 'dProp', q.dProp, 'w0', true)}</td><td class="r res">${r ? Math.abs(r.Q).toFixed(1) + (r.Q < -1e-9 ? ' ←' : '') : ''}</td><td class="r res"${r && r.vMax > r.v * 1.005 ? ` title="Ўртача босимда ${r.v.toFixed(2)} м/с; паст босимли учида ${r.vMax.toFixed(2)} м/с — чеклов шу қиймат бўйича текширилади"` : ''}>${r ? r.v.toFixed(2) + (r.vMax > r.v * 1.005 && r.st === 'fast' ? ` <span class="small">(охирида ${r.vMax.toFixed(2)})</span>` : '') : ''}</td><td class="r res">${r ? fmtDeltaU(Math.abs(r.dP), level(q)) : ''}</td>
       <td class="res">${r ? stCell(r.st) : ''}</td><td><button type="button" data-del="pipes.${i}" title="Ўчириш">✕</button></td></tr>`;
   }).join('');
   const wallOv = `<div class="row-actions"><label class="btn" title="Участкалар → Геометрия → шартли маълумот (JSON, format_version 1). S ни тасдиқламайди — фақат база / юпқа / қалин сценарийлар">Шартли геометрияни юклаш (JSON)<input type="file" id="fileWallOverlay" accept=".json,application/json" hidden></label>${S.M.wallOverlayLog?.length ? '<button type="button" data-act="wallOvUndo">Охирги геометрия пакетини бекор қилиш</button>' : ''}</div>
     ${S.wallPrev ? `<div class="card" style="margin:8px 0">${wallOverlayPreviewHTML(S.wallPrev.P, escH)}<div class="row-actions">${S.wallPrev.P.ok && S.wallPrev.P.nChange ? '<button type="button" class="primary" data-act="wallOvApply">Қўллаш</button>' : ''}<button type="button" data-act="wallOvCancel">Ёпиш</button></div></div>` : ''}`;
-  return `${sizingBox()}${wallOv}<div class="row-actions"><button type="button" data-add="pipes">＋ Қувур</button><button type="button" data-act="autosize">Диаметрларни автоматик танлаш</button>${S.sizingUndo ? '<button type="button" data-act="autosizeUndo">Танловни бекор қилиш</button>' : ''}<span class="small muted">L — м, d — ички диаметр, мм; «таклиф» ва «d таклиф» фақат 6-режимда. Элемент «арматура», «фильтр», «ҳисоблагич»: узунлик шарт эмас, ζ ёки паспортдаги Kv (м³/соат) шарт — Kv дан ζ = 200·(900π)²·d⁴/Kv² ҳисобланади (ТЗ §4.3). S — девор қалинлиги: берилса, ички диаметр ЖАДВАЛДАН ОЛИНМАЙДИ, ҳисобланади (Dич = d − 2·S). d ҳисобий ва k ҳолат — қувур ҳолати бўйича (ТЗ §8), бўш — паспорт қиймати.</span></div>
+  return `${sizingBox()}${wallOv}<div class="row-actions"><button type="button" data-add="pipes">＋ Қувур</button><button type="button" data-act="autosize">Диаметрларни автоматик танлаш</button>${S.sizingUndo ? '<button type="button" data-act="autosizeUndo">Танловни бекор қилиш</button>' : ''}<span class="small muted">L — м, d — ички диаметр, мм; «таклиф» ва «d таклиф» фақат 6-режимда. Элемент «арматура», «фильтр», «ҳисоблагич»: узунлик шарт эмас, ζ ёки паспортдаги Kv (м³/соат) шарт — Kv дан ζ = 200·(900π)²·d⁴/Kv² ҳисобланади (ТЗ §4.3). Σξ — оддий қувурдаги маҳаллий қаршиликлар йиғиндиси: берилса, фоизли қўшимча ўрнига L′ = L + d/(100·λ)·Σξ олинади (ШНҚ 2.04.08-22, (12)). S — девор қалинлиги: берилса, ички диаметр ЖАДВАЛДАН ОЛИНМАЙДИ, ҳисобланади (Dич = d − 2·S). d ҳисобий ва k ҳолат — қувур ҳолати бўйича (ТЗ §8), бўш — паспорт қиймати.</span></div>
     ${listBar('pipes', v)}
-    <div class="tw"><table class="t"><thead><tr><th>ID</th><th>Элемент</th><th>Бошланғич</th><th>Охирги</th><th>Поғона</th><th>L, м</th><th>d, мм</th><th>S, мм</th><th>d ҳисобий</th><th>k ҳолат</th><th>ζ</th><th>Kv</th><th>Материал</th><th>Ётқизилиш</th><th>Йили</th><th>Ҳолати</th><th>d таклиф</th>
+    <div class="tw"><table class="t"><thead><tr><th>ID</th><th>Элемент</th><th>Бошланғич</th><th>Охирги</th><th>Поғона</th><th>L, м</th><th>d, мм</th><th>S, мм</th><th>d ҳисобий</th><th>k ҳолат</th><th>ζ</th><th>Kv</th><th>Σξ</th><th>Материал</th><th>Ётқизилиш</th><th>Йили</th><th>Ҳолати</th><th>d таклиф</th>
     <th>Q, м³/соат</th><th>v, м/с</th><th>ΔP</th><th>Ҳолат</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="22" class="muted">Топилмади.</td></tr>'}</tbody></table></div>`;
 }
 function sizingBox() {
@@ -89108,7 +89322,7 @@ function xlEdit(vals = null) {
 }
 /** Бош экрандаги Excel тугмаларидан: 'file' — тўлдирилган шаблон, 'edit' — дастурда тўлдириш. */
 /** Очиқ лойиҳанинг газ хоссалари { rho, nu, loc } — «Реконструкция», «Ҳалқа» ва «Янги қувур» карточкалари ҳам шуни олади. */
-const mfyGas = () => { const C = consts(); return { rho: C.rho, nu: C.nu, loc: C.loc }; };
+const mfyGas = () => { const C = consts(), P = S?.M?.params || {}; return { rho: C.rho, nu: C.nu, loc: C.loc, tGas: C.tGas, rhoAir: P.rhoAir, zMethod: P.zMethod, gasMix: P.gasMix }; };
 const mfyXl = (cmd, file) => (cmd === 'file' ? xlLoad(file) : xlEdit());
 
 async function act(a) {
@@ -91117,7 +91331,7 @@ function onEdit(e) {
 }
 const BLANK = {
   nodes: () => ({ id: 'N-' + (S.M.nodes.length + 1), name: '', type: 'тугун', cat: 'low', N: '', p4: '', p2: '', boil: '', col: '', q: '', Pnorm: '', Pmin: '', Pmeas: '', x: '', y: '', zone: '', grp: '' }),
-  pipes: () => ({ id: 'P-' + (S.M.pipes.length + 1), from: '', to: '', cat: 'low', L: '', d: '', mat: 'пўлат', lay: '', year: '', status: 'очиқ', dProp: '', kind: '', zeta: '', kv: '', wall: '', dCalc: '', kn: '' }),
+  pipes: () => ({ id: 'P-' + (S.M.pipes.length + 1), from: '', to: '', cat: 'low', L: '', d: '', mat: 'пўлат', lay: '', year: '', status: 'очиқ', dProp: '', kind: '', zeta: '', kv: '', xi: '', wall: '', dCalc: '', kn: '' }),
   regs: () => ({ id: 'ШРП-' + ((S.M.regs || []).length + 1), name: '', type: 'ШРП', in: '', out: '', Pset: 3, PinMin: 50, PinMax: '', cap: '' }),
 };
 
