@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.28 14:24';
+const BUILD = '2026.12.28 17:04';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -25148,6 +25148,8 @@ function safeXlsxRead(data) {
   return wb;
 }
 
+/** Файлнинг рақамли изи (SHA-256). http:// да crypto.subtle йўқ — ядронинг ўз ҳисоби. */
+const fileHash = async buf => (globalThis.crypto?.subtle ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('') : sha256HexBytes(new Uint8Array(buf)));
 async function readWorkbookFile(file) {
   const buf = await file.arrayBuffer();
   // бўш файл ва Excel бўлмаган файл (.xlsx/.xlsm — ZIP,.xls — OLE2)
@@ -25158,22 +25160,16 @@ async function readWorkbookFile(file) {
   // рецензент, 1-банд: кириш файлининг рақамли изи (SHA-256) — ҳисобот қайси файлдан тузилганини такрорлаш учун
   let srcHash = '';
   try {
-    if (globalThis.crypto?.subtle) {
-      srcHash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('');
-    } else {
-      // саҳифа http:// орқали очилганда (контейнер, ички сервер) crypto.subtle йўқ — из йўқолмасин: ядронинг ўз SHA-256
-      // и
-      srcHash = sha256HexBytes(new Uint8Array(buf));
-    }
+    srcHash = await fileHash(buf);
   } catch { /* ихтиёрий */ }
   const wb = safeXlsxRead(buf);
   if (srcHash) wb.srcHash = srcHash;
   return wb;
 }
 
-return { workbookSignatureError, XLSX_LIMITS, zipBombCheck, zipPinSizes, protoSnap, protoRestore, xlsxSanitize, safeXlsxRead, readWorkbookFile };
+return { workbookSignatureError, XLSX_LIMITS, zipBombCheck, zipPinSizes, protoSnap, protoRestore, xlsxSanitize, safeXlsxRead, fileHash, readWorkbookFile };
 })();
-const { workbookSignatureError, XLSX_LIMITS, zipBombCheck, zipPinSizes, protoSnap, protoRestore, xlsxSanitize, safeXlsxRead, readWorkbookFile } = __m_io_security_js;
+const { workbookSignatureError, XLSX_LIMITS, zipBombCheck, zipPinSizes, protoSnap, protoRestore, xlsxSanitize, safeXlsxRead, fileHash, readWorkbookFile } = __m_io_security_js;
 
 // ===== io_geo.js =====
 const __m_io_geo_js = (() => {
@@ -61308,6 +61304,8 @@ const __m_gdem_pdfread_js = (() => {
 // шрифтлар: ToUnicode, /Differences (глиф номлари, uniXXXX, afii Кирилл), WinAnsi/Standard, Type0 Identity-H, Type3.
 
 const MB = 1024 * 1024;
+/** Жадвал чизиқлари: саҳифадаги кесмалар чегараси (кўпи — чизма), «чизиқ» қалинлиги (pt), бўяш операторлари. */
+const MAX_SEGS = 60000, THIN = 3.2, PAINT = new Set(['S', 's', 'f', 'F', 'f*', 'B', 'B*', 'b', 'b*']);
 class Name { constructor(n) { this.n = n; } }
 class Str { constructor(b) { this.b = b; } }
 class Ref { constructor(num, gen) { this.num = num; this.gen = gen; } }
@@ -61802,13 +61800,13 @@ class Doc {
     let box = mb; if (cb) { const x = [Math.max(mb[0], cb[0]), Math.max(mb[1], cb[1]), Math.min(mb[2], cb[2]), Math.min(mb[3], cb[3])]; if (x[2] > x[0] && x[3] > x[1]) box = x; }
     const rotate = ((Math.round(num(await this.get(h.Rotate)) / 90) * 90) % 360 + 360) % 360;
     const W = box[2] - box[0], H = box[3] - box[1];
-    const ctx = { items: [], images: 0, cover: 0, area: Math.max(1, W * H), ops: 0, inForm: new Set() };
+    const ctx = { items: [], images: 0, cover: 0, area: Math.max(1, W * H), ops: 0, inForm: new Set(), path: this.o.rules ? [] : null, segs: [], lost: 0 };
     const res = dictOf(await this.get(h.Resources)) || Object.create(null);
     const cv = await this.get(d.Contents), parts = [];
     for (const c of Array.isArray(cv) ? cv : [cv]) { const s = await this.get(c); if (s instanceof Stream) { const data = await this.decode(s); if (data) parts.push(data, new Uint8Array([10])); } }
     try { await this.run(cat(parts, parts.reduce((a, x) => a + x.length, 0)), res, { ctm: I6, font: DEF_FONT, size: 0, tc: 0, tw: 0, th: 1, tl: 0, rise: 0 }, ctx, 0); }
     catch (e) { this.note(`${n}-саҳифа: ${e.message}`); }
-    const L = layout(ctx.items, box, rotate), text = L.lines.map(l => l.text).join('\n');
+    const L = layout(ctx.items, box, rotate, ctx.path ? ctx.segs : null), text = L.lines.map(l => l.text).join('\n');
     const chars = text.replace(/\s+/g, '').length;
     const scanned = (ctx.images > 0 && chars < 5) || (ctx.cover >= 0.4 && chars < 50);
     // скан саҳифа: энг катта расм JPEG (DCTDecode) бўлса — экспертга кўрсатиш учун байтлари (OCR йўқ; эксперт ўзи ўқийди)
@@ -61816,7 +61814,7 @@ class Doc {
     if (scanned && ctx.big) { const f = await this.get(ctx.big.s.dict.Filter); const fl = (Array.isArray(f) ? f : [f]).map(x => nm(x)); if (fl.length === 1 && (fl[0] === 'DCTDecode' || fl[0] === 'DCT')) image = { type: 'image/jpeg', bytes: ctx.big.s.raw, w: num(await this.get(ctx.big.s.dict.Width)), h: num(await this.get(ctx.big.s.dict.Height)) }; }
     return {
       image,
-      n, rotate, width: rotate % 180 ? H : W, height: rotate % 180 ? W : H, text, lines: L.lines, items: L.items, hasText: chars > 0,
+      n, rotate, width: rotate % 180 ? H : W, height: rotate % 180 ? W : H, text, lines: L.lines, items: L.items, hasText: chars > 0, ...(ctx.path ? { rules: ctx.segs.length > MAX_SEGS ? null : L.rules, lost: ctx.lost } : {}),
       imageCount: ctx.images, imageCover: Math.round(ctx.cover * 1000) / 1000,
       scanned,
     };
@@ -61886,29 +61884,53 @@ class Doc {
           lx.p = Math.min(b.length, p + 2); this.img(ctx, gs.ctm);
           break;
         }
-        default: break;
+        default: if (ctx.path) this.draw(t.k, ops, gs, ctx); break;
       }
       ops.length = 0;
     }
   }
+  /** Жадвал чизиқлари (фақат rules: true): йўл бўлаклари → тик ва ётиқ кесмалар. Ранг ва қалинлик аҳамиятсиз; эгри чизиқ олинмайди. */
+  draw(k, ops, gs, ctx) {
+    const P = ctx.path, n = ops.length, ok = c => n >= c && ops.slice(-c).every(x => typeof x === 'number'), at = (x, y) => apply(gs.ctm, x, y);
+    if (ctx.segs.length > MAX_SEGS) return;
+    if (k === 're' && ok(4)) { const [x, y, w, h] = ops.slice(-4); P.push([at(x, y), at(x + w, y), at(x + w, y + h), at(x, y + h), at(x, y)]); }
+    else if (k === 'm' && ok(2)) P.push([at(ops[n - 2], ops[n - 1])]);
+    else if (k === 'l' && ok(2)) { if (P.length) P[P.length - 1].push(at(ops[n - 2], ops[n - 1])); }
+    else if ((k === 'c' && ok(6)) || ((k === 'v' || k === 'y') && ok(4))) { if (P.length) P[P.length - 1].push(null, at(ops[n - 2], ops[n - 1])); }
+    else if (k === 'h') { const q = P[P.length - 1]; if (q?.[0]) q.push(q[0]); }
+    else if (PAINT.has(k)) {
+      const fill = !/^[Ss]$/.test(k);
+      for (const q of P) {
+        const L = q.filter(Boolean); if (L.length < 2) continue; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const [x, y] of L) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        if (Math.min(x1 - x0, y1 - y0) <= THIN) { if (Math.max(x1 - x0, y1 - y0) > THIN) ctx.segs.push(x1 - x0 > y1 - y0 ? [x0, (y0 + y1) / 2, x1, (y0 + y1) / 2] : [(x0 + x1) / 2, y0, (x0 + x1) / 2, y1]); continue; }
+        if (fill && !/^[Bb]/.test(k)) continue;                   // бўялган тўртбурчак — фон, чизиқ эмас
+        for (let i = 1; i < q.length; i++) { const a = q[i - 1], b = q[i]; if (!a || !b) continue; const dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - b[1]); if ((dx <= 0.7 || dy <= 0.7) && dx + dy > THIN) ctx.segs.push([a[0], a[1], b[0], b[1]]); }
+        if (!/^[sb]/.test(k) || !q[0] || !q[q.length - 1]) continue; const a = q[q.length - 1], b = q[0]; if (Math.min(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) <= 0.7) ctx.segs.push([a[0], a[1], b[0], b[1]]);
+      }
+      P.length = 0;
+    } else if (k === 'n') P.length = 0;
+    if (P.length > 20000) P.length = 0;
+  }
   img(ctx, m) { ctx.images++; ctx.cover = Math.max(ctx.cover, Math.min(1, Math.abs(m[0] * m[3] - m[1] * m[2]) / ctx.area)); }
   emit(bytes, gs, tm, ctx, it) {
     const gl = glyphs(gs.font || DEF_FONT, bytes), fs = gs.size, th = gs.th;
-    let tx = 0, s = '';
-    for (const g of gl) { s += g.u; tx += (g.w * fs + gs.tc + (g.sp ? gs.tw : 0)) * th; }
+    let tx = 0, s = ''; const ch = ctx.path ? [] : null;           // ch — ҳар белгининг сатр бошидан масофаси: устун чегарасидан ўтган матнни кесиш учун
+    for (const g of gl) { if (ch && !g.u && !g.sp && g.w > 0) ctx.lost++; if (ch) for (const c of clean(g.u)) for (let k = 0; k < c.length; k++) ch.push(tx); s += g.u; tx += (g.w * fs + gs.tc + (g.sp ? gs.tw : 0)) * th; }
     const M = mul(tm, gs.ctm), p0 = apply(M, 0, gs.rise), p1 = apply(M, tx, gs.rise);
     tm = mul([1, 0, 0, 1, tx, 0], tm);
     s = clean(s);
-    if (it) { it.s += s; it.ex = p1[0]; it.ey = p1[1]; return { tm, it }; }
+    const kx = ch && Math.hypot(M[0], M[1]);
+    if (it) { if (ch && it.ch) { const d = Math.hypot(p0[0] - it.x, p0[1] - it.y); for (const v of ch) it.ch.push(d + v * kx); } it.s += s; it.ex = p1[0]; it.ey = p1[1]; return { tm, it }; }
     if (!s) return { tm, it: null };
-    it = { s, x: p0[0], y: p0[1], ex: p1[0], ey: p1[1], size: Math.abs(fs) * Math.hypot(M[2], M[3]), ax: M[0], ay: M[1] };
+    it = { s, x: p0[0], y: p0[1], ex: p1[0], ey: p1[1], size: Math.abs(fs) * Math.hypot(M[2], M[3]), ax: M[0], ay: M[1], ...(ch ? { ch: ch.map(v => v * kx) } : {}) };
     if (ctx.items.length < 500000 && ++this.itemsTotal <= this.o.maxItemsDoc) ctx.items.push(it);
     return { tm, it };
   }
 }
 
 /** элементлар → кўриниш координаталари (Rotate ҳисобга олинади), йўналиш бўйича қаторларга гуруҳлаш */
-function layout(raw, box, rot) {
+function layout(raw, box, rot, segs = null) {
   const W = box[2] - box[0], H = box[3] - box[1], Hv = rot % 180 ? W : H;
   const P = (x, y) => { const u = x - box[0], v = y - box[1]; return rot === 90 ? [v, W - u] : rot === 180 ? [W - u, H - v] : rot === 270 ? [H - v, u] : [u, v]; };
   const V = (dx, dy) => rot === 90 ? [dy, -dx] : rot === 180 ? [-dx, -dy] : rot === 270 ? [-dy, dx] : [dx, dy];
@@ -61918,7 +61940,7 @@ function layout(raw, box, rot) {
     let [dx, dy] = [ex - x, ey - y]; if (Math.hypot(dx, dy) < 1e-6) [dx, dy] = V(it.ax, it.ay);
     let ang = Math.atan2(dy, dx) * 180 / Math.PI; if (ang <= -178.5) ang += 360;
     const w = Math.hypot(ex - x, ey - y), size = Math.round(it.size * 100) / 100;
-    items.push({ str: it.s, x: Math.round(x * 100) / 100, y: Math.round((Hv - y) * 100) / 100, w: Math.round(w * 100) / 100, size });
+    items.push({ str: it.s, x: Math.round(x * 100) / 100, y: Math.round((Hv - y) * 100) / 100, w: Math.round(w * 100) / 100, size, ...(segs ? { ang, ch: it.ch } : {}) });
     all.push({ s: it.s, x, y, ang, w: w || it.s.length * 0.5 * it.size, size: it.size || 1, vx: x, vy: Hv - y });
   }
   // йўналиш бўйича тўдалар (±3°): 0°, 90°, 30° ва ҳ.к.; ҳар тўда ўз бурчагига буриб, горизонтал каби гуруҳланади
@@ -61952,13 +61974,14 @@ function layout(raw, box, rot) {
       if (t) lines.push({ text: t, x: Math.round(l.it[0].vx * 100) / 100, y: Math.round(big.vy * 100) / 100, size: Math.round(l.size * 100) / 100 });
     }
   }
-  return { lines, items };
+  return { lines, items, rules: segs && segs.map(([a, b, c, d]) => { const p = P(a, b), q = P(c, d); return [Math.min(p[0], q[0]), Hv - Math.max(p[1], q[1]), Math.max(p[0], q[0]), Hv - Math.min(p[1], q[1])]; }) };
 }
 
 /**
  * PDF ни ўқиш. bytes — Uint8Array (ёки ArrayBuffer). Ҳеч қачон истисно отмайди: хато бўлса { ok:false, error }.
  * Натижа: { ok, error?, pages:[{ n, rotate, width, height, text, lines, items, hasText, imageCount, imageCover, scanned }],
  *   info:{ title, author, producer, creator, keywords, subject }, encrypted, pageCount, hasJS, actions, warnings }
+ * rules: true — ҳар саҳифада чизиқлар ҳам қайтади: rules: [[x0, y0, x1, y1], …] (юқоридан пастга; жуда кўп бўлса null), элементларда ang ва ch; lost — Unicode жадвалисиз (ўқиб бўлмаган) белгилар сони.
  */
 /**
  * (хавфсизлик, 7-давра) Бегона PDF матни учун чеклов: регуляр ифодалар «(d+)s*…» кўринишида узун рақамлар
@@ -61970,7 +61993,7 @@ function gdTextCap(s) {
   if (t.length > 4000) t = t.slice(0, 4000);
   return t.replace(/\d{25,}/g, m => m.slice(0, 24)).replace(/(?:\d[ \t]+){25,}/g, m => m.slice(0, 48));
 }
-async function pdfRead(bytes, { maxPages = 1000, maxBytes = 200 * MB, maxStream = 50 * MB, maxTotal = 500 * MB, maxOps = 3e6, maxOpsDoc = 3e7, maxItemsDoc = 3e6 } = {}) {
+async function pdfRead(bytes, { maxPages = 1000, maxBytes = 200 * MB, maxStream = 50 * MB, maxTotal = 500 * MB, maxOps = 3e6, maxOpsDoc = 3e7, maxItemsDoc = 3e6, rules = false, onPage = null } = {}) {
   const R = { ok: false, pages: [], info: { title: '', author: '', producer: '', creator: '', keywords: '', subject: '' }, encrypted: false, pageCount: 0, hasJS: false, actions: [], warnings: [] };
   let b = bytes;
   if (b instanceof ArrayBuffer) b = new Uint8Array(b);
@@ -61978,7 +62001,7 @@ async function pdfRead(bytes, { maxPages = 1000, maxBytes = 200 * MB, maxStream 
   if (!(b instanceof Uint8Array)) return { ...R, error: 'PDF байтлари (Uint8Array) керак' };
   if (b.length > maxBytes) return { ...R, error: `файл жуда катта: ${Math.round(b.length / MB)} МБ > ${Math.round(maxBytes / MB)} МБ` };
   if (typeof DecompressionStream === 'undefined') return { ...R, error: 'DecompressionStream йўқ (эски браузер)' };
-  const doc = new Doc(b, { maxStream, maxTotal, maxOps, maxOpsDoc, maxItemsDoc });
+  const doc = new Doc(b, { maxStream, maxTotal, maxOps, maxOpsDoc, maxItemsDoc, rules });
   const fin = () => { R.actions = [...doc.flags].sort(); R.hasJS = doc.flags.has('JS') || doc.flags.has('JavaScript'); R.warnings = doc.warn.slice(); return R; };
   try {
     const head = latin(b, 0, Math.min(b.length, 1024));
@@ -61995,7 +62018,7 @@ async function pdfRead(bytes, { maxPages = 1000, maxBytes = 200 * MB, maxStream 
     const list = await doc.pageList(100000);
     R.pageCount = list.length;
     if (!list.length) return { ...fin(), error: 'саҳифалар топилмади' };
-    for (let i = 0; i < list.length && i < maxPages; i++) R.pages.push(await doc.page(list[i], i + 1));
+    for (let i = 0; i < list.length && i < maxPages; i++) { if (onPage) await onPage(i + 1, list.length); R.pages.push(await doc.page(list[i], i + 1)); }
     if (list.length > maxPages) doc.note(`фақат биринчи ${maxPages} саҳифа ўқилди`);
     R.ok = true;
   } catch (e) { R.error = 'PDF ўқилмади: ' + (e && e.message || e); }
@@ -77171,11 +77194,11 @@ async function regionReport(files, { sum, label, parts = null, period = null, pe
   }
   const B = batchOf(L, { merge: false, noMerge: 'мустақил тармоқлар битта моделга қўшилмайди — ҳар бири алоҳида ҳисобланган', parts }), n = x => (Number.isFinite(x) ? x.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : '—');
   const rows = sum.dists.map(d => [d.name + (d.extra ? ' (танланмаган, шу ГТС дан таъминланади)' : ''), d.full ? 'тўлиқ' : `${d.done} / ${d.n} тармоқ`, ...(d.done ? [d.streets, d.homes, d.dem, d.short] : ['', '', '', ''])]);
-  const H = ['Туман', 'Ҳисобланган', 'Кўча', 'Хонадон', 'Ҳисобий сарф, м³/соат', 'Етишмайди, м³/соат'], part = `ТЎЛИҚ ЭМАС: ${sum.done} / ${sum.n} тармоқ ҳисобланган`;
+  const H = ['Туман', 'Ҳисобланган', 'Кўча', 'Хонадон', 'Ҳисобий сарф, м³/соат', 'Етишмайди, м³/соат'], part = `ТЎЛИҚ ЭМАС: ${sum.done} / ${sum.n} тармоқ ҳисобланган${sum.paper?.length ? '; дастлабки натижа, ҳужжатлар тўлиқ эмас' : ''}`;
   const mr = sum.mfySel ? sum.mfy.map(z => [z.dist, z.name, z.streets, z.homes, z.dem, z.short]) : [], MH = ['Туман', 'МФЙ', 'Кўча', 'Хонадон', 'Ҳисобий сарф, м³/соат', 'Етишмайди, м³/соат'];
-  const head = `<p><b>Ҳудуд:</b> ${escH(label)}</p>${perText ? `<p><b>Давр:</b> ${escH(perText)}</p>` : ''}${sum.full ? '' : `<div class="crit"><b>${part}.</b> Йиғмага кирмаган тармоқлар:<ul>${sum.absent.map(a => `<li>${escH(a.title)}${a.title.includes(a.dists) ? '' : ` (${escH(a.dists)})`}: ${escH(a.t)}</li>`).join('')}</ul></div>`}
+  const head = `<p><b>Ҳудуд:</b> ${escH(label)}</p>${perText ? `<p><b>Давр:</b> ${escH(perText)}</p>` : ''}${sum.full ? '' : `<div class="crit"><b>${part}.</b>${[['Йиғмага кирмаган тармоқлар', sum.absent], ['Ҳужжати етишмаган тармоқлар (сонлар йиғмага кирган)', sum.paper || []]].filter(([, l]) => l.length).map(([t, l]) => ` ${t}:<ul>${l.map(a => `<li>${escH(a.title)}${a.title.includes(a.dists) ? '' : ` (${escH(a.dists)})`}: ${escH(a.t)}</li>`).join('')}</ul>`).join('')}</div>`}
     <h2>Туманлар кесимида</h2>${table(H, rows.map(r => r.map(x => (x === '' ? '—' : typeof x === 'number' ? n(x) : escH(x)))), 'num')}${mr.length ? `<h2>Танланган МФЙлар</h2>${table(MH, mr.map(r => r.map(x => (typeof x === 'number' ? n(x) : escH(x)))), 'num')}` : ''}`;
-  const ws = XLSX.utils.aoa_to_sheet([['Ҳудуд бўйича йиғма'], ['Ҳудуд', label], ...(perText ? [['Давр', perText]] : []), ['Ҳолат', sum.full ? `Тўлиқ: ${sum.n} та тармоқ ҳисобланган` : part], [], H, ...rows, ...(mr.length ? [[], ['Танланган МФЙлар'], MH, ...mr] : []), ...(sum.absent.length ? [[], ['Йиғмага кирмаган тармоқлар'], ['Тармоқ', 'Туман', 'Сабаби'], ...sum.absent.map(a => [a.title, a.dists, a.t])] : [])]);
+  const ws = XLSX.utils.aoa_to_sheet([['Ҳудуд бўйича йиғма'], ['Ҳудуд', label], ...(perText ? [['Давр', perText]] : []), ['Ҳолат', sum.full ? `Тўлиқ: ${sum.n} та тармоқ ҳисобланган` : part], [], H, ...rows, ...(mr.length ? [[], ['Танланган МФЙлар'], MH, ...mr] : []), ...(sum.absent.length ? [[], ['Йиғмага кирмаган тармоқлар'], ['Тармоқ', 'Туман', 'Сабаби'], ...sum.absent.map(a => [a.title, a.dists, a.t])] : []), ...(sum.paper?.length ? [[], ['Ҳужжати етишмаган тармоқлар (сонлар йиғмага кирган)'], ['Тармоқ', 'Туман', 'Нима йўқ'], ...sum.paper.map(a => [a.title, a.dists, a.t])] : [])]);
   ws['!cols'] = [36, 26, 14, 14, 22, 20].map(wch => ({ wch }));
   await step('Excel', 0.72);
   return batchFiles(B, reps, give, { head, sheet: { ws, name: 'Ҳудуд' }, suffix: sum.full ? '' : '_TOLIQ_EMAS', step });
@@ -79443,7 +79466,7 @@ function prefillFromWb(wb, P = tplPreview()) {
       if (over && !overFormula(sh.name, m[1])) continue;
       const v = c.t === 'b' ? (c.v ? 1 : 0) : c.t === 'd' && c.v instanceof Date ? (c.v.getTime() - Date.UTC(1899, 11, 30)) / 864e5 : c.v;
       const w = typeof v === 'number' ? (c.w && /[./:]/.test(c.w) && !/^-?[\d\s,.]+$/.test(c.w) ? c.w : String(v).replace('.', ',')) : String(v);
-      if (over) { typedOver.push([sh.name, ref, { t: typeof v === 'number' ? 'n' : 's', v, w, x: 1 }]); continue; }
+      if (over) { typedOver.push([sh.name, ref, { t: typeof v === 'number' ? 'n' : 's', v, w, x: 1 }, c.tol || 0]); continue; }
       if (!isIn && tplText.get(ref) === w) continue;             // шаблоннинг ўз матни (сарлавҳа, рақам) — фойдаланувчи маълумоти эмас
       o[ref] = { t: typeof v === 'number' ? 'n' : 's', v, w, ...(isIn ? {} : { x: 1 }) }; n++;
     }
@@ -79452,8 +79475,8 @@ function prefillFromWb(wb, P = tplPreview()) {
   // формула ўрнига ёзилганлар: формуланинг ўзи шу қийматни берса — формула қолади, акс ҳолда ёзилган қиймат устун.
   // Сақланган қиймат бошқа формулаларга таъсир қилиши мумкин — шунинг учун ўзгариш қолмагунча такрорланади.
   for (let rest = typedOver; rest.length;) {
-    const C = tplCalc(P.calc, P.consts, (s, ref) => out[s]?.[ref]?.v), same = (a, b) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a)) : a === b);
-    const keep = rest.filter(([s, ref, x]) => !same(x.v, C.get(s)?.get(ref)));
+    const C = tplCalc(P.calc, P.consts, (s, ref) => out[s]?.[ref]?.v), same = (a, b, tol) => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a)) + tol : a === b);   // tol — PDF босмасида яхлитланган сон
+    const keep = rest.filter(([s, ref, x, tol]) => !same(x.v, C.get(s)?.get(ref), tol));
     if (!keep.length) break;
     for (const [s, ref, x] of keep) { (out[s] ||= {})[ref] = x; n++; }
     rest = rest.filter(x => !keep.includes(x));
@@ -80536,7 +80559,7 @@ const full = v => v !== null && v !== undefined && String(v).trim() !== '';
 function gridOf(ws, XL) {
   if (!ws?.['!ref']) return { rows: [], r0: 0, c0: 0, merges: [] };
   const R = XL.utils.decode_range(ws['!ref']), rows = XL.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true, blankrows: true });
-  return { rows, r0: R.s.r, c0: R.s.c, merges: (ws['!merges'] || []).filter(m => m.s.r - R.s.r <= MAX_HEAD) };
+  return { rows, r0: R.s.r, c0: R.s.c, merges: (ws['!merges'] || []).filter(m => m.s.r - R.s.r <= MAX_HEAD), ...(ws['!pdf'] ? { pdf: ws['!pdf'] } : {}) };
 }
 /** Икки қаторли сарлавҳанинг пастки қатори (бирлаштирилмаган): фақат матн, катаги устидагидан кам, устида — матнли қатор. */
 function isSub(G, i) {
@@ -80549,8 +80572,10 @@ function headAt(G, i, c) {
   const at = (r, k) => oneLine(G.rows[r]?.[k]), merged = (r, k) => G.merges.find(m => r + G.r0 >= m.s.r && r + G.r0 <= m.e.r && k + G.c0 >= m.s.c && k + G.c0 <= m.e.c);
   const own = at(i, c) || (() => { const m = merged(i, c); return m && m.s.r - G.r0 < i ? at(m.s.r - G.r0, m.s.c - G.c0) : isSub(G, i) ? at(i - 1, c) : ''; })();
   if (!own) return '';
+  // бутун жадвал энига бирлашган сатр — варақ сарлавҳаси, устунлар гуруҳи эмас: устун номига қўшилмайди («… даври бўйича Ой» → «Ой»)
+  const title = m => { if (G.pdf) return m.e.c - m.s.c + 1 >= G.rows[i].length; const L = G.rows[i].flatMap((v, k) => (full(v) ? [k + G.c0] : [])); return L.length >= 3 && L.every(k => k >= m.s.c && k <= m.e.c); };
   for (let r = i - 1; r >= Math.max(0, i - 2); r--) {
-    const m = merged(r, c); if (!m || m.e.c === m.s.c || m.e.r + 0 >= i + G.r0) continue;
+    const m = merged(r, c); if (!m || m.e.c === m.s.c || m.e.r + 0 >= i + G.r0 || title(m)) continue;
     const up = at(m.s.r - G.r0, m.s.c - G.c0); if (up && m.e.c - m.s.c < 12 && up !== own) return `${up} ${own}`;
   }
   return own;
@@ -80583,17 +80608,30 @@ const FIT = {
   valve: (M, nm) => has(M, 'street', 'mfy') && (!!M.cols.state || /задвиж|зулфин|(^| )кран/.test(nm)),
 };
 const score = M => Object.keys(M.cols).length + M.weak.length * 0.4;
+/**
+ * PDF ҳужжатда жадвал кўринишидаги оддий матн кўп (изоҳ, штамп, формула рўйхати). Шунинг учун у ерда қўшимча шарт: сарлавҳа қисқа
+ * ва сонсиз, остидаги катаклар эса шу майдонга ўқилади. Excel га тегмайди.
+ */
+const pdfHead = (G, i) => G.rows[i].every(v => typeof v !== 'number' || okYear(v)), pdfLabel = (G, i, h) => oneLine(G.rows[i][h.c] || h.label).length <= 90;
+function pdfBody(kind, G, i, M) {
+  const col = f => M.cols[f] || M.weak.find(w => w.f === f), ok = f => {
+    const x = col(f); if (!x) return false; let n = 0, k = 0; const fd = fieldOf(kind, f);
+    for (const r of G.rows.slice(i + 1, i + 400)) { const v = r[x.c]; if (!full(v) || (Number(v) === x.c + 1 && r.every((q, j) => !full(q) || Number(q) === j + 1))) continue; n++; const q = f === 'state' ? /епик|епилган|закрыт|очик|открыт/.test(headKey(v)) : ['model', 'grp'].includes(f) ? oneLine(v).length <= 60 : (y => y && !y.bad)(G.pdf.sep?.[x.c] ? { v: 1 } : fd.read(v)); if (q) k++; }
+    return k > 0 && k >= 0.3 * n;
+  };
+  return kind === 'pipe' ? ok('dn') && ok('len') : KINDS[kind].key.some(ok);
+}
 
 /** Варақ турини ва сарлавҳа қаторини топиш: энг кўп майдон мос келган қатор. force — фойдаланувчи танлаган тур. */
 function detectSheet(G, name, force = '') {
   const nm = headKey(name); let best = null; const near = [];
   for (let i = 0; i < Math.min(MAX_HEAD, G.rows.length); i++) {
     const n = G.rows[i].length, heads = [];
-    for (let c = 0; c < n; c++) { const label = headAt(G, i, c); if (label && label.length < 160) heads.push({ c, label }); }
-    if (heads.length < 2) continue;
+    for (let c = 0; c < n; c++) { const label = headAt(G, i, c); if (label && label.length < 160 && (!G.pdf || pdfLabel(G, i, { c, label }))) heads.push({ c, label }); }
+    if (heads.length < 2 || (G.pdf && !force && !pdfHead(G, i))) continue;
     for (const kind of Object.keys(KINDS)) {
       if (force && kind !== force) continue;
-      const M = mapCols(kind, heads); if (!force && !FIT[kind](M, nm)) continue;
+      const M = mapCols(kind, heads); if (!force && (!FIT[kind](M, nm) || (G.pdf && !pdfBody(kind, G, i, M)))) continue;
       const s = score(M); if (!s) continue;
       const keyN = KINDS[kind].key.filter(f => M.cols[f]).length, x = { kind, i, heads, ...M, s, keyN };
       if (!best || s > best.s + 1e-9 || (s === best.s && i === best.i && keyN > best.keyN)) best = x;
@@ -80607,7 +80645,7 @@ function detectSheet(G, name, force = '') {
 /** Абонентлар рўйхати: ҳар қатор — битта абонент (шахсий маълумот устуни бор, хонадонлар сони йўқ). */
 function detectAbon(G) {
   for (let i = 0; i < Math.min(MAX_HEAD, G.rows.length); i++) {
-    const heads = []; for (let c = 0; c < G.rows[i].length; c++) { const label = headAt(G, i, c); if (label) heads.push({ c, label }); }
+    const heads = []; for (let c = 0; c < G.rows[i].length; c++) { const label = headAt(G, i, c); if (label && (!G.pdf || pdfLabel(G, i, { c, label }))) heads.push({ c, label }); }
     if (heads.length < 4 || !heads.some(h => PERSON.test(headKey(h.label)))) continue;
     const M = mapCols('street', heads);
     if (M.cols.street && M.cols.mfy && !M.cols.homes) return { kind: 'abon', i, heads, ...M, weak: [], many: [] };
@@ -80634,6 +80672,61 @@ function isV10(wb, P) {
   });
 }
 
+/* ── шаблон v10 нинг PDF босмаси ── */
+const tight = v => headKey(v).replace(/[\s-]/g, ''), CHK = 'текширув', HDR = new WeakMap();
+/** Шаблондаги ҳамма жадвал сарлавҳаси: { s, r, end, cols: [[ҳарф, калит]], fixed } — «№» билан бошланган қаторлар. fixed — B устуни шаблоннинг ўз матни. */
+function tplHeads(P) {
+  let L = HDR.get(P); if (L) return L; HDR.set(P, L = []);
+  for (const sh of P.sheets) {
+    if (SERVICE.has(sh.name)) continue; const at = []; for (let r = 1; r <= sh.nRows; r++) if (tplText(P, sh.name, `A${r}`).trim() === '№') at.push(r);
+    at.forEach((r, i) => L.push({ s: sh.name, r, end: i + 1 < at.length ? at[i + 1] - 1 : sh.nRows, cols: sh.letters.slice(1).map(c => [c, tight(tplText(P, sh.name, c + r))]).filter(([, k]) => k), fixed: !!tplText(P, sh.name, `B${r + 1}`).trim() }));
+  }
+  return L;
+}
+const YMD = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/, HM = /^(\d{1,2}):(\d{2})(?::\d{2})?$/;
+/**
+ * PDF китобидаги шаблон v10 жадваллари ўз катагига қўйилади: сарлавҳа бўйича — варақ ва устун, «№» бўйича — қатор. Шундан кейин PDF ҳам
+ * Excel шаблон билан бир хил ўқилади. Қайтаради null ёки { wb, used: Map(PDF варағи → шаблон варағи), refs: { варақ: { катак: 'бет, қатор' } }, lost, gaps: [[варақ, №дан, №гача]] }.
+ */
+function pdfTpl(wb, P, XL = globalThis.XLSX) {
+  const H = tplHeads(P), out = { Sheets: {} }, used = new Map(), refs = {}, seen = {}, gaps = []; let lost = 0;
+  for (const sn of wb.SheetNames) {
+    if (!wb.Sheets[sn]['!pdf'] || wb.Sheets[sn]['!pdf'].text) continue; const G = gridOf(wb.Sheets[sn], XL); let best = null;
+    for (let i = 0; i < Math.min(15, G.rows.length) && !best; i++) {
+      const K = G.rows[i].map(v => (typeof v === 'string' ? tight(v) : '')), a = K.findIndex((k, j) => k === '№' || String(G.rows[i][j]).trim() === '№'); if (a < 0) continue;
+      for (const h of H) {
+        const cols = new Map(); let j = a + 1, hit = 0;
+        for (const [c, k] of h.cols) { let q = -1; for (let x = j; x < K.length && q < 0; x++) if (K[x] && (K[x] === k || (K[x].length >= 10 && k.startsWith(K[x])))) q = x; if (q >= 0) { cols.set(q, c); j = q + 1; if (k !== CHK) hit++; } }
+        const need = h.cols.filter(([, k]) => k !== CHK).length, own = K.slice(a + 1).filter(k => k && k !== CHK).length; if (hit < (need < 4 ? need : Math.ceil(0.7 * need)) || hit < 0.8 * own) continue;
+        if (!best || hit > best.hit) best = { h, i, a, cols, hit };
+      }
+    }
+    if (!best) continue; let { h } = best; const { i, a, cols } = best, B = [...cols].find(([, c]) => c === 'B')?.[0], body = G.rows.slice(i + 1), key = r => tight(String(r[B] ?? ''));
+    // ёзуви шаблонда тайёр жадвал (1-, 2-, 6-варақ): ёзуви мос қатор. Босмада узун ёзув кесилган бўлиши мумкин — бошланиши солиштирилади
+    const lab = r => tight(tplText(P, h.s, `B${r}`)), like = (x, y) => x === y || (x.length >= 8 && y.length >= 8 && x.slice(0, 24) === y.slice(0, 24)), at = (w, r0) => { if (r0 <= h.end && like(lab(r0), w)) return r0; for (let r = h.r + 1; r <= h.end; r++) if (lab(r) === w) return r; return 0; };
+    if (h.fixed) { const n = body.filter(r => key(r)).length; if (!n || body.filter(r => key(r) && at(key(r), h.r + Number(r[a]))).length < 0.5 * n) continue; }
+    // бир хил сарлавҳали жадваллар (7-варақ, 3 та серия): устида ёзилган серия рақами, бўлмаса — тартиби бўйича
+    const name = h.cols.map(c => c[1]).join(), same = H.filter(x => x.s === h.s && x.cols.map(c => c[1]).join() === name), tag = G.rows.slice(0, i).map(r => /(?:^|\D)([1-9])-серия/.exec(headKey(r.filter(full).join(' ')))?.[1]).filter(Boolean).pop();
+    let k = same.length > 1 ? (tag ? tag - 1 : seen[h.s] ?? 0) : 0, last = 0; const nos = { max: 0 }, tail = new Map([...cols].map(([q, c]) => [q, h.cols.find(z => z[0] === c)[1].slice(tight(G.rows[i][q]).length)])), ws = out.Sheets[h.s] ||= {}, R = refs[h.s] ||= {}; used.set(sn, h.s);
+    if (!same[k]) { lost += body.filter(r => r.filter(full).length > 1).length; continue; } h = same[k];
+    body.forEach((row, x) => {
+      const no = Number(row[a]), vals = [...cols].filter(([q]) => full(row[q])); if (!vals.length) return;
+      if (!full(row[a]) || !Number.isInteger(no) || no < 1) { if (vals.length > 1 && !vals.every(([q, c]) => tight(row[q]) === h.cols.find(z => z[0] === c)[1])) lost++; return; }
+      if (same.length > 1 && no <= last) { if (!same[k + 1]) { lost++; return; } h = same[++k]; nos.max = 0; } last = no; let r = h.r + no;
+      if (h.fixed) r = at(key(row), r) || r; if (r > h.end) { lost++; return; } if (no > nos.max + 1) gaps.push([h.s, nos.max + 1, no - 1]); nos.max = no;
+      for (const [q, c] of vals) {
+        const ref = c + r, d = G.pdf.dp?.[`${x + i + 1},${q}`] || 0, T = tplText(P, h.s, ref).trim(); let v = typeof row[q] === 'string' ? oneLine(row[q]) : row[q];
+        // сарлавҳанинг сиғмай қолган охирги сўзи биринчи қатор катагига тушган («м³ 0,000»)
+        if (x === 0 && tail.get(q) && typeof v === 'string' && tight(v.split(' ')[0]) === tail.get(q)) { v = v.slice(v.indexOf(' ') + 1); v = toNum(v)?.v ?? v; }
+        if (T && (tight(T) === tight(v) || (typeof v === 'number' && Math.abs((toNum(T)?.v ?? NaN) - v) <= 0.5 * 10 ** -d + 1e-9))) continue;   // шаблоннинг ўз матни
+        const hk = h.cols.find(z => z[0] === c)[1], m = typeof v === 'string' ? (hk === 'сана' ? YMD : hk.startsWith('соат') ? HM : null)?.exec(v) : null; if (m) v = hk === 'сана' ? Date.UTC(+m[3], m[2] - 1, +m[1]) / 864e5 + 25569 : (+m[1] * 60 + +m[2]) / 1440;
+        ws[ref] = { t: typeof v === 'number' ? 'n' : 's', v, ...(typeof v === 'number' ? { tol: m ? 1e-9 : 0.5 * 10 ** -d } : {}) }; R[ref] = refTag(G, x + i + 1, q);
+      }
+    });
+    if (same.length > 1) seen[h.s] = k + 1;
+  }
+  return used.size ? { wb: out, used, refs, lost, gaps } : null;
+}
 /**
  * Китоб → қабул файли: { id, name, sheets, v10, vals }. prefill — tpledit.prefillFromWb (v10 китоб катаклари шаблон ўрнига).
  * Ҳисоб-китоб йўқ: фақат ўқиш ва таниш, шунинг учун танлов ёки жавоб ўзгарса файл қайта ўқилмайди.
@@ -80662,26 +80755,33 @@ function whyUnread(msg, bytes = new Uint8Array(0)) {
   if (enc) return 'файлга парол қўйилган — Excel да паролни олиб ташлаб, қайта сақланг';
   return /[а-яёўқғҳ]/i.test(msg) ? msg : 'файл бузилган ёки охиригача кўчирилмаган — қайта кўчириб олинг ёки Excel да очиб, «.xlsx» сифатида сақланг';
 }
+/** Қатор рақами фойдаланувчи учун: Excel да — қатор, PDF да — жадвалдаги қатор ва саҳифа. i — G.rows даги ўрни. */
+const rowTag = (G, i) => (G.pdf ? `${G.pdf.ln[i]} (${G.pdf.pg[i]}-бет)` : i + G.r0 + 1);
+const refTag = (G, i, c) => (G.pdf ? `${G.pdf.pg[i]}-бет, ${G.pdf.ln[i]}-қатор` : `${colName(c + G.c0)}${i + G.r0 + 1}`);
+/** PDF да босилган сон яхлитланган бўлиши мумкин: охирги хонанинг ярми. Устунда хоналар ҳар хил бўлса, сон яхлитланмаган (энг кўп хонаси олинади). */
+const roundOf = (G, c, more = null) => { const D = [...Object.entries(G.pdf?.dp || {}).filter(([k]) => +k.slice(k.indexOf(',') + 1) === c).map(([, v]) => v), ...(more === null ? [] : [more])]; return D.length ? 0.5 * 10 ** -Math.max(...D) : 0; };
 function parseBook(wb, { id, name, P, prefill, XL = globalThis.XLSX, stamp = null, at = 0 }) {
   const F = { id, name, sheets: [], v10: false, vals: null, stamp, at };
   if (isV10(wb, P)) { const R = prefill(wb, P); F.v10 = true; F.vals = tidyV10(R.vals, P); F.lost = R.lost; }
+  const tp = wb.SheetNames.some(n => wb.Sheets[n]['!pdf']) ? pdfTpl(wb, P, XL) : null; if (tp) { const R = prefill(tp.wb, P); F.v10 = true; F.vals = tidyV10(R.vals, P); F.lost = R.lost + tp.lost; F.refs = tp.refs; F.gaps = tp.gaps; }
   const abon = [], seen = new Set(), labels = generalLabels(P), T = new Set(P.sheets.map(s => s.name));
   wb.SheetNames.forEach((sn, si) => {
-    const S = { id: `${id}/${si}`, name: sn, rows: 0 };
+    const S = { id: `${id}/${si}`, name: sn, rows: 0, ...(wb.Sheets[sn]['!pdf'] ? { pdf: 1 } : {}) };
     F.sheets.push(S);
+    if (tp?.used.has(sn)) { S.kind = 'v10'; S.tpl = tp.used.get(sn); S.rows = gridOf(wb.Sheets[sn], XL).rows.filter(r => r.filter(full).length > 1).length; return; }
     if (F.v10 && T.has(sn) && !SERVICE.has(sn)) { S.kind = 'v10'; S.rows = Object.keys(F.vals[sn] || {}).length; return; }
     const G = gridOf(wb.Sheets[sn], XL); S.rows = G.rows.filter(r => r.some(full)).length;
     if (!S.rows) { S.kind = 'none'; S.why = 'варақ бўш'; return; }
     if (SERVICE.has(sn)) { S.kind = 'none'; S.why = 'шаблоннинг хизмат варағи — маълумот эмас'; return; }
     S.G = G;
-    const A = detectAbon(G), D = A || detectSheet(G, `${sn} ${name}`), gen = detectGeneral(G, labels);
-    if (gen.length >= 3 && (!D || D.s < gen.length)) { S.kind = 'general'; S.gen = gen; return; }
+    const A = G.pdf?.text ? null : detectAbon(G), D = A || (G.pdf?.text ? null : detectSheet(G, `${sn} ${name}`)), gen = detectGeneral(G, labels);
+    if (gen.length >= 3 && (!D || D.s < gen.length)) { S.kind = 'general'; S.gen = G.pdf ? gen.map(x => ({ ...x, a: refTag(G, x.i, x.c) })) : gen; if (G.pdf) S.G = { ...G, rows: [], merges: [], pdf: undefined }; return; }
     const gh = D ? null : gtsHead(G.rows); if (gh) { S.kind = 'gts'; S.gl = readGtsList(G.rows, gh).map(x => ({ ...x, r: x.r + G.r0 + 1 })); delete S.G; return; }
     if (!D) { S.kind = 'none'; S.why = 'керакли устунлар топилмади (қувур, кўча, регулятор, ойлик маълумот эмас)'; return; }
     S.kind = D.kind; S.D = D;
     if (A) {                                                     // абонентлар: шу ерда саналади, шахсий маълумотли қаторлар хотирада қолмайди
       const body = G.rows.slice(A.i + 1); S.D = { kind: 'abon', i: A.i, cols: {}, weak: [], many: [] }; S.G = { ...G, rows: G.rows.slice(0, A.i + 1) };
-      abon.push({ S, n: S.rows, run() { const C = abonCounter(A.heads, A.cols, seen); body.forEach((row, k) => C.push(c => row[c], A.i + 2 + k + G.r0)); S.ab = C.done(); S.rows = S.ab.rows; S.D.cols = S.ab.cols; } });
+      abon.push({ S, n: S.rows, run() { const C = abonCounter(A.heads, A.cols, seen); body.forEach((row, k) => C.push(c => row[c], G.pdf ? G.pdf.ln[A.i + 1 + k] : A.i + 2 + k + G.r0)); S.ab = C.done(); S.rows = S.ab.rows; S.D.cols = S.ab.cols; } });
     }
   });
   abon.sort((a, b) => b.n - a.n).forEach(x => x.run()); joinAbon(abon.map(x => x.S));
@@ -80715,6 +80815,12 @@ function blankDist(S) {
 
 /* ── саралаш ── */
 const Q = (A, list, q) => { if (A[q.id] !== undefined && A[q.id] !== '') return A[q.id]; if (!list.some(x => x.id === q.id)) list.push(q); return undefined; };
+/** Матнда аниқ ёзилган туманлар («Когон тумани», «Бухоро шаҳар»): PDF сарлавҳасида нечта туман борлигини билиш учун. */
+function distsIn(text) {
+  const w = oneLine(text).split(/[^A-Za-zА-Яа-яЁёЎўҚқҒғҲҳʻʼ’‘`´'-]+/).filter(Boolean), out = new Set();
+  w.forEach((_, i) => { for (const n of [3, 2]) { const p = w.slice(i, i + n).join(' '); if (i + n > w.length || !/туман|район|шахар|шахр/.test(headKey(p))) continue; const d = findDistrict(p, null); if (d.status === 'ok') out.add(d.district.id); } });
+  return [...out];
+}
 /** Матнлардан ҳудуд контексти: варақ номи, жадвал усти, файл номи — аниқ биттаси топилса. */
 function contextOf(S, F) {
   const top = S.G ? S.G.rows.slice(0, S.D ? S.D.i : 3).flatMap(r => r.filter(v => typeof v === 'string' && v.trim())).slice(0, 12) : [];
@@ -80743,12 +80849,22 @@ function sortFiles(files, A, sel) {
   for (const F of files) {
     if (seen.has(F.id)) { report.push({ file: F.name, sheet: '', kind: 'none', taken: 0, foreign: 0, ask: 0, junk: 1, reasons: [{ why: `бу файл аввал юкланган («${seen.get(F.id)}») — қайта олинмади`, n: 1, ex: [] }] }); continue; }
     seen.set(F.id, F.name);
+    if (F.pdf && !pdfPages(F)) continue;
     if (F.v10) sortV10(F);
     for (const S of F.sheets) if (S.kind !== 'v10') sortSheet(F, S);
   }
   const { year, years, drop } = byYear(), on = x => !drop.has(x);
   return { recs: drop.size ? recs.filter(on) : recs, raw: drop.size ? raw.filter(on) : raw, gts, report, questions, year, years };
 
+  /** PDF: ўқилмаган саҳифа жим қолмайди. Скан ёки шрифт коди йўқ саҳифада керакли жадвал бўлиши мумкин — давом этишни фойдаланувчи айтади. */
+  function pdfPages(F) {
+    const m = F.pdf.miss, hard = m.filter(x => x.why !== 'img'), n = counter(F, { id: `${F.id}/pdf`, name: '' }, 'pdf'), info = why => n.R.reasons.push({ st: 'info', why, n: 1, ex: [] });
+    info(`${F.pdf.pages} та саҳифадан ${F.pdf.tables} та жадвал топилди`); for (const w of Object.keys(PDF_WHY)) { const L = m.filter(x => x.why === w); if (L.length) info(`${missText(L)}: ${PDF_WHY[w]}`); }
+    if (!hard.length) return true; const all = hard.length >= F.pdf.pages && !F.pdf.tables;
+    const a = QS({ id: `pdf:${F.id}`, type: 'pdf', block: true, file: F.name, text: all ? `«${F.name}» — скан: саҳифаларида матн йўқ, фақат расм. Дастур расмдаги рақамни ўқимайди. Бу файлсиз давом этамизми?` : `«${F.name}»: ${missText(hard)} ўқилмади (${[...new Set(hard.map(x => PDF_WHY[x.why]))].join('; ')}). Уларда қувур, абонент ёки босим жадвали бўлса, Excel ёки матнли PDF ини юкланг. Шу саҳифаларсиз давом этамизми?`,
+      options: all ? [{ v: 'go', t: 'Ҳа, бу файлсиз ҳисоблансин' }] : [{ v: 'go', t: 'Ҳа, у саҳифаларда керакли жадвал йўқ' }, { v: 'drop', t: 'Бу файл умуман олинмасин' }] });
+    if (a === undefined) n.R.ask++; if (a !== 'drop') return true; info('сиз «олинмасин» дедингиз'); return false;
+  }
   /** Савол: эски жавоб ҳозирги бандларда йўқ бўлса (файл ёки йил алмашган) — қайта сўралади. */
   function QS(q) { const a = A[q.id]; if (q.options.some(o => o.v === a)) return a; if (!questions.some(x => x.id === q.id)) questions.push(q); return undefined; }
   /**
@@ -80802,13 +80918,13 @@ function sortFiles(files, A, sel) {
   /** Саволга жавоб — туман; ҳудуд кейин алмаштирилган бўлса, у ҳам «бошқа туман» бўлади. */
   function chosen(id) { return inSel(sel, id) ? { st: 'ok', dist: id } : { st: 'foreign', why: `бошқа туман: ${hududDistrict(id)?.name || id}`, dist: id }; }
   function counter(F, S, kind) {
-    const R = { file: F.name, fid: F.id, sheet: S.name, sid: S.id, kind, taken: 0, foreign: 0, ask: 0, junk: 0, reasons: [] }, by = new Map(); report.push(R);
+    const R = { file: F.name, fid: F.id, sheet: S.name, sid: S.id, kind, ...(S.pdf ? { pdf: 1 } : {}), taken: 0, foreign: 0, ask: 0, junk: 0, reasons: [] }, by = new Map(); report.push(R);
     return { R, add(st, why, r, q = 1) { R[st] += q; if (st === 'taken') return; const k = `${st}|${why}`; let x = by.get(k); if (!x) { by.set(k, x = { st, why, n: 0, ex: [] }); R.reasons.push(x); } x.n += q; if (r && x.ex.length < MAX_EX) x.ex.push(r); } };
   }
 
   function sortV10(F) {
     const V = F.vals, S0 = { id: `${F.id}/v10`, name: '1_Умумий' }, u = r => V['1_Умумий']?.[`C${r}`];
-    const src = (s, a) => ({ f: F.name, s, a }), gts = oneLine(u(3)?.v), n = counter(F, { ...S0, name: 'Универсал шаблон' }, 'v10');
+    const src = (s, a) => ({ f: F.name, s, a: F.refs?.[s]?.[a] || a }), gts = oneLine(u(3)?.v), n = counter(F, { ...S0, name: 'Универсал шаблон' }, 'v10');
     // олдин икки туман битта ГТС билан битта тармоқ бўларди: ўша пайтда олинган Excel да икки туман қаторлари аралаш, бирига ёзиб бўлмайди
     const mixed = F.stamp?.dist && !String(F.stamp.net).startsWith(`${F.stamp.dist}|`) && oneLine(u(4)?.v).split(',').length > 2;
     const L = mixed ? { st: 'foreign', why: 'бу Excel икки туман битта тармоқ бўлган пайтда олинган. Энди ҳар туманнинг чиқиши алоҳида: рангли Excel ни қайта юклаб олинг' } : F.stamp?.dist ? { st: inSel(sel, F.stamp.dist) ? 'ok' : 'foreign', dist: F.stamp.dist, why: 'файл бошқа ҳудуд учун тайёрланган' } : place(F, S0, '', u(4)?.v, {}, '1_Умумий!C4');
@@ -80829,8 +80945,9 @@ function sortFiles(files, A, sel) {
       if (V10.includes(s)) continue;
       for (const [ref, x] of Object.entries(o)) { if (L.st === 'ok') { const x1 = { f: F.id, dist: L.dist, gts, net, sheet: s, ref, t: x.t, v: x.v, x: x.x, src: src(s, ref) }; raw.push(x1); n.add('taken'); if (s === '2_Ойлик' || (s === '1_Умумий' && ref === 'C17' && yi.y)) mrec.push({ x: x1, n, r: `${s}!${ref}`, yi }); } else n.add(L.st, L.why, `${s}!${ref}`); }
     }
-    for (const S of F.sheets) if (S.kind === 'v10' && !V[S.name] && S.rows) n.add('junk', `«${S.name}» — ўқилмади`, S.name);
-    if (F.lost) for (let i = 0; i < F.lost; i++) n.add('junk', '7-варақ: шаблон жадвалига сиғмаган қатор', '');
+    for (const S of F.sheets) if (S.kind === 'v10' && !S.tpl && !V[S.name] && S.rows) n.add('junk', `«${S.name}» — ўқилмади`, S.name);
+    for (const [s, x, y] of F.gaps || []) n.add('junk', 'босмада қаторлар йўқ (Excel да яширилган ёки филтрланган): шу қаторлар керак бўлса, филтрсиз босиб чиқаринг', `${s}: № ${x === y ? x : `${x}–${y}`}`, y - x + 1);
+    if (F.lost) for (let i = 0; i < F.lost; i++) n.add('junk', F.refs ? 'шаблон босмасидаги қатор рақамсиз ёки жадвалга сиғмади' : '7-варақ: шаблон жадвалига сиғмаган қатор', '');
   }
 
   function sortSheet(F, S) {
@@ -80842,13 +80959,13 @@ function sortFiles(files, A, sel) {
     if (S.kind === 'gts') return sortGts(F, S);
     const D = forced && forced !== S.D?.kind ? detectSheet(S.G, S.name, forced) : S.D;
     if (!D) return skip('танланган тур учун устунлар топилмади');
-    const kind = D.kind, K = KINDS[kind], n = counter(F, S, D.kind), G = S.G, ctx = contextOf(S, F), at = (i, c) => `${colName(c + G.c0)}${i + G.r0 + 1}`;
+    const kind = D.kind, K = KINDS[kind], n = counter(F, S, D.kind), G = S.G, ctx = contextOf(S, F), at = (i, c) => refTag(G, i, c);
     if (D.rival && !forced) { const a = Q(A, questions, { id: `kind:${S.id}`, type: 'kind', block: true, file: F.name, sheet: S.name, text: `«${F.name}», «${S.name}»: бу қандай жадвал?`, options: [{ v: D.kind, t: K.t }, { v: D.rival, t: KINDS[D.rival].t }, { v: 'none', t: 'Керак эмас' }] }); if (a === undefined) { n.R.ask = S.rows; n.R.reasons.push({ st: 'ask', why: 'жадвал тури аниқ эмас — савол берилди', n: S.rows, ex: [] }); return; } }
     const sheetMonth = kind === 'month' && !D.cols.month ? sheetMonthOf(S) : null, sheetY = kind === 'month' ? sheetYear(S, F) : null;
     if (sheetMonth?.bad) { n.R.junk = S.rows; n.R.reasons.push({ st: 'junk', why: sheetMonth.bad, n: S.rows, ex: [] }); return; }
     // варақ номи «январь», сарлавҳада «феврал» (ёки «7 ойлик») — қайси бири тўғрилигини фойдаланувчи айтади
     const monthNow = () => { if (!sheetMonth.opts) return sheetMonth; const a = QS({ id: `mon:${S.id}`, type: 'mon', block: true, file: F.name, sheet: S.name, text: `«${F.name}», «${S.name}» варағи: варақ номи ва сарлавҳаси ҳар хил даврни айтади. Бу қайси ой маълумоти?`, options: [...sheetMonth.opts.map(m => ({ v: String(m), t: MONTH_NAMES[m - 1] })), { v: '-', t: 'Битта ой эмас (давр жами) — олинмасин' }] }); return a === undefined ? { st: 'ask', why: 'қайси ой эканлиги аниқ эмас — савол берилди' } : a === '-' ? { st: 'junk', why: 'сиз «давр жами» дедингиз' } : { v: Number(a) }; };
-    const cols = { ...D.cols }, yearCols = {}, { body, own } = realRows(G.rows.slice(D.i + 1), D.heads);
+    const cols = { ...D.cols }, yearCols = {}, { body, own } = realRows(G.rows.slice(D.i + 1), D.heads), tol = {};
     for (const [label, m] of own) n.R.reasons.push({ st: 'info', why: `«${label}» устунида ${m} қаторда қиймат ўрнига «${label}» сўзининг ўзи ёзилган — бу катаклар бўш деб олинди`, n: m, ex: [] });
     const vary = c => { const s = new Set(); for (const r of body) { if (full(r[c])) s.add(oneLine(r[c])); if (s.size > 1) return true; } return body.length <= 5 && s.size > 0; };
     for (const w of D.weak) {
@@ -80865,6 +80982,14 @@ function sortFiles(files, A, sel) {
       const a = Q(A, questions, { id: `col:${F.id}:${f}:${L.map(x => headKey(x.label)).join('+')}`, type: 'col', block: true, file: F.name, sheet: S.name, text: `«${fd.t}» учун қайси устун олинсин?`, options: [...L.map(x => ({ v: String(x.c), t: `${colName(x.c + G.c0)}: ${x.label}` })), { v: 'no', t: 'Ҳеч қайсиси' }] });
       if (a === undefined || a === 'no') delete cols[f]; else cols[f] = L.find(x => String(x.c) === a) || cols[f];
     }
+    if (G.pdf) for (const fd of K.F) for (const q of yearCols[fd.f] || (cols[fd.f] ? [cols[fd.f]] : [])) tol[q.c] = pdfSep(fd, q);
+    /** «1,200» — 1,2 ми ёки 1200 ми: PDF да белги маъноси устундан ҳам, ҳужжатдан ҳам билинмаса, сўралади. Бутун сон устунида (хонадон, плита) — минглик. */
+    function pdfSep(fd, q) {
+      const s = G.pdf.sep?.[q.c]; if (!s) return roundOf(G, q.c);
+      const a = fd.read(1.5)?.bad ? 'tho' : QS({ id: `sep:${F.id}:${s.ch}${s.own ? `:${headKey(q.label)}` : ''}`, type: 'sep', block: true, file: F.name, sheet: S.name, text: `«${F.name}», «${q.label}» устуни: «${s.ex[0]}» қандай ўқилсин?`, sample: s.ex, options: [{ v: 'dec', t: `${s.ex[0].replace(/[.,]/, ',')} — каср сон` }, { v: 'tho', t: `${s.ex[0].replace(/[.,]/, ' ')} — бутун сон (минглик ажратилган)` }] });
+      body.forEach((r, k) => { const v = r[q.c]; if (typeof v !== 'string' || !/^\s*[-+−]?[1-9]\d{0,2}[.,]\d{3}\s*$/.test(v)) return; const w = body[k] = r.slice(), t = v.trim().replace('−', '-'); w[q.c] = a === 'dec' ? Number(t.replace(',', '.')) : a === 'tho' ? Number(t.replace(/[.,]/, '')) : ''; });
+      return roundOf(G, q.c, a === 'dec' ? 3 : 0);
+    }
     const unit = {};
     for (const fd of K.F) if (fd.unit && cols[fd.f]) {
       const g = fd.unit, up = G.rows.slice(Math.max(0, D.i - 2), D.i).flat().filter(v => typeof v === 'string' && v.trim().length < 30);
@@ -80877,26 +81002,28 @@ function sortFiles(files, A, sel) {
     let one = 0;
     if (kind === 'reg' && !cols.count) one = Q(A, questions, { id: `one:${S.id}`, type: 'one', block: true, file: F.name, sheet: S.name, text: `«${S.name}»: регуляторлар сони устуни йўқ. Ҳар қатор — битта регуляторми?`, options: [{ v: '1', t: 'Ҳа, битта' }, { v: '0', t: 'Йўқ, сонини ўзим киритаман' }] }) === '1' ? 1 : 0;
     const val = (row, f) => (cols[f] ? row[cols[f].c] : '');
+    /** PDF дан олинган сон: босишда йўқолган хона — Excel даги аниқ сон билан солиштириш учун (qabul_yig.same). */
+    const near = (v, raw, k, c) => (tol[c] && typeof v === 'number' ? { tol: Math.abs(k(raw + tol[c]) - k(raw)) } : {});
     let carryD = '', carryR = '';
     body.forEach((row, k) => {
-      const i = D.i + 1 + k, first = row.find(full), rn = i + G.r0 + 1; if (first === undefined) return;
+      const i = D.i + 1 + k, first = row.find(full), rn = i + G.r0 + 1, rt = rowTag(G, i); if (first === undefined) return;
       const headAgain = Object.values(cols).filter(x => full(row[x.c]) && headKey(row[x.c]) === headKey(String(x.label).split(' ').slice(-3).join(' '))).length >= 2;
-      if (headAgain || row.filter(full).every((v, j) => Number(v) === j + 1) && row.filter(full).length > 2) return n.add('junk', 'сарлавҳа ёки устун рақамлари қатори', rn);
-      if (row.slice(0, 6).some(isTotal)) return n.add('junk', 'жами қатори', rn);
-      if (!Object.entries(cols).some(([f, x]) => !['region', 'id'].includes(f) && full(row[x.c]))) return n.add('junk', 'керакли устунлари бўш қатор', rn);
+      if (headAgain || row.filter(full).every((v, j) => Number(v) === j + 1) && row.filter(full).length > 2) return n.add('junk', 'сарлавҳа ёки устун рақамлари қатори', rt);
+      if (row.slice(0, 6).some(isTotal)) return n.add('junk', 'жами қатори', rt);
+      if (!Object.entries(cols).some(([f, x]) => !['region', 'id'].includes(f) && full(row[x.c]))) return n.add('junk', 'керакли устунлари бўш қатор', rt);
       // бирлашган туман катаги: фақат биринчи қаторда ёзилган — пастга давом этади (шу жадвал ичида)
       const mergedD = cols.district && !full(val(row, 'district')) && G.merges.some(m => m.s.c === cols.district.c + G.c0 && m.e.r >= rn - 1 && m.s.r <= rn - 1);
       if (full(val(row, 'district'))) { carryD = val(row, 'district'); carryR = val(row, 'region') || carryR; }
       const L = place(F, S, val(row, 'region') || (mergedD ? carryR : ''), full(val(row, 'district')) ? val(row, 'district') : mergedD ? carryD : '', ctx, cols.district ? at(i, cols.district.c) : '', !!cols.district);
       const gts = oneLine(val(row, 'gts'));
-      if (L.st !== 'ok' && !(L.st === 'foreign' && gts && L.dist && hududDistrict(L.dist)?.region === sel?.region)) return n.add(L.st, L.why, rn);
+      if (L.st !== 'ok' && !(L.st === 'foreign' && gts && L.dist && hududDistrict(L.dist)?.region === sel?.region)) return n.add(L.st, L.why, rt);
       const mfy = cleanMfy(val(row, 'mfy')), street = cleanName(val(row, 'street'));
-      const rec = { kind, tab: K.tab, dist: L.dist, gts, net: '', mfy, street, id: oneLine(val(row, 'id')), cells: {}, bad: {}, f: F.id, s: S.name, r: rn, wait: L.st === 'foreign' ? L.why : '' };
-      const src = c => ({ f: F.name, s: S.name, a: at(i, c) });
+      const rec = { kind, tab: K.tab, dist: L.dist, gts, net: '', mfy, street, id: oneLine(val(row, 'id')), cells: {}, bad: {}, f: F.id, s: S.name, r: G.pdf ? rt : rn, wait: L.st === 'foreign' ? L.why : '' };
+      const src = c => ({ f: F.name, s: S.name, a: at(i, c), ...(G.pdf ? { pdf: 1 } : {}) });
       if (K.place.includes('mfy') && mfy) rec.cells.B = { t: 's', v: mfy, src: src(cols.mfy.c) };
       if (street && ['pipe', 'street', 'reg'].includes(kind)) rec.cells.C = { t: 's', v: street, src: src(cols.street.c) };
       if (['valve', 'extra'].includes(kind) && (street || mfy)) rec.cells.B = { t: 's', v: street || mfy, src: src((street ? cols.street : cols.mfy).c) };
-      if (kind === 'month') return monthRow(row, rec, rn, src);
+      if (kind === 'month') return monthRow(row, rec, G.pdf ? rt : rn, src);
       for (const fd of K.F) {
         if (!cols[fd.f] || PLACE_F.has(fd.f)) continue;
         const rv = row[cols[fd.f].c]; if (!full(rv)) continue;
@@ -80906,12 +81033,12 @@ function sortFiles(files, A, sel) {
           if (x.bad) { if (!rec.cells[c]) rec.bad[c || g.f] = { raw: oneLine(rv).slice(0, 60), why: x.bad, src: src(cols[fd.f].c) }; continue; }
           let v = x.v; const un = x.u || unit[g.f]; if (g.unit) { if (!un) { rec.bad[c] = { raw: oneLine(rv), why: 'бирлик аниқ эмас — саволга жавоб беринг', src: src(cols[fd.f].c) }; continue; } v = toUnit(g.unit, un, v); }
           if (g.f === 'state') { rec.state = v; continue; }
-          if (!rec.cells[c]) { rec.cells[c] = { t: typeof v === 'number' ? 'n' : 's', v, src: { ...src(cols[fd.f].c), ...(g.unit && toUnit(g.unit, un, 1) !== 1 ? { raw: x.u ? oneLine(rv) : `${oneLine(rv)} ${un}` } : {}) } }; delete rec.bad[c]; }
+          if (!rec.cells[c]) { rec.cells[c] = { t: typeof v === 'number' ? 'n' : 's', v, ...near(v, x.v, q => (g.unit ? toUnit(g.unit, un, q) : q), cols[fd.f].c), src: { ...src(cols[fd.f].c), ...(g.unit && toUnit(g.unit, un, 1) !== 1 ? { raw: x.u ? oneLine(rv) : `${oneLine(rv)} ${un}` } : {}) } }; delete rec.bad[c]; }
         }
       }
-      if (kind === 'reg' && one && !rec.cells.F) rec.cells.F = { t: 'n', v: 1, src: { f: F.name, s: S.name, a: `${rn}-қатор`, note: 'ҳар қатор — битта регулятор (сизнинг жавобингиз)' } };
+      if (kind === 'reg' && one && !rec.cells.F) rec.cells.F = { t: 'n', v: 1, src: { f: F.name, s: S.name, a: G.pdf ? at(i, 0) : `${rn}-қатор`, note: 'ҳар қатор — битта регулятор (сизнинг жавобингиз)' } };
       if (kind === 'valve') {
-        const t = headKey(rec.state || ''); if (/епик|епилган|закрыт/.test(t)) delete rec.state; else return n.add('junk', t ? 'задвижка очиқ — ҳисобга таъсири йўқ' : 'задвижка ҳолати (ёпиқ / очиқ) ёзилмаган — фақат ёпиқлари керак', rn);
+        const t = headKey(rec.state || ''); if (/епик|епилган|закрыт/.test(t)) delete rec.state; else return n.add('junk', t ? 'задвижка очиқ — ҳисобга таъсири йўқ' : 'задвижка ҳолати (ёпиқ / очиқ) ёзилмаган — фақат ёпиқлари керак', rt);
       }
       recs.push(rec); if (!rec.wait) n.add('taken');                 // wait — эгаси йиғишда аниқланади, ўша ерда саналади
     });
@@ -80925,7 +81052,7 @@ function sortFiles(files, A, sel) {
           const rv = row[q.c], x = full(rv) ? fd.read(rv) : null; if (!x) continue;
           const ly = q.y || (y => (y.length === 1 ? y[0] : 0))(yearsIn(q.label)), k = rowY || ly || 0; let t = by.get(k); if (!t) by.set(k, t = { ...rec, cells: {}, bad: {} });
           if (x.bad || !unit[fd.f]) { t.bad[fd.c] = { raw: oneLine(rv).slice(0, 60), why: x.bad || 'бирлик аниқ эмас — саволга жавоб беринг', src: src(q.c) }; continue; }
-          t.cells[fd.c] = { t: 'n', v: toUnit(fd.unit, unit[fd.f], x.v), src: { ...src(q.c), ...(toUnit(fd.unit, unit[fd.f], 1) !== 1 ? { raw: `${oneLine(rv)} ${unit[fd.f]}` } : {}) } };
+          t.cells[fd.c] = { t: 'n', v: toUnit(fd.unit, unit[fd.f], x.v), ...near(1, x.v, w => toUnit(fd.unit, unit[fd.f], w), q.c), src: { ...src(q.c), ...(toUnit(fd.unit, unit[fd.f], 1) !== 1 ? { raw: `${oneLine(rv)} ${unit[fd.f]}` } : {}) } };
         }
       }
       if (!by.size) return n.add('junk', 'керакли устунлари бўш қатор', rn);
@@ -80953,7 +81080,7 @@ function sortFiles(files, A, sel) {
       for (const u of use) if (g.q[u.i] !== null) x.q[u.c] = (x.q[u.c] || 0) + g.q[u.i];
     }
     for (const x of by.values()) {
-      const src = { f: F.name, s: S.name, a: `${x.r}-қатордан`, note: `${x.n} та абонент қатори саналди` }, cells = { D: { t: 'n', v: x.n, src } };
+      const src = { f: F.name, s: S.name, a: `${x.r}-қатордан`, ...(S.pdf ? { pdf: 1 } : {}), note: `${x.n} та абонент қатори саналди` }, cells = { D: { t: 'n', v: x.n, src } };
       if (x.mfy) cells.B = { t: 's', v: x.mfy, src }; if (x.street) cells.C = { t: 's', v: x.street, src }; for (const [c, v] of Object.entries(x.q)) if (!half.has(c) && Number.isInteger(v)) cells[c] = { t: 'n', v, src };
       recs.push({ kind: 'street', tab: '3_Кўчалар', dist: x.dist, gts: '', net: '', mfy: x.mfy, street: x.street, id: '', cells, bad: {}, f: F.id, s: S.name, r: x.r });
     }
@@ -80975,17 +81102,24 @@ function sortFiles(files, A, sel) {
   function sortGeneral(F, S) {
     const n = counter(F, S, 'general'), by = new Map(S.gen.map(x => [x.row, x])), L = place(F, S, '', by.get(4)?.v, contextOf(S, F), '');
     for (const x of S.gen) {
-      const a = `${colName(x.c + S.G.c0)}${x.i + S.G.r0 + 1}`; if (L.st !== 'ok') { n.add(L.st, L.why, a); continue; }
-      const x1 = { f: F.id, dist: L.dist, gts: oneLine(by.get(3)?.v), net: '', sheet: '1_Умумий', ref: `C${x.row}`, t: typeof x.v === 'number' ? 'n' : 's', v: x.v, src: { f: F.name, s: S.name, a } }; raw.push(x1); n.add('taken');
+      const a = x.a || `${colName(x.c + S.G.c0)}${x.i + S.G.r0 + 1}`; if (L.st !== 'ok') { n.add(L.st, L.why, a); continue; }
+      const x1 = { f: F.id, dist: L.dist, gts: oneLine(by.get(3)?.v), net: '', sheet: '1_Умумий', ref: `C${x.row}`, t: typeof x.v === 'number' ? 'n' : 's', v: x.v, src: { f: F.name, s: S.name, a, ...(S.pdf ? { pdf: 1 } : {}) } }; raw.push(x1); n.add('taken');
       if (x.row === 17 && okYear(Number(toNum(x.v)?.v))) mrec.push({ x: x1, n, r: a, yi: { y: Number(toNum(x.v).v) } });
     }
   }
 }
+/** Ўқилмаган саҳифалар сабаби ва рўйхати: «3, 5–7-бет». miss — [{ n, to?, why }]. */
+const PDF_WHY = Object.freeze({ scan: 'скан ёки расм, матни йўқ', font: 'шрифт коди ёзилмаган, матни ўқилмайди', cap: 'ҳажм чегарасидан ошди', img: 'расм ҳам бор: расм ичидаги жадвал ўқилмайди' });
+function missText(L) {
+  const N = [...new Set(L.flatMap(x => Array.from({ length: (x.to || x.n) - x.n + 1 }, (_, i) => x.n + i)))].sort((a, b) => a - b), P = [];
+  for (const n of N) { const q = P[P.length - 1]; if (q && q[1] === n - 1) q[1] = n; else P.push([n, n]); }
+  return `${P.slice(0, 12).map(([a, b]) => (a === b ? a : `${a}–${b}`)).join(', ')}${P.length > 12 ? '…' : ''}-бет`;
+}
 const PLACE_F = new Set(['region', 'district', 'mfy', 'street', 'gts', 'id']);
 
-return { colName, tplText, detectSheet, detectAbon, isV10, tidyV10, whyUnread, parseBook, sortFiles };
+return { colName, tplText, detectSheet, detectAbon, isV10, pdfTpl, tidyV10, whyUnread, parseBook, distsIn, sortFiles, PDF_WHY, missText };
 })();
-const { colName, tplText, detectSheet, detectAbon, isV10, tidyV10, whyUnread, parseBook, sortFiles } = __m_qabul_js;
+const { colName, tplText, detectSheet, detectAbon, isV10, pdfTpl, tidyV10, whyUnread, parseBook, distsIn, sortFiles, PDF_WHY, missText } = __m_qabul_js;
 
 // ===== katta_xlsx.js =====
 const __m_katta_xlsx_js = (() => {
@@ -81084,6 +81218,472 @@ return { BIG_FILE, readBig };
 })();
 const { BIG_FILE, readBig } = __m_katta_xlsx_js;
 
+// ===== qabul_pdf.js =====
+const __m_qabul_pdf_js = (() => {
+// qabul_pdf.js — PDF қабули: саҳифалардаги жадваллар → китоб (ҳар жадвал — битта варақ) → ўша Excel йўли (qabul.parseBook).
+// Устунни таниш, саволлар, шахсий маълумотни ташлаш, скелет ва ҳисоб Excel билан битта: бу ерда фақат «PDF → қатор ва устун».
+// Чизиқли жадвал чизиқлари бўйича, чизиқсизи матн устунлари бўйича тикланади. Ўқилмаган саҳифа (скан, расм, шрифт коди йўқ)
+// жим ташланмайди: meta.miss да рўйхати туради ва фойдаланувчидан сўралади. Сон тахмин қилинмайди: «1,200» икки маъноли бўлса — савол.
+
+
+
+const PDF_LIMITS = Object.freeze({ bytes: 100 * 1048576, pages: 800, cells: 200000, rows: 300000 });
+const full = v => v !== null && v !== undefined && String(v).trim() !== '', med = L => (L.length ? L.slice().sort((a, b) => a - b)[L.length >> 1] : 0);
+
+/* ── саҳифа элементлари ── */
+/** «Ðàéîí» — cp1251 матн Latin-1 деб ўқилган: ҳарфларнинг кўпи À…ÿ бўлса, кириллга қайтарилади. */
+const fix1251 = s => s.replace(/[\u00a8\u00b8\u00c0-\u00ff]/g, c => (c === '\u00a8' ? 'Ё' : c === '\u00b8' ? 'ё' : String.fromCharCode(c.charCodeAt(0) + 0x350)));
+function itemsOf(p) {
+  const T = p.items.map(i => i.str).join(''), hi = (T.match(/[\u00c0-\u00ff]/g) || []).length, cyr = (T.match(/[\u0400-\u04ff]/g) || []).length, ansi = hi > 20 && !cyr && hi > 0.3 * (T.match(/\p{L}/gu) || []).length;
+  const out = [], seen = new Map();
+  for (const i of p.items) {
+    if (!i.str.trim()) continue; const s = ansi ? fix1251(i.str) : i.str, a = i.ang || 0, dir = Math.abs(a) < 3 ? 0 : Math.abs(a - 90) < 3 ? 1 : Math.abs(a + 90) < 3 ? -1 : 9; if (dir === 9) continue;
+    const L = seen.get(s), eps = (s.length > 1 ? 0.25 : 0.15) * i.size; if (L?.some(q => Math.abs(q.x - i.x) < eps && Math.abs(q.y - i.y) < eps)) continue;   // сохта қалин: икки марта чизилган
+    const x = { s, x: i.x, y: i.y, w: i.w, z: i.size || 1, dir, ch: i.ch }; if (L) L.push(x); else seen.set(s, [x]);
+    [x.cx, x.cy] = dir === 0 ? [i.x + i.w / 2, i.y - 0.3 * x.z] : dir === 1 ? [i.x - 0.3 * x.z, i.y - i.w / 2] : [i.x + 0.3 * x.z, i.y + i.w / 2]; out.push(x);
+  }
+  return out;
+}
+/** Битта қатордаги бўлаклар → матн. bar — орадаги катта бўшлиқда « | » қўйиш (икки сон қўшилиб, битта сон бўлиб қолмасин). */
+function joinLine(L, bar = false) {
+  L.sort((a, b) => a.fx - b.fx); const sg = []; let ones = 0, base = 0, t = '', p = null;
+  for (let i = 1; i < L.length; i++) if (L[i - 1].s.length === 1) { ones++; sg.push((L[i].fx - L[i - 1].fx - L[i - 1].w) / Math.max(1, L[i - 1].z)); }
+  if (sg.length >= 4 && ones >= 0.6 * (L.length - 1)) base = Math.min(0.5, Math.max(0, med(sg)));
+  for (const q of L) {
+    if (p) { const gap = (q.fx - p.fx - p.w) / Math.min(q.z, p.z); if (bar && gap > base + 0.6 && /\d$/.test(t) && /^\d/.test(q.s.trim())) t += ' | '; else if (gap > (base ? base + 0.15 : 0.2) && !/\s$/.test(t) && !/^\s/.test(q.s)) t += ' '; }
+    t += q.s; p = q;
+  }
+  return t.replace(/\s+/g, ' ').trim();
+}
+/** Элементлар → қаторлар [{ y, t, x0, x1, z, L }] (бир йўналишдаги матн; fx, fy — қатор бўйлаб ва қаторга тик координата). */
+function linesOf(items, bar = false) {
+  for (const q of items) [q.fx, q.fy] = q.dir === 0 ? [q.x, q.y] : q.dir === 1 ? [-q.y, q.x] : [q.y, -q.x];
+  const S = items.slice().sort((a, b) => a.fy - b.fy || a.fx - b.fx), out = []; let c = null;
+  for (const q of S) { if (c && Math.abs(c.y - q.fy) <= 0.5 * Math.max(1, Math.min(c.z, q.z) * 1.1)) { c.L.push(q); c.z = Math.max(c.z, q.z); } else out.push(c = { y: q.fy, z: q.z, L: [q] }); }
+  for (const l of out) { l.t = joinLine(l.L, bar); l.x0 = Math.min(...l.L.map(q => q.fx)); l.x1 = Math.max(...l.L.map(q => q.fx + q.w)); }
+  return out.filter(l => l.t);
+}
+
+/* ── катак матни: ўраб ёзилган сўз ва бўғин кўчириш ── */
+let VOC = null;
+const voc = () => (VOC ||= new Set([...Object.values(KINDS).flatMap(k => k.F.map(f => f.t)), 'диаметри узунлиги протяженность наименование улица район область давление количество домов махалла регулятор русуми потребление конструкция подземный надземный манзили вилояти тумани шаҳар хонадон хонадонлар истеъмолчи босими киришда чиқишда ҳисобланган максимал unumdorligi diametri uzunligi hisoblangan'].flatMap(t => headKey(t).split(/[^a-zа-я]+/)).filter(w => w.length >= 5)));
+const SMALL = new Set(['ва', 'va', 'и', 'в', 'на', 'с', 'к', 'до', 'от', 'da', 'да', 'бу', 'шу', 'уй', 'йо']);
+/** Қаторлар → катак матни. wide — катак эни: сўз сиғмай бўлинган бўлса («Диамет⏎р»), бўлаклар бўшлиқсиз қўшилади. */
+function glue(L, wide = 0) {
+  let t = '', prev = null;
+  for (const l of L) {
+    if (!t) { t = l.t; prev = l; continue; }
+    const a = /(\S+)$/.exec(t)[1], b = /^(\S+)/.exec(l.t)[1], fill = wide > 0 && (prev.x1 - prev.x0) >= 0.8 * (wide - 3);
+    if (/\p{L}-$/u.test(t) && /^\p{Ll}/u.test(l.t)) t = t.slice(0, -1) + l.t;
+    else if (/\S-$/.test(t)) t += l.t;
+    else if (/\p{L}$/u.test(a) && /^\p{Ll}/u.test(b) && ((voc().has(headKey(a + b).replace(/[^a-zа-я]/g, '')) && !voc().has(headKey(b))) || (fill && prev.t === a && b.replace(/[^\p{L}]/gu, '').length <= 2 && (!SMALL.has(b.toLowerCase()) || /^\p{L}{1,2} (к[уў]ча|мфй|маҳалла|махалла)/iu.test(l.t))))) t += l.t;
+    else t += `\n${l.t}`;
+    prev = l;
+  }
+  return gdTextCap(t);
+}
+function cellText(items, wide, high, bar = false) {
+  const H = items.filter(q => q.dir === 0), out = [];
+  if (H.length) out.push(glue(linesOf(H, bar), wide)); for (const d of [1, -1]) { const R = items.filter(q => q.dir === d); if (R.length) out.push(glue(linesOf(R), high)); }
+  return out.join('\n');
+}
+
+/* ── чизиқли жадвал ── */
+/** Бир чизиқ устидаги бўлаклар бирлашади: [{ p — ўрни, a, b — бошланиши ва охири }]. */
+function mergeSegs(L) {
+  L.sort((x, y) => x.p - y.p || x.a - y.a); const out = []; let g = [], p0 = 0;
+  const flush = () => { if (!g.length) return; const p = g.reduce((s, x) => s + x.p, 0) / g.length; g.sort((x, y) => x.a - y.a); let c = null; for (const x of g) { if (c && x.a <= c.b + 3) c.b = Math.max(c.b, x.b); else out.push(c = { p, a: x.a, b: x.b }); } g = []; };
+  for (const x of L) { if (g.length && x.p - p0 > 1.5) flush(); if (!g.length) p0 = x.p; g.push(x); } flush();
+  return out.filter(x => x.b - x.a > 5);
+}
+const cluster = (L, tol = 3.5) => { const S = L.slice().sort((a, b) => a - b), out = []; for (const v of S) { const c = out[out.length - 1]; if (c && v - c[c.length - 1] <= tol) c.push(v); else out.push([v]); } return out.map(c => c.reduce((a, b) => a + b, 0) / c.length); };
+const place = (A, v) => { let i = 0; while (i < A.length - 1 && v >= A[i + 1]) i++; return Math.min(i, A.length - 2); };
+/** Кесмалар → тўрлар: [{ xs, ys, wall(i, j) — j-устуннинг ўнг девори, floor(i, j) — i-қаторнинг пастки чизиғи }]. */
+function gridsOf(rules, fix = null) {
+  const h = [], v = []; for (const [x0, y0, x1, y1] of rules || []) { if (x1 - x0 >= y1 - y0) h.push({ p: (y0 + y1) / 2, a: x0, b: x1 }); else v.push({ p: (x0 + x1) / 2, a: y0, b: y1 }); }
+  const H = mergeSegs(h), V = mergeSegs(v), out = []; if (H.length * V.length > 2e7) return { grids: [], H, big: true };
+  const id = [...H.map((_, i) => i), ...V.map((_, i) => H.length + i)], root = i => { while (id[i] !== i) i = id[i] = id[id[i]]; return i; };
+  H.forEach((a, i) => V.forEach((b, j) => { if (b.p >= a.a - 3 && b.p <= a.b + 3 && a.p >= b.a - 3 && a.p <= b.b + 3) id[root(i)] = root(H.length + j); }));
+  // бутун саҳифага чўзилган бирлашган катаклар: устун чизиқларини боғлайдиган кўндаланг чизиқ йўқ. Тепаси ва пасти бир хил ёлғиз чизиқлар — битта тўр
+  const rich = new Set(); H.forEach((a, i) => { let n = 0; for (const b of V) if (b.p >= a.a - 3 && b.p <= a.b + 3 && a.p >= b.a - 3 && a.p <= b.b + 3) n++; if (n > 1) rich.add(root(i)); });
+  if (rich.size) for (let j = 1; j < V.length; j++) { const a = V[j - 1], b = V[j], r = root(H.length + j - 1), q = root(H.length + j); if (r !== q && b.b - b.a > 60 && Math.abs(a.a - b.a) < 2 && Math.abs(a.b - b.b) < 2 && !(rich.has(r) && rich.has(q))) { id[r] = q; if (rich.has(r)) rich.add(q); } }
+  if (fix && id.length) for (let i = 1; i < id.length; i++) id[root(i)] = root(0);                 // устунлари олдиндан маълум (полосалардан тикланган) саҳифа — битта тўр
+  const G = new Map(); H.forEach((x, i) => { const r = root(i); (G.get(r) || G.set(r, { h: [], v: [] }).get(r)).h.push(x); }); V.forEach((x, i) => { const r = root(H.length + i); (G.get(r) || G.set(r, { h: [], v: [] }).get(r)).v.push(x); });
+  const free = [];
+  for (const g of G.values()) {
+    if (!g.v.length) { free.push(...g.h); continue; }
+    const x = g.v.map(q => q.p), y = g.h.map(q => q.p), hx0 = Math.min(...g.h.map(q => q.a)), hx1 = Math.max(...g.h.map(q => q.b)), vy0 = Math.min(...g.v.map(q => q.a)), vy1 = Math.max(...g.v.map(q => q.b));
+    if (g.h.length) { if (Math.min(...x) - hx0 > 6) x.push(hx0); if (hx1 - Math.max(...x) > 6) x.push(hx1); } if (!y.length || Math.min(...y) - vy0 > 6) y.push(vy0); if (vy1 - Math.max(...y) > 6) y.push(vy1);
+    const xs = fix || cluster(x), ys = cluster(y); if (xs.length < 3 || ys.length < 2 || (xs.length - 1) * (ys.length - 1) > PDF_LIMITS.cells) continue;
+    const at = (L, P) => { const M = P.map(() => []); for (const q of L) { let k = 0; for (let i = 1; i < P.length; i++) if (Math.abs(P[i] - q.p) < Math.abs(P[k] - q.p)) k = i; M[k].push(q); } return M; }, vx = at(g.v, xs), hy = at(g.h, ys);
+    const cov = (L, a, b) => L.reduce((s, q) => s + Math.max(0, Math.min(q.b, b) - Math.max(q.a, a)), 0) >= 0.6 * (b - a);
+    out.push({ xs, ys, wall: (i, j) => cov(vx[j + 1], ys[i], ys[i + 1]), floor: (i, j) => cov(hy[i + 1], xs[j], xs[j + 1]), open: i => xs.slice(1).map((x, j) => !cov(hy[i], xs[j], x)) });
+  }
+  return { grids: out.sort((a, b) => a.ys[0] - b.ys[0] || a.xs[0] - b.xs[0]), H: free, big: false };
+}
+/** Устун деворидан ўтган матн: девор бўшлиққа тушса — икки катак матни, кесилади; ҳарфга тушса — қўшни бўш катакка чиқиб кетган матн. */
+function cutItem(q, walls) {
+  const cut = []; for (const w of walls) { const k = q.ch.findIndex(c => q.x + c >= w - 0.5), a = k < 0 ? q.s.length : k; let i = a; while (i > 0 && q.s[i - 1] !== ' ' && q.x + q.ch[i - 1] > w - 0.35 * q.z) i--; if (i > 0 && i < q.s.length && (q.s[i - 1] === ' ' || q.s[i] === ' ')) cut.push(i); else return null; }
+  const P = [0, ...cut, q.s.length], out = []; for (let i = 1; i < P.length; i++) { const s = q.s.slice(P[i - 1], P[i]), l = s.length - s.trimStart().length, x = q.x + (q.ch[P[i - 1] + l] ?? q.w), e = P[i] < q.s.length ? q.x + q.ch[P[i]] : q.x + q.w; if (s.trim()) out.push({ ...q, s: s.trim(), x, w: Math.max(0.1, e - x), cx: (x + e) / 2, ch: undefined }); }
+  return out;
+}
+function gridTable(g, items) {
+  const { xs, ys } = g, nc = xs.length - 1, nr = ys.length - 1, id = Array.from({ length: nc * nr }, (_, i) => i), root = i => { while (id[i] !== i) i = id[i] = id[id[i]]; return i; };
+  const W = Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => j === nc - 1 || g.wall(i, j)));
+  for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { if (!W[i][j]) id[root(i * nc + j + 1)] = root(i * nc + j); if (i < nr - 1 && !g.floor(i, j)) id[root((i + 1) * nc + j)] = root(i * nc + j); }
+  const reg = new Map(); for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) { const r = root(i * nc + j); let q = reg.get(r); if (!q) reg.set(r, q = { r0: i, r1: i, c0: j, c1: j, n: 0, it: [] }); q.r0 = Math.min(q.r0, i); q.r1 = Math.max(q.r1, i); q.c0 = Math.min(q.c0, j); q.c1 = Math.max(q.c1, j); q.n++; }
+  const own = new Map(), cellAt = (i, j) => { const q = reg.get(root(i * nc + j)); if (q.n === (q.r1 - q.r0 + 1) * (q.c1 - q.c0 + 1)) return q; const k = i * nc + j; let c = own.get(k); if (!c) own.set(k, c = { r0: i, r1: i, c0: j, c1: j, n: 1, it: [] }); return c; };
+  const inX = x => x > xs[0] - 2 && x < xs[nc] + 2, inY = y => y > ys[0] - 1 && y < ys[nr] + 1, rest = [];
+  for (const q of items) {
+    if (!inY(q.cy) || !inX(q.cx)) { rest.push(q); continue; } const i = place(ys, q.cy); let P = [q];
+    if (q.dir === 0 && q.ch) {
+      const walls = []; for (let j = 0; j < nc - 1; j++) if (W[i][j] && xs[j + 1] > q.x + 1.5 && xs[j + 1] < q.x + q.w - 1.5) walls.push(xs[j + 1]);
+      if (walls.length) { const c = cutItem(q, walls); if (c) P = c; else { const j = place(xs, q.x + 1), left = q.x - xs[j] < 7; P = [{ ...q, cx: left ? q.x + 1 : q.cx }]; } }
+    }
+    for (const x of P) cellAt(i, place(xs, x.cx)).it.push(x);
+  }
+  const cells = [...[...reg.values()].filter(q => q.n === (q.r1 - q.r0 + 1) * (q.c1 - q.c0 + 1)), ...own.values()], rows = Array.from({ length: nr }, (_, i) => ({ c: Array(nc).fill(''), y: ys[i], h: ys[i + 1] - ys[i] })), merges = [];
+  for (const q of cells) { q.t = cellText(q.it, xs[q.c1 + 1] - xs[q.c0], ys[q.r1 + 1] - ys[q.r0]); rows[q.r0].c[q.c0] = q.t; if (q.r1 > q.r0 || q.c1 > q.c0) merges.push({ r0: q.r0, r1: q.r1, c0: q.c0, c1: q.c1, t: q.t }); }
+  return { ...splitRows({ rows, merges, xs, cells }), xs, y0: ys[0], y1: ys[nr], grid: 1, rest, top: g.open(0), bot: g.open(nr) };
+}
+/** Қаторлари чизиқсиз жадвал (фақат устун чизиғи бор): битта баланд катакдаги матн қаторлари алоҳида қаторларга ажралади. */
+function splitRows(T) {
+  const { rows, merges, xs, cells } = T, nc = xs.length - 1, out = [], shift = [], M = []; let hit = false;
+  rows.forEach((row, i) => {
+    shift[i] = out.length; const C = cells.filter(q => q.r0 === i && q.r1 === i && q.it.length), L = C.map(q => ({ q, l: linesOf(q.it.filter(x => x.dir === 0)) })).filter(x => x.l.length), tall = L.filter(x => x.l.length >= 3);
+    if (tall.length < 2 || cells.some(q => q.r0 < i && q.r1 >= i)) { out.push(row); return; }
+    const ys = cluster(L.flatMap(x => x.l.map(l => l.y)), 2.5), hits = ys.map(y => L.filter(x => x.l.some(l => Math.abs(l.y - y) <= 3))), top = Math.max(...hits.map(h => h.length)), A = ys.filter((y, k) => hits[k].length >= Math.max(2, 0.5 * top));
+    const num = A.filter(y => L.some(x => x.l.some(l => Math.abs(l.y - y) <= 3 && /^[-+−]?\d[\d\s.,]*$/.test(l.t)))).length; if (A.length < 3 || num < 0.6 * A.length) { out.push(row); return; }
+    hit = true; const R = A.map((y, k) => ({ c: Array(nc).fill(''), y, h: (A[k + 1] ?? y + med(A.slice(1).map((v, j) => v - A[j]))) - y }));
+    for (const { q, l } of L) { const B = A.map(() => []); for (const x of l) { let k = 0; for (let j = 1; j < A.length; j++) if (Math.abs(A[j] - x.y) < Math.abs(A[k] - x.y)) k = j; B[k].push(x); } B.forEach((b, k) => { if (b.length) R[k].c[q.c0] = glue(b, xs[q.c1 + 1] - xs[q.c0]); }); }
+    out.push(...R);
+  });
+  if (!hit) return { rows, merges }; shift.push(out.length); for (const m of merges) if (m.r0 !== m.r1 || shift[m.r0 + 1] - shift[m.r0] === 1) M.push({ ...m, r0: shift[m.r0], r1: shift[m.r1] });
+  return { rows: out, merges: M };
+}
+
+/* ── чизиқсиз жадвал: матн устунлари ── */
+const NUMRE = /^[-+−]?\d[\d\s\u00a0\u202f'’.,]*$/, NUMT = { test: t => NUMRE.test(t) && !/\d\.\d{1,2}\.\d{4}/.test(t) };   // «1, 05.06.2012» — сана, сон эмас
+/** Сўзлар орасидаги одатий бўшлиқ (em): сатр ичидаги бўшлиқ белгисидан ёки бўлаклар орасидан. Ундан сезиларли каттаси — устун чегараси. */
+function spaceEm(L) {
+  const a = [], b = []; for (const l of L) { let p = null; for (const q of l.L.slice().sort((x, y) => x.fx - y.fx)) { if (q.ch) for (let i = 1; i < q.s.length - 1 && a.length < 4000; i++) if (q.s[i] === ' ' && q.s[i - 1] !== ' ' && q.s[i + 1] !== ' ') a.push((q.ch[i + 1] - q.ch[i]) / q.z); if (p) { const g = (q.fx - p.fx - p.w) / Math.min(p.z, q.z); if (g > 0.12 && g < 0.6) b.push(g); } p = q; } }
+  return a.length >= 5 ? med(a) : b.length >= 20 ? med(b) : 0.35;
+}
+/** Сарлавҳа катаги бошланган жойда (±1) пастдаги қаторда ҳам янги сўз бошланса — бу устун чегараси: «1 СИНОВ-1003» → «1» ва «СИНОВ-1003». */
+function headCut(L) {
+  const n = L.findIndex(l => l.C.some(c => NUMT.test(c.t))), H = n < 0 ? L.slice(0, 8) : L.slice(0, n).filter((_, i) => i < 8 || i >= n - 8), X = H.flatMap(l => l.C.map(c => c.x0)); if (!X.length) return L;
+  return L.map(l => (l.C.every(c => c.L.length < 2) ? l : { ...l, C: l.C.flatMap(c => splitAt(c, (e, x) => X.some(v => Math.abs(v - x) <= 1))) }));
+}
+/** Бўлак ичидаги сўз оралиқларидан ok(олдингиси тугаган жой, кейингиси бошланган жой) рост бўлганида бўлинади. */
+function splitAt(c, ok) {
+  const S = c.L, P = []; let a = 0; for (let i = 1; i < S.length; i++) { const e = Math.max(...S.slice(a, i).map(q => q.fx + q.w)); if ((S[i].fx - e) / Math.min(S[i].z, S[i - 1].z) > 0.12 && ok(e, S[i].fx)) { P.push(S.slice(a, i)); a = i; } } if (!P.length) return [c];
+  P.push(S.slice(a)); return P.map(q => ({ L: q, x0: q[0].fx, x1: Math.max(...q.map(v => v.fx + v.w)), z: q[0].z, t: joinLine(q) })).filter(x => x.t);
+}
+/** Қатор → бўлаклар (катта бўшлиқ — янги катак). */
+function chunks(l, cut) {
+  const L = l.L.slice().sort((a, b) => a.fx - b.fx), out = []; let g = null;
+  for (const q of L) { const gap = g ? (q.fx - g.x1) / Math.min(q.z, g.z) : 9; if (gap > cut) out.push(g = { L: [q], x0: q.fx, x1: q.fx + q.w, z: q.z }); else { g.L.push(q); g.x1 = Math.max(g.x1, q.fx + q.w); } }
+  // битта сатр ичида бўшлиқлар билан терилган устунлар («Quvur      d-57x3,0      m»)
+  return out.flatMap(c => { if (c.L.length > 1 || !c.L[0].ch || !/ {3,}/.test(c.L[0].s)) return [c]; const q = c.L[0], P = []; for (const m of q.s.matchAll(/\S+(?: {1,2}\S+)*/g)) { const x = q.fx + q.ch[m.index], e = m.index + m[0].length, x1 = e < q.s.length ? q.fx + q.ch[e] : q.fx + q.w; P.push({ L: [{ ...q, s: m[0], fx: x, x, w: x1 - x, ch: undefined }], x0: x, x1, z: q.z }); } return P; }).map(c => ({ ...c, t: joinLine(c.L) })).filter(c => c.t);
+}
+/** Бўлаклар → устун кесмалари. Чапга текисланган сарлавҳа ва ўнгга текисланган сон бир-бирини қопламаса ҳам битта устун. */
+function segsOf(all, body, tol) {
+  const x0 = Math.floor(Math.min(...body.flatMap(l => l.C.map(c => c.x0)))), x1 = Math.ceil(Math.max(...body.flatMap(l => l.C.map(c => c.x1)))), N = Math.min(20000, (x1 - x0) * 2 + 2), cov = new Uint16Array(N);
+  for (const l of body) for (const c of l.C) for (let i = Math.max(0, Math.round((c.x0 - x0) * 2)); i <= Math.min(N - 1, Math.round((c.x1 - x0) * 2)); i++) cov[i]++;
+  const S = []; let s = null; for (let i = 0; i < N; i++) { if (cov[i] > tol) { if (!s) S.push(s = [i, i]); s[1] = i; } else if (s && i - s[1] >= 2) s = null; }
+  const seg = S.map(([a, z]) => [x0 + a / 2, x0 + z / 2]), h = Math.max(1, all.findIndex(l => l.C.some(c => NUMT.test(c.t)))), top = new Set(all.slice(0, h)), over = c => seg.filter(q => c.x1 >= q[0] - 0.5 && c.x0 <= q[1] + 0.5);
+  // маълумоти бутунлай бўш устун фақат сарлавҳада кўринади
+  const extra = []; for (const l of top) for (const c of l.C) if (!over(c).length) { const q = extra.find(e => c.x1 >= e[0] && c.x0 <= e[1]); if (q) { q[0] = Math.min(q[0], c.x0); q[1] = Math.max(q[1], c.x1); } else extra.push([c.x0, c.x1]); } seg.push(...extra); seg.sort((a, b) => a[0] - b[0]);
+  // ўралган бўлаклар (асосий қаторларда йўқ) устунни кенгайтиради — фақат битта устунга тегса
+  for (const l of all) for (const c of l.C) { const o = over(c); if (o.length !== 1) continue; const k = seg.indexOf(o[0]), a = Math.min(o[0][0], c.x0), b = Math.max(o[0][1], c.x1); if ((k === 0 || a > seg[k - 1][1] + 0.5) && (k === seg.length - 1 || b < seg[k + 1][0] - 0.5)) { o[0][0] = a; o[0][1] = b; } }
+  const who = q => all.filter(l => l.C.some(c => c.x1 >= q[0] && c.x0 <= q[1])), onlyTop = q => who(q).every(l => top.has(l));
+  // битта сарлавҳа катаги икки кесмани қоплаб, бири остида маълумот бўлмаса — битта устун
+  for (let j = 0; j < seg.length - 1; j++) if ((onlyTop(seg[j]) || onlyTop(seg[j + 1])) && [...top].some(l => l.C.some(c => c.x0 <= seg[j][1] && c.x1 >= seg[j + 1][0]))) { seg.splice(j, 2, [seg[j][0], seg[j + 1][1]]); j--; }
+  for (let j = 0; j < seg.length - 1; j++) { const a = who(seg[j]), b = who(seg[j + 1]); if (a.length && b.length && a.every(l => top.has(l)) && b.every(l => !top.has(l))) seg.splice(j, 2, [seg[j][0], seg[j + 1][1]]); }
+  for (let j = 0; j < seg.length - 1; j++) { const a = who(seg[j]), b = who(seg[j + 1]); if (a.length && b.length && b.every(l => top.has(l)) && a.every(l => !top.has(l))) seg.splice(j, 2, [seg[j][0], seg[j + 1][1]]); }
+  return { seg, x0, x1 };
+}
+const joinCell = (a, t, br = '\n') => (a ? `${a}${/\d$/.test(a) && /^\d/.test(t) ? ' | ' : br}${t}` : t);
+/**
+ * Чизиқсиз жадвалда бир неча қаторга ўралган катаклар. Таянч — сон устуни энг кўп тўлган қатор; қолган (бўлак) қаторлар қайси таянчга
+ * тегишли экани жойлашувдан: катак матни ўртага, тепага ёки пастга текисланган. Тўғри вариантда қаторлар орасидаги энг кичик бўшлиқ энг катта.
+ * D — [{ c, y }]; қайтаради: { own: [таянч тартиби | -1], up } ёки null (ўралган катак йўқ).
+ */
+function wrapped(D, hint = null) {
+  if (!D.length) return null; const nc = Math.max(...D.map(r => r.c.length)), cnt = Array(nc).fill(0); for (const r of D) r.c.forEach((t, j) => { if (full(t) && NUMT.test(t)) cnt[j]++; });
+  const K = hint ? hint.K : cnt.indexOf(Math.max(...cnt)), base = D.filter(r => full(r.c[K]) && NUMT.test(r.c[K])); if (base.length < (hint ? 1 : 3)) return null;
+  const w = hint ? hint.w : med(base.map(r => r.c.filter(full).length)), step = med(base.slice(1).map((r, i) => r.y - base[i].y)) || hint?.pitch || 12, dig = cnt.map((n, j) => n >= 0.5 * base.length || !!hint?.dig[j]);
+  // таянч устуни бўш, лекин тўлиқ қатор — алоҳида қатор: яқин таянчдан камида бир ҳарф баландлигича узоқда ва сони ҳам бор
+  const alone = r => {
+    const q = base.reduce((b, x) => (Math.abs(x.y - r.y) < Math.abs(b.y - r.y) ? x : b)), d = Math.abs(q.y - r.y); if (d < 0.95 * (r.z || 9)) return false;
+    if (r.c.some((t, j) => dig[j] && full(t) && NUMT.test(t) && full(q.c[j]))) return true;   // бир катакда иккита сон бўлмайди: «Жами» қатори
+    return r.c.filter(full).length >= Math.max(2, 0.7 * w) && (d >= 0.9 * step || r.c.some((t, j) => dig[j] && full(t) && /\d/.test(t)));
+  };
+  const A = D.map((r, i) => (base.includes(r) || alone(r) ? i : -1)).filter(i => i >= 0), a = A.map(i => D[i].y), near = new Set(D.map((r, i) => (A.includes(i) ? -1 : a.reduce((b, y, k) => (Math.abs(y - r.y) < Math.abs(a[b] - r.y) ? k : b), 0))).filter(k => k >= 0)), pitch = med(a.slice(1).map((y, i) => y - a[i])) || hint?.pitch;
+  if (!pitch || (!hint && (a.length < 3 || near.size < Math.max(2, 0.3 * a.length)))) return null;
+  const pick = { mid: y => a.reduce((b, v, k) => (Math.abs(v - y) < Math.abs(a[b] - y) - 0.01 ? k : b), 0), low: y => { const k = a.findIndex(v => v >= y - 0.01); return k < 0 ? a.length - 1 : k; }, top: y => { let k = 0; while (k < a.length - 1 && a[k + 1] <= y + 0.01) k++; return k; } };
+  let m = hint?.m; if (!m) {
+    const gapOf = f => { const e = a.map(y => [y, y]); for (const r of D) { if (r.y < a[0] - 0.6 * pitch || r.y > a[a.length - 1] + 1.2 * pitch) continue; const q = e[f(r.y)]; q[0] = Math.min(q[0], r.y); q[1] = Math.max(q[1], r.y); } return med(e.slice(1).map((q, i) => q[0] - e[i][1])); };
+    const G = { mid: gapOf(pick.mid), low: gapOf(pick.low), top: gapOf(pick.top) }, best = Math.max(...Object.values(G)), tail = Math.max(0, ...D.filter(r => r.y > a[a.length - 1]).map(r => r.y - a[a.length - 1]).filter(v => v < 1.2 * pitch));
+    m = G.mid > Math.max(G.low, G.top) + 0.4 ? 'mid' : G.low > G.top + 0.4 ? 'low' : G.top > G.low + 0.4 ? 'top' : !tail ? 'low' : tail > 0.62 * (pitch - best) || G.mid < best - 0.4 ? 'top' : 'mid';
+  }
+  const own = D.map(r => pick[m](r.y)), ext = (k, d) => Math.max(0, ...D.filter((r, i) => own[i] === k && (r.y - a[k]) * d > 0).map(r => (r.y - a[k]) * d)), up = a.map((_, k) => ext(k, -1)).slice(1), down = a.map((_, k) => ext(k, 1)).slice(0, -1);
+  return { m, K, w, dig, pitch, own, a, up: m === 'top' ? 0 : Math.min(Math.max(0, ...up), m === 'mid' ? pitch / 2 : 9e9), end: a[a.length - 1] + (m === 'low' ? 0 : Math.max(0, ...down)) + 1.5 };
+}
+/** Сарлавҳа ва биринчи қатор чегараси: таянч тепасидаги бўлак қаторлар. Энг катта бўшлиқ; бўшлиқлар тенг бўлса — кўп устунли қатор сарлавҳаники. */
+function bodyTop(rows, h, W, nc) {
+  let k = h; while (k > 0 && rows[k - 1].y >= W.a[0] - W.up - 1.5) k--; if (k === h) return h;
+  const g = []; for (let i = Math.max(1, k); i <= h; i++) g.push([rows[i].y - rows[i - 1].y, i]); const max = Math.max(...g.map(x => x[0])), min = Math.min(...g.map(x => x[0])); if (max > min + 0.4 && g.length > 1) return g.filter(x => x[0] >= max - 0.4).pop()[1];
+  for (let i = h; i > k; i--) if (rows[i - 1].n >= 0.5 * nc) return i; return k;
+}
+/** Тана қаторлари: чизиқлар орасидаги → ўралган катаклар → устма-уст ёпишган, биринчи устуни бўш қатор олдингисининг давоми. */
+function bodyRows(D, bars, W) {
+  const out = [], x = D.length ? D[D.length - 1].y - D[0].y : 0; if (!D.length) return out; const B = bars.filter(p => p > D[0].y - 40 && p < D[D.length - 1].y + 40), ruled = B.length >= 3 && B.length >= 0.3 * D.length && x > 0, band = y => B.filter(p => p < y).length, h = 12;
+  if (!ruled && W) { const R = W.a.map((y, k) => ({ c: [], y, h, L: D.filter((_, i) => W.own[i] === k) })); for (const q of R) { const nc = Math.max(...D.map(r => r.c.length)); q.c = Array.from({ length: nc }, (_, j) => q.L.reduce((t, r) => (r.c[j] ? joinCell(t, r.c[j]) : t), '')); q.c = glueRow(q.c); delete q.L; out.push(q); } return out; }
+  const P = med(D.slice(1).map((r, i) => r.y - D[i].y)); let last = null;
+  for (const r of D) {
+    const same = last && (ruled ? band(r.y) === last.band : r.y - last.yl < 0.8 * P && !full(r.c[0]) && !r.c.some(t => NUMT.test(t)));
+    if (same) { r.c.forEach((t, j) => { if (t) last.c[j] = joinCell(last.c[j], t); }); last.yl = r.y; } else out.push(last = { c: r.c.slice(), y: r.y, yl: r.y, h, band: ruled ? band(r.y) : 0 });
+  }
+  for (const r of out) r.c = glueRow(r.c); return out;
+}
+const glueRow = c => c.map(t => (/\n/.test(t) ? glue(t.split('\n').map(v => ({ t: v, x0: 0, x1: 0 }))) : t));
+const wallsOf = seg => [seg[0][0] - 3, ...seg.slice(1).map((q, i) => (seg[i][1] + q[0]) / 2), seg[seg.length - 1][1] + 3];
+function textTables(items, H) {
+  const L0 = linesOf(items.filter(q => q.dir === 0)), cut = Math.min(0.45, Math.max(0.29, spaceEm(L0) + 0.07)), L = L0.map(l => ({ ...l, C: chunks(l, cut) })), out = [], used = new Set(), B = []; let b = null;
+  const pitch = Math.max(med(L.slice(1).map((l, i) => l.y - L[i].y).filter(v => v > 2)) || 12, 1.15 * (med(L.map(l => l.L[0].z)) || 9));
+  L.forEach((l, i) => { const g = i ? l.y - L[i - 1].y : 0; if (l.C.length >= 2) { if (!b || g > 4 * pitch || i - b.last > 3) B.push(b = { a: i, last: i, n: 1 }); else { b.last = i; b.n++; } } });
+  for (const k of B) {
+    if (k.n < 3) continue; let R = headCut(L.slice(k.a, k.last + 1)); const max = Math.max(...R.map(l => l.C.length)), top = med(R.filter(l => l.C.length >= 2).map(l => l.C.length)), body = R.filter(l => l.C.length >= Math.max(2, 0.6 * Math.min(max, top + 1)));
+    // йўлаклар: деярли ҳеч бир қатор босмаган тик бўшлиқ — устун чегараси
+    const { seg, x0, x1 } = segsOf(R, body, Math.floor(0.04 * body.length)); if (seg.length < 2) continue;
+    const xs = wallsOf(seg), nc = seg.length, fits = l => l.C.every(c => { const j = place(xs, (c.x0 + c.x1) / 2); return c.x0 >= xs[j] - 1 && c.x1 <= xs[j + 1] + 1; });
+    // сарлавҳанинг энг тепа қаторида битта сўз бўлиши мумкин («Девор / қалинлиги, / мм»)
+    while (k.a > 0 && !used.has(k.a - 1) && L[k.a - 1].C.length === 1 && L[k.a - 1].C[0].x0 > xs[1] && fits(L[k.a - 1]) && R[0].y - L[k.a - 1].y <= 1.5 * R[0].L[0].z) R = [L[--k.a], ...R];
+    const hits = x => seg.map((q, j) => (x.x1 >= q[0] - 1 && x.x0 <= q[1] + 1 ? j : -1)).filter(j => j >= 0), gap = (x, l) => { const j = seg.findIndex(q => q[0] > x.x1); return j > 0 && x.x0 > seg[j - 1][1] && !l.C.some(y => y !== x && hits(y).includes(j)) ? j : place(xs, (x.x0 + x.x1) / 2); };   // икки устун орасида турган сарлавҳа — ўнгдаги (сони ўнгга текисланган) устунники
+    const toRow = l => { const c = Array(nc).fill(''), span = []; for (const x of l.C) { const hit = hits(x), j = hit.length ? hit[0] : gap(x, l); if (hit.length > 1) span.push([hit[0], hit[hit.length - 1], x.t]); c[j] = c[j] ? `${c[j]}${/\d$/.test(c[j]) && /^\d/.test(x.t) ? ' | ' : ' '}${x.t}` : x.t; } return { c, y: l.y, h: pitch, span, n: l.C.length, z: l.L[0].z }; }, rows = R.map(toRow);
+    if (rows.filter(r => r.c.filter(full).length >= 2).length < 3) continue;
+    const isNum = r => r.c.some(t => NUMT.test(t)) && !r.c.filter(full).every((t, i) => Number(t) === i + 1), bars = H.filter(q => q.b - q.a >= 0.5 * (x1 - x0)).map(q => q.p).sort((p, q) => p - q), one = [], ttl = [], ruled = bars.filter(p => p > R[0].y - 40 && p < R[R.length - 1].y + 40).length >= Math.max(3, 0.3 * rows.length);
+    let h = Math.max(0, rows.findIndex(isNum)), W = ruled ? null : wrapped(rows.slice(h)); if (W) {
+      while (k.last + 1 < L.length && L[k.last + 1].y <= W.end && L[k.last + 1].C.length === 1 && fits(L[k.last + 1])) { const l = L[++k.last]; R.push(l); rows.push(toRow(l)); }
+      h = bodyTop(rows, h, W, nc); W = wrapped(rows.slice(h)); }
+    if (ruled) { const p = bars.filter(q => q < rows[h].y).pop(); while (p && h > 0 && rows[h - 1].y > p) h--; }
+    // сарлавҳа: биринчи сонли қаторгача — битта қатор; гуруҳ сарлавҳаси ўзи қоплаган устунларга қўшилади
+    const hd = rows.slice(Math.max(0, h - 6), h).filter(r => !r.c.filter(full).every((t, i) => Number(t) === i + 1)); if (hd.length) { const c = Array(nc).fill(''); for (const r of hd) { const sp = new Map(r.span.map(q => [q[0], q])); for (let j = 0; j < nc; j++) { if (!r.c[j]) continue; const q = sp.get(j); if (q && nc > 3 && q[1] - q[0] + 1 >= 0.6 * nc) { ttl.push(q[2]); continue; } if (q && hd.length > 1) { for (let m = q[0]; m <= q[1]; m++) c[m] += `${c[m] ? '\n' : ''}${q[2]}`; } else c[j] += `${c[j] ? '\n' : ''}${r.c[j]}`; } } one.push({ c: c.map(t => glue(t.split('\n').map(v => ({ t: v, x0: 0, x1: 0 })))), y: hd[0].y, h: pitch }); }
+    one.push(...bodyRows(rows.slice(h), bars, W));
+    for (let i = k.a; i <= k.last; i++) used.add(i); out.push({ rows: one, merges: [], xs, y0: R[0].y - 10, y1: R[R.length - 1].y + 2, grid: 0, ttl, raw: R, h, bars, W });
+  }
+  return { tabs: out, free: L.filter((_, i) => !used.has(i)) };
+}
+
+/** Чизиқсиз жадвалнинг кейинги саҳифаси: устунлари олдинги саҳифаники (матн кенглиги ҳар саҳифада бошқача). Сиғмаса — null: бошқа жадвал. */
+function refit(A, B, h = 0) {
+  const xs = A.xs, nc = xs.length - 1, L = B.raw.slice(h); let n = 0, bad = 0;
+  const walls = xs.slice(1, -1), rows = L.map(l => { const c = Array(nc).fill(''); for (const x of l.C.flatMap(q => splitAt(q, (e, v) => walls.some(w => w >= e - 1 && w <= v + 1)))) { const j = place(xs, (x.x0 + x.x1) / 2); n++; if ((x.x0 < xs[j] - 3 && j > 0) || (x.x1 > xs[j + 1] + 3 && j < nc - 1) || x.x0 > xs[nc] + 60 || x.x1 < xs[0] - 60) bad++; c[j] = joinCell(c[j], x.t, ' '); } return { c, y: l.y, h: 0, z: l.L[0].z }; });
+  return n && bad <= 0.03 * n ? bodyRows(rows, B.bars, A.W ? wrapped(rows, A.W) || wrapped(rows) : wrapped(rows)) : null;
+}
+
+/* ── сонлар: ўнлик ва минглик белгиси ── */
+/** Катак матни → нима экани: { ch, st: 'dec' | 'tho' | '?' } — битта белги бўйича далил; сон бўлмаса null. */
+function sepOf(t) {
+  const s = t.replace(/[\s\u00a0\u202f'’]/g, '').replace(/^[-+−]/, ''); if (!/^\d[\d.,]*$/.test(s)) return null;
+  let m = /^\d{1,3}(?:([.,])\d{3})+([.,])\d+$/.exec(s); if (m && m[1] !== m[2]) return { [m[1]]: 'tho', [m[2]]: 'dec' };
+  if (/^\d{1,3}(?:,\d{3}){2,}$/.test(s)) return { ',': 'tho' }; if (/^\d{1,3}(?:\.\d{3}){2,}$/.test(s)) return { '.': 'tho' };
+  m = /^(\d+)([.,])(\d+)$/.exec(s); if (!m) return /^\d+$/.test(s) ? {} : null;
+  return { [m[2]]: m[3].length !== 3 || m[1].length > 3 || /^0/.test(m[1]) || /\d[\s\u00a0\u202f'’]\d{3}[.,]/.test(t) ? 'dec' : '?' };
+}
+/** Устунлардаги сон матнлари сонга айланади. Белги маъноси: шу устун далили → ҳужжат далили → номаълум (sep: савол берилади). */
+function numbers(T, doc) {
+  const nc = Math.max(0, ...T.rows.map(r => r.c.length)), dp = {}, sep = {};
+  for (let c = 0; c < nc; c++) {
+    const E = { ',': { dec: 0, tho: 0 }, '.': { dec: 0, tho: 0 } }; for (const r of T.rows) { const q = full(r.c[c]) && sepOf(r.c[c]); if (q) for (const [ch, st] of Object.entries(q)) if (st !== '?') E[ch][st]++; }
+    const say = ch => { const w = e => (e.dec && !e.tho ? 'dec' : e.tho && !e.dec ? 'tho' : ''); return w(E[ch]) || (E[ch].dec ? '' : w(doc[ch])); }, S = { ',': say(','), '.': say('.') };
+    T.rows.forEach((r, i) => {
+      const t = r.c[c]; if (!full(t)) return; if (/^\s*[-–—]+\s*$/.test(t)) { r.c[c] = ''; return; } if (/\n/.test(t)) return; const q = sepOf(t); if (!q) return;
+      let s = t.replace(/[\s\u00a0\u202f'’]/g, '').replace(/−/g, '-').replace(/^\+/, ''); if (/^-?0\d/.test(s) || s.replace(/\D/g, '').length > 15 || !/^[-+−]?\d{1,3}([\s\u00a0\u202f'’]\d{3})+([.,]\d+)?$|^[^\s\u00a0\u202f'’]+$/.test(t.trim())) return;
+      const amb = Object.entries(q).find(([ch, st]) => st === '?' && !S[ch]); if (amb) { (sep[c] ||= { ch: amb[0], ex: [], own: doc[amb[0]].dec && doc[amb[0]].tho ? 1 : 0 }).ex.push(t.trim()); return; }
+      for (const [ch, st] of Object.entries(q)) { const w = st === '?' ? S[ch] : st; s = w === 'tho' ? s.split(ch).join('') : s.replace(ch, '#'); } s = s.replace('#', '.');
+      if (!/^-?\d+(\.\d+)?$/.test(s)) return; r.c[c] = Number(s); dp[`${i},${c}`] = s.includes('.') ? s.length - s.indexOf('.') - 1 : 0;
+    });
+  }
+  for (const k of Object.keys(sep)) sep[k].ex = sep[k].ex.slice(0, 3); return { dp, sep };
+}
+/** Ҳужжат бўйича далил (рақамлаш устуни ҳисобга олинмайди: «1.1, 1.2» — банд рақами). */
+function docSep(tabs) {
+  const E = { ',': { dec: 0, tho: 0 }, '.': { dec: 0, tho: 0 } };
+  for (const T of tabs) for (const r of T.rows) r.c.forEach((t, c) => { if (!c || !full(t) || /\n/.test(t)) return; const q = sepOf(t); if (q) for (const [ch, st] of Object.entries(q)) if (st !== '?') E[ch][st]++; });
+  return E;
+}
+
+/** «Чиқиш босими, МПа: 0,3 МПа» — саволда ёзилган бирлик қийматда такрорланса, олиб ташланади (бошқа бирлик бўлса — тегилмайди). */
+const noUnit = (q, v) => { const m = /^([-+−]?\d[\d\s.,]*?)\s*([^\d\s.,].{0,14})$/.exec(v.trim()); return m && headKey(q).replace(/\s/g, '').includes(headKey(m[2]).replace(/\s/g, '')) ? m[1] : v; };
+
+/* ── саҳифалардаги жадваллар → варақлар ── */
+const txtKey = r => r.c.map(t => headKey(t)).join('|'), HEADING = /вилоят|област|туман|район|шахар|город|(^| )(гтс|грс|агрс)|мфй|махалл|20\d\d|кувур|газопровод|регулятор|грп|шрп|минг|тыс|млн|м3|м³|январ|феврал|март|апрел|(^| )май|июн|июл|август|сентяб|октяб|нояб|декаб/;
+const sameCols = (A, B) => A.xs.length === B.xs.length && Math.abs((A.xs[A.xs.length - 1] - A.xs[0]) - (B.xs[B.xs.length - 1] - B.xs[0])) < 6 && A.xs.every((x, i) => Math.abs((x - A.xs[0]) - (B.xs[i] - B.xs[0])) < 4);
+const headOf = T => { const G = { rows: T.rows.slice(0, 400).map(r => r.c), r0: 0, c0: 0, pdf: {}, merges: T.merges.map(m => ({ s: { r: m.r0, c: m.c0 }, e: { r: m.r1, c: m.c1 } })) }; return (detectAbon(G) || detectSheet(G, ''))?.i ?? -1; };
+/** Кейинги саҳифада четки устуннинг чизиғи йўқ (масалан, «Текширув»): қолган чизиқлари олдинги жадвалникига айнан мос — ўша устунларга ўтказилади. */
+function narrow(A, B) {
+  if (!A.grid || !B.grid || B.xs.length < 3 || B.xs.length >= A.xs.length) return; const at = B.xs.map(x => A.xs.findIndex(a => Math.abs(a - x) < 1.5)); if (at.some((k, i) => k < 0 || (i && k !== at[i - 1] + 1))) return;
+  const d = at[0], nc = A.xs.length - 1; for (const r of B.rows) { const c = Array(nc).fill(''); r.c.forEach((t, j) => { c[j + d] = t; }); r.c = c; } for (const m of B.merges) { m.c0 += d; m.c1 += d; } B.xs = A.xs.slice();
+}
+/** Тепада бошланган, пастда тугаган матн катаги (туман, МФЙ) ўзи қоплаган қаторларга ёзилади. Сон ёзилмайди: жами такрорланиб кетарди. */
+// худди шу қаторларда рақам ҳам бирлашган бўлса (масалан, «№» ёки хонадон сони) — бу битта объектнинг блоки, гуруҳ номи эмас: такрорланса, ҳар қатори алоҳида объект бўлиб қолади
+function fillDown(T, h) { const own = new Set(T.merges.filter(m => m.r1 > m.r0 && m.r0 > h && full(m.t) && NUMT.test(m.t)).map(m => `${m.r0}:${m.r1}`)); for (const m of T.merges) if (m.r0 > h && m.r1 > m.r0 && full(m.t) && !NUMT.test(m.t) && !own.has(`${m.r0}:${m.r1}`)) for (let r = m.r0 + 1; r <= m.r1; r++) if (T.rows[r] && !full(T.rows[r].c[m.c0])) T.rows[r].c[m.c0] = m.t; }
+/** Устун кенглиги бир хил, лекин сарлавҳаси бошқа жадвал: олдинги жадвалда сон турадиган устунларда матн, қаторда бирорта ҳам сон йўқ. */
+function otherHead(A, B, h = -1) {
+  const i = headRow(B), b = B.rows[i]; if (!textRow(b)) return false; const k = txtKey(b); if (A.rows.slice(0, Math.max(h, 3) + 3).some(r => txtKey(r) === k)) return false;
+  const num = c => { let n = 0, m = 0; for (const r of A.rows) { const t = r.c[c]; if (full(t)) { n++; if (NUMT.test(t)) m++; } } return m >= 3 && m >= 0.6 * n; }; return b.c.filter((t, c) => full(t) && num(c)).length >= 2;
+}
+function append(A, B, h) {
+  let k = 0; while (k < Math.min(h + 1, B.rows.length) && txtKey(A.rows[k]) === txtKey(B.rows[k])) k++; if (k <= h && k) { const own = headOf(B); k = own >= 0 && own <= h + 1 ? own + 1 : k; }
+  // саҳифа чегарасида бўлинган бирлашган катак. Чегарасида чизиқ йўқ — битта катак: матни қайси саҳифага тушган бўлса, ўшандан (бошланишига ёзилади)
+  const at = A.rows.length, B1 = B.rows.slice(k), last = at - 1;
+  if (A.grid && B.grid && !k && A.bot?.includes(false) && B.top?.includes(false)) for (let c = 0; c < B.xs.length - 1; c++) {
+    if (!A.bot?.[c] || !B.top?.[c]) continue; let u = A.merges.find(q => q.c0 <= c && q.c1 >= c && q.r1 === last), m = B.merges.find(q => q.c0 <= c && q.c1 >= c && q.r0 === 0); if ((u && u.c0 !== c) || (m && m.c0 !== c) || (u && m && u.c1 !== m.c1)) continue;
+    if (!u) A.merges.push(u = { r0: last, r1: last, c0: c, c1: c, t: A.rows[last].c[c] }); const t = m ? m.t : B1[0].c[c]; u.t = [u.t, t].filter(full).join(' '); A.rows[u.r0].c[c] = u.t; B1[0].c[c] = ''; u.r1 = at + (m ? m.r1 : 0); if (m) m.used = 1;
+  }
+  // чизиқ бор, лекин пастдаги бўлаги бўш — матни (сони эмас) олдинги саҳифадан
+  for (const m of B.merges) if (!m.used && m.r0 === k && !full(m.t) && m.c0 === m.c1) { const up = A.merges.find(q => q.c0 === m.c0 && q.r1 === last && full(q.t) && !NUMT.test(q.t)); if (up) { m.t = up.t; B1[0].c[m.c0] = up.t; } }
+  for (const m of B.merges) if (m.r0 >= k && !m.used) A.merges.push({ ...m, r0: m.r0 - k + at, r1: m.r1 - k + at }); A.rows.push(...B1); A.bot = B.bot; A.last = B.last; A.pages.push(...B.pages); A.y1 = B.y1;
+}
+/* ── кенг жадвал: Excel уни бир неча саҳифага ёнма-ён бўлиб босади — қаторларнинг баландлиги айнан бир хил, устунлари ҳар хил ── */
+const PLACE = [/^(туман|район|город|шахар)( номи)?$/, /^(мфй|махалла|махалля)( номи)?$/, /^(куча|улица)( номи)?$/], NUM_COL = /^(№|т ?\/? ?р|п ?\/? ?п)$/, headRow = T => T.rows.findIndex(r => r.c.filter(full).length >= Math.min(2, r.c.length)), textRow = r => !!r && r.c.some(full) && r.c.filter(full).every(t => !NUMT.test(t));
+/** B қаторларининг A даги ўрни ёки null. Ўнг бўлакда бутунлай бўш қатор чизиқсиз жадвалда кўринмайди — рухсат. */
+function alignRows(A, B) {
+  if (A.grid !== B.grid || B.rows.length > A.rows.length || (A.grid && A.rows.length !== B.rows.length)) return null;
+  const at = []; let i = 0; for (const r of B.rows) { while (i < A.rows.length && A.rows[i].y < r.y - 1.5) i++; if (i >= A.rows.length || Math.abs(A.rows[i].y - r.y) > 1.5) return null; at.push(i++); }
+  return at;
+}
+/** Сарлавҳали ўнг бўлак: сарлавҳаси A никидан бошқа; № ёки A да ҳам бор ҳудуд устуни (туман, МФЙ, кўча) қайтарилса — мустақил жадвал. */
+function rightHalf(A, B) {
+  if (A.rows.length < 3 || B.rows.length < 2) return null; const a = A.rows[headRow(A)], b = B.rows[headRow(B)] || B.rows.find(r => r.c.some(full)); if (!textRow(a) || !textRow(b)) return null;
+  const L = r => r.c.filter(full).map(t => headKey(t)), la = L(a), lb = L(b); if (lb.some(t => la.includes(t) || NUM_COL.test(t)) || PLACE.some(q => la.some(t => q.test(t)) && lb.some(t => q.test(t))) || Math.abs(a.y - b.y) > 1.5) return null;
+  const at = alignRows(A, B); return at && (B.strip || at.length >= 0.7 * A.rows.length) ? at : null;
+}
+function glueRight(A, B, at) {
+  const n = A.xs.length - 1, m = B.xs.length - 1, back = new Map(at.map((q, k) => [q, k])); A.rows.forEach((r, k) => r.c.push(...(back.has(k) ? B.rows[back.get(k)].c : Array(m).fill(''))));
+  A.merges.push(...B.merges.map(q => ({ ...q, r0: at[q.r0], r1: at[q.r1], c0: q.c0 + n, c1: q.c1 + n }))); A.xs = [...A.xs, ...B.xs.slice(1).map(x => x - B.xs[0] + A.xs[n])]; A.pages.push(...B.pages); if (A.raw) A.raw = null;
+}
+/** Жадвали танилмаган саҳифа (маълумоти сийрак ўнг бўлак): қатор баландликлари A никига мос бўлса — A нинг устунлари. xs берилса — ўша устунлар. */
+function stripOf(A, L, seg0) {
+  const ys = A.rows.map(r => r.y); if (L.length < 2 || !L.every(l => ys.some(y => Math.abs(y - l.y) <= 1.5))) return null; const seg = seg0 || segsOf(L, L, 0).seg, xs = wallsOf(seg);
+  return { rows: L.map(l => { const c = Array(seg.length).fill(''); for (const x of l.C) { const j = place(xs, (x.x0 + x.x1) / 2); c[j] = c[j] ? `${c[j]} ${x.t}` : x.t; } return { c, y: l.y, h: 0 }; }), merges: [], xs, seg, grid: 0, strip: 1 };
+}
+/** Саҳифама-саҳифа: ўнг бўлаклар чапига қўшилади. Тартиб: «пастга, кейин ўнгга» (1, 2 | 3, 4) ёки «ўнгга, кейин пастга» (1, 3 | 2, 4). */
+function joinStrips(pages) {
+  const at = new Map(), by = new Map(pages.map(p => [p.n, p])), one = p => (p && p.L.length === 1 ? p.L[0] : null);   // at: саҳифа → { q — чап саҳифа, B }
+  for (const p of pages) {
+    const T = one(p); if (p.L.length > 1 || (!T && (!p.lines || p.lines.length > 200))) continue; const near = T ? p.free.some(l => l.y < T.y0 && HEADING.test(headKey(l.t))) : false; if (near) continue;
+    const prev = at.get(p.n - 1), alt = at.get(p.n - 2), next = prev && prev.q !== p.n - 2 ? prev.q + 1 : alt && alt.q === p.n - 3 ? p.n - 1 : prev && prev.q === p.n - 2 && !by.get(p.n - 1)?.L.length ? 0 : 0, ref = prev && prev.q !== p.n - 2 ? prev : alt;
+    let hit = null; if (next && ref && !at.has(next)) { const A = one(by.get(next)); if (A) { const B = T ? (T.grid ? (sameCols({ xs: ref.xs }, T) ? T : null) : (R => R && { ...T, rows: R, xs: ref.xs, merges: [] })(refit({ xs: ref.xs }, T))) : ref.seg && stripOf(A, p.lines, ref.seg), k = B && !(textRow(B.rows[headRow(B)]) && rightHalf(A, B)) ? alignRows(A, B) : null; if (k) hit = { q: next, B, k }; } }
+    for (let q = p.n - 1; !hit && q >= Math.max(1, p.n - 60); q--) { if (at.has(q)) continue; const A = one(by.get(q)); if (!A || !textRow(A.rows[headRow(A)])) continue; const B = T || stripOf(A, p.lines), k = B && rightHalf(A, B); if (k) hit = { q, B, k }; }
+    if (hit) { hit.B.pages = [p.n]; at.set(p.n, { q: hit.q, B: hit.B, k: hit.k, xs: hit.B.xs.slice(), seg: hit.B.seg }); }
+  }
+  for (const [n, x] of [...at].sort((a, b) => a[0] - b[0])) { const p = by.get(n); glueRight(one(by.get(x.q)), x.B, x.k); p.L = []; p.free = []; p.side = 1; }
+}
+/**
+ * Жуда кенг ва узун жадвал: Excel уни полосаларга бўлиб босади — аввал чап устунларнинг ҳамма саҳифаси, кейин ўнгдагилари (1…K | K+1…2K | …).
+ * Полосаларнинг қатор чизиқлари саҳифама-саҳифа бир хил, сарлавҳалари ҳар хил. Мос саҳифалар ёнма-ён қўйилиб, битта кенг саҳифа бўлади.
+ */
+function stitch(P) {
+  const near = (L, v) => L.some(y => Math.abs(y - v) <= 1.5), same = (a, b) => { if (!a.g || !b.g) return !a.g && !b.g ? 1 : 0.5; const [x, y] = a.g.ys.length < b.g.ys.length ? [a.g.ys, b.g.ys] : [b.g.ys, a.g.ys]; return x.filter(v => near(y, v)).length < 0.95 * x.length ? 0 : Math.abs(x[0] - y[0]) < 2 && Math.abs(x[x.length - 1] - y[y.length - 1]) < 2 ? 1 : 0.8; };
+  const head = q => { if (q.hd !== undefined) return q.hd; q.hd = null; if (q.g) { const T = gridTable(q.g, q.items), r = T.rows[headRow(T)]; if (textRow(r)) q.hd = { y: r.y, k: txtKey(r), L: r.c.filter(full).map(t => headKey(t)) }; } return q.hd; };
+  const out = []; let s = 0; const n = P.length;
+  const strips = (s, K) => {                                  // нечта полоса бор: ҳар бирининг биринчи саҳифасида бошқа сарлавҳа, қолганларида қатор чизиқлари мос
+    const h0 = head(P[s]), seen = [h0.k], names = [...h0.L]; let S = 1; for (; s + (S + 1) * K <= n; S++) {
+      const h = head(P[s + S * K]); if (!h || Math.abs(h.y - h0.y) > 2 || seen.includes(h.k) || h.L.some(t => NUM_COL.test(t)) || PLACE.some(q => names.some(t => q.test(t)) && h.L.some(t => q.test(t)))) break;
+      let sum = 0; for (let i = 0; i < K; i++) { const v = same(P[s + i], P[s + S * K + i]); if (!v) { sum = -1; break; } sum += v; } if (sum < 0.8 * K) break; seen.push(h.k); names.push(...h.L);
+    } return S;
+  };
+  while (s < n) {
+    let K = 0, S = 1; const h = P[s].g && head(P[s]); if (h) for (let k = 2; k <= Math.min(200, (n - s) >> 1) && S < 2; k++) { if (same(P[s], P[s + k]) < 1) continue; const t = head(P[s + k]); if (t && t.k !== h.k && Math.abs(t.y - h.y) <= 2) { S = strips(s, k); K = k; } }
+    if (S < 2) { out.push(P[s++]); continue; }
+    // устунлар — сарлавҳали саҳифаникидек; кейинги саҳифаларда чизилмаган устун чизиғи тўлдирилади
+    const Z = Array.from({ length: S }, (_, j) => P[s + j * K].g.xs), dx = [0]; for (let j = 1; j < S; j++) dx[j] = dx[j - 1] + Z[j - 1][Z[j - 1].length - 1] - Z[j][0];
+    for (let i = 0; i < K; i++) {
+      const A = P[s + i], V = { ...A, items: [], rules: [], grp: s + 1, cont: i > 0 }, part = Array.from({ length: S }, (_, j) => P[s + j * K + i]), Y = part.filter(q => q.g).map(q => q.g.ys), y0 = Math.min(...Y.map(y => y[0])), y1 = Math.max(...Y.map(y => y[y.length - 1])); if (!Y.length) continue;
+      part.forEach((B, j) => {
+        V.items.push(...B.items.filter(q => !j || (q.cy > y0 - 2 && q.cy < y1 + 2)).map(q => (j ? { ...q, x: q.x + dx[j], cx: q.cx + dx[j] } : q))); for (const [a, b, x, y] of B.p.rules || []) { if (i && x - a < y - b) { const c = (a + x) / 2, z = Z[j].reduce((m, v) => (Math.abs(v - c) < Math.abs(m - c) ? v : m)); if (Math.abs(z - c) <= 3) V.rules.push([z + dx[j], b, z + dx[j], y]); } else V.rules.push([a + dx[j], b, x + dx[j], y]); }
+        if (i) for (const x of Z[j]) if (!B.g || !near(B.g.xs, x)) V.rules.push([x + dx[j], y0, x + dx[j], y1]);
+      });
+      V.G = gridsOf(V.rules, i ? Z.flatMap((z, j) => z.slice(j ? 1 : 0).map(v => v + dx[j])) : null); out.push(V);
+    } s += K * S;
+  }
+  return out;
+}
+/** Жадвалдан ташқаридаги матн: кейинги қаторга ўралган гап («Бухоро вилояти, Когон / тумани») битта сатр бўлади. */
+function unwrap(L) {
+  const out = []; for (const l of L) { const q = l.L[0], p = out[out.length - 1]; if (p && /^[a-zа-яёўқғҳʻ’'(]/.test(l.t) && l.y - p.yl < 1.7 * q.z && Math.abs(q.fx - p.x) < 2 && l.C.length === 1) { p.t += ` ${l.t}`; p.yl = l.y; } else out.push({ y: l.y, yl: l.y, x: q.fx, t: l.t }); } return out;
+}
+/** Бир-икки қаторли ёки бир устунли тўр ёлғиз жадвал эмас; лекин олдинги саҳифадаги жадвалнинг давоми ёки ўнг бўлаги бўлиши мумкин. */
+const keepThin = (T, pages) => { const p = pages[pages.length - 1], A = p?.L[p.L.length - 1]; return !!(A?.grid && sameCols(A, T)) || pages.slice(-60).some(q => q.L.length === 1 && q.L[0].grid && q.L[0].rows.length === T.rows.length && T.rows.length >= 2 && alignRows(q.L[0], T)); };
+const sheetName = (T, k) => { const P = [...new Set(T.pages)], a = P[0], b = P[P.length - 1]; return `${a === b ? a : `${a}–${b}`}-бет, ${k}-жадвал`.slice(0, 31); };
+
+/** PDF → қабул файли (parseBook натижаси) + pdf: { pages, tables, miss }. parse(wb, { id, name }) — қабулнинг ўз ўқувчиси. */
+async function pdfFile(bytes, { id, name, parse, onPage = null }) {
+  const R = await pdfBook(bytes, { onPage }); if (!R.ok) throw new Error(R.error); const F = parse(R.wb, { id, name });
+  F.sheets = F.sheets.filter(S => S.kind !== 'none' || !S.name.startsWith('Матн')); F.pdf = R.meta; return F;
+}
+/**
+ * PDF → { ok, error?, wb, meta }. wb — SheetJS кўринишидаги китоб: ҳар жадвал — варақ, '!pdf' — { pg, ln, dp, sep } (саҳифа, қатор,
+ * босилган каср хоналари, маъноси номаълум ажратувчи). meta — { pages, tables, miss: [{ n, why }] } — ўқилмаган саҳифалар.
+ */
+async function pdfBook(bytes, { onPage = null } = {}) {
+  const R = await pdfRead(bytes, { rules: true, maxPages: PDF_LIMITS.pages, maxBytes: PDF_LIMITS.bytes, onPage }); if (!R.ok) return { ok: false, error: R.error || 'PDF ўқилмади' };
+  const miss = [], pages = [], tabs = [], pairs = []; if (R.pageCount > R.pages.length) miss.push({ n: R.pages.length + 1, to: R.pageCount, why: 'cap' });
+  const Q = []; for (const p of R.pages) {
+    const chars = p.text.replace(/\s/g, '').length; if (p.scanned || (!chars && (p.imageCount || (p.rules === null || (p.rules?.length || 0) > 200)))) { miss.push({ n: p.n, why: 'scan' }); continue; } if (p.lost > 20 && p.lost > 0.2 * (chars + p.lost)) { miss.push({ n: p.n, why: 'font' }); continue; }
+    if (p.imageCover >= 0.2) miss.push({ n: p.n, why: 'img' }); const G = gridsOf(p.rules), big = G.grids.slice().sort((x, y) => y.ys.length * y.xs.length - x.ys.length * x.xs.length)[0]; Q.push({ p, G, g: big && big.ys.length >= 4 ? big : null, items: itemsOf(p) });
+  }
+  for (const { p, G: g, items: all, grp = 0, cont } of stitch(Q)) {
+    let items = all; const L = [];
+    for (const q of g.grids) { const T = gridTable(q, items); if (T.rows.length * T.xs.length < 4 || T.rows.filter(r => r.c.some(full)).length < 2 || T.rows.filter(r => r.c.filter(full).length >= 2).length < 1) { if (!T.rows.some(r => r.c.some(full)) || !keepThin(T, pages)) continue; } items = T.rest; delete T.rest; T.pages = [p.n]; L.push(T); }
+    const X = textTables(items, g.H), free = unwrap(X.free); L.push(...X.tabs); for (const T of X.tabs) T.pages = [p.n]; L.sort((a, b) => a.y0 - b.y0 || a.xs[0] - b.xs[0]); if (cont) { const M = L.filter(T => T.grid).sort((a, b) => b.rows.length - a.rows.length)[0]; if (M) { L.length = 0; L.push(M); M.cont = 1; } } if (grp) for (const T of L) T.grp = grp; pages.push({ n: p.n, h: p.height, L, free, ...(L.length ? {} : { lines: X.free }) });
+    for (const l of X.free) { const m = /^(.{4,140}?)\s*(?:[:=]|\s[–—]\s)\s*(\S.*)$/.exec(l.t), c = m ? [m[1], m[2]] : l.C.length === 2 ? l.C.map(x => x.t) : null; if (c) pairs.push({ c: [c[0], noUnit(c[0], c[1])], pg: p.n }); }
+  }
+  // колонтитул: қўшни саҳифаларда деярли бир жойда такрорланган матн (рақамлари ҳисобга олинмайди) — сарлавҳа эмас
+  const rk = t => headKey(t).replace(/\d+/g, '#'), run = new Map(); for (const p of pages) for (const l of p.free) { const k = `${rk(l.t)}|${Math.round(l.y / 6)}`; run.set(k, (run.get(k) || new Set()).add(p.n)); }
+  const running = (p, l) => { for (const d of [-1, 0, 1]) { const s = run.get(`${rk(l.t)}|${Math.round(l.y / 6) + d}`); if (s && (s.has(p.n - 1) || s.has(p.n + 1))) return true; } return /^\W*\d{1,4}\W*$/.test(l.t); };
+  const first = pages[0]?.free.filter(l => HEADING.test(headKey(l.t)) && l.t.length < 160).slice(0, 4).map(l => l.t) || [];
+  joinStrips(pages);
+  for (const p of pages) {
+    let y = -Infinity; if (p.side) { const T = tabs[tabs.length - 1]; if (T && T.last === p.n - 1) T.last = p.n; } for (const T of p.L) {
+      const near = p.free.filter(l => l.y > y && l.y <= T.y0 + 3 && !running(p, l)).slice(-8), head = [...near.map(l => l.t), ...(T.ttl || [])].filter(t => HEADING.test(headKey(t)) && t.length < 200), prev = tabs[tabs.length - 1]; y = Math.max(y, T.y1); T.head = head; T.grid ||= 0; for (const [i, r] of T.rows.entries()) { r.pg = p.n; r.ln = i + 1; }
+      T.last = p.n; const seq = prev && prev.grid === T.grid && (p.n === prev.last || p.n === prev.last + 1);
+      if (seq && !T.grid && T.raw && (prev.hi ??= headOf(prev)) >= 0) { const own = headOf(T), rep = own >= 0 && txtKey(T.rows[own]) === txtKey(prev.rows[prev.hi]), R = own < 0 || rep ? refit(prev, T, rep ? T.h : 0) : null; if (R) { T.rows = [...(rep ? [{ ...prev.rows[prev.hi], c: prev.rows[prev.hi].c.slice() }] : []), ...R].map((r, i) => ({ ...r, pg: p.n, ln: i + 1 })); T.xs = prev.xs; T.merges = []; } }
+      if (T.cont && prev?.grp === T.grp && sameCols(prev, T)) { append(prev, T, prev.hi ??= headOf(prev)); continue; }
+      if (seq) narrow(prev, T); const next = seq && sameCols(prev, T), h = next ? (prev.hi ??= headOf(prev)) : -1;
+      if (next && h < 0 && T.grid && !near.length && headOf(T) < 0 && !otherHead(prev, T)) { append(prev, T, -1); continue; }
+      if (next && h >= 0 && !otherHead(prev, T, h)) { const own = headOf(T); if (!near.length) { append(prev, T, h); continue; } if (own < 0) { const H = prev.rows.slice(0, h + 1).map(r => ({ ...r, c: r.c.slice() })); T.rows.unshift(...H); T.merges = [...prev.merges.filter(m => m.r1 <= h).map(m => ({ ...m })), ...T.merges.map(m => ({ ...m, r0: m.r0 + H.length, r1: m.r1 + H.length }))]; } }
+      tabs.push(T);
+    }
+  }
+  const wb = { SheetNames: [], Sheets: {} }, cnt = new Map(), doc = docSep(tabs); let total = 0;
+  const put = (nm, T) => { wb.SheetNames.push(nm); wb.Sheets[nm] = sheetOf(T); };
+  for (const T of tabs) {
+    const h = T.hi ?? headOf(T); fillDown(T, h); const N = numbers(T, doc), k = (cnt.get(T.pages[0]) || 0) + 1; cnt.set(T.pages[0], k); total += T.rows.length; if (total > PDF_LIMITS.rows) { miss.push({ n: T.pages[0], to: R.pageCount, why: 'cap' }); break; }
+    // ҳудуд сарлавҳадан: жадвалга энг яқин сатрдаги туман. Ҳужжат бошида бир нечта туман ёзилган бўлса, тахмин қилинмайди — сўралади
+    const near = T.head.map(distsIn), last = near.reduce((a, d, i) => (d.length ? i : a), -1), own = T.head.filter((_, i) => i === last || !near[i].length), base = own.some(t => /туман|район|вилоят|област/.test(headKey(t))) ? [] : first.filter(t => !own.includes(t));
+    const top = [...own, ...(new Set(base.flatMap(distsIn)).size > 1 ? base.filter(t => !distsIn(t).length) : base)], sh = top.length; put(sheetName(T, k), { ...T, ...N, top, sh });
+  }
+  if (pairs.length >= 3) { const T = { rows: pairs.slice(0, 5000).map((x, i) => ({ c: x.c, pg: x.pg, ln: i + 1 })), merges: [] }; put('Матн: параметрлар', { ...T, ...numbers(T, doc), top: [], sh: 0, text: 1 }); }
+  return { ok: true, wb, meta: { pages: R.pageCount, tables: tabs.length, miss } };
+}
+/** Жадвал → SheetJS варағи. Устидаги сарлавҳа матнлари биринчи қаторларда туради: ҳудуд, йил ва бирлик шулардан танилади. */
+function sheetOf({ rows, merges, top, sh, dp, sep, text }) {
+  const ws = {}, all = [...top.map(t => ({ c: [t], pg: 0, ln: 0 })), ...rows], nc = Math.max(1, ...all.map(r => r.c.length));
+  all.forEach((r, i) => r.c.forEach((v, c) => { if (full(v)) ws[colName(c) + (i + 1)] = typeof v === 'number' ? { t: 'n', v } : { t: 's', v: String(v) }; }));
+  ws['!ref'] = `A1:${colName(nc - 1)}${Math.max(1, all.length)}`; ws['!merges'] = merges.map(m => ({ s: { r: m.r0 + sh, c: m.c0 }, e: { r: m.r1 + sh, c: m.c1 } }));
+  ws['!pdf'] = { pg: all.map(r => r.pg), ln: all.map(r => r.ln), dp: Object.fromEntries(Object.entries(dp).map(([k, v]) => { const [i, c] = k.split(','); return [`${+i + sh},${c}`, v]; })), sep, ...(text ? { text: 1 } : {}) }; return ws;
+}
+/** Сарлавҳа ва катак учун қисқа кўриниш (синов ва тузатиш учун). */
+const bookRows = (wb, nm) => { const ws = wb.Sheets[nm], m = /:([A-Z]+)(\d+)$/.exec(ws['!ref']), out = []; let nc = 0; while (colName(nc) !== m[1]) nc++; for (let i = 1; i <= +m[2]; i++) out.push(Array.from({ length: nc + 1 }, (_, c) => { const x = ws[colName(c) + i]; return x ? (typeof x.v === 'string' ? oneLine(x.v) : x.v) : ''; })); return out; };
+
+return { PDF_LIMITS, pdfFile, pdfBook, bookRows };
+})();
+const { PDF_LIMITS, pdfFile, pdfBook, bookRows } = __m_qabul_pdf_js;
+
 // ===== qabul_yig.js =====
 const __m_qabul_yig_js = (() => {
 // qabul_yig.js — кўп Excel қабули (2-қисм): ёзувларни ГТС тармоқларига бириктириш, такрор ва зиддиятлар, ҳар тармоқ учун
@@ -81101,7 +81701,17 @@ const LIST_ROWS = Object.freeze({ [K3]: [3, 1002], [K4]: [3, 3002], [K5]: [3, 60
 const quo = t => (String(t).includes('«') ? t : `«${t}»`); // «ГТС «Бухоро-1»» деб икки қават қўштирноқ қўйилмайди
 const full = v => v !== null && v !== undefined && String(v).trim() !== '';
 const mahKey = s => nameKey(s).replace(/мфй|мсг|махалласи|махалла/g, '');
-const same = (a, b) => { const x = Number(a), y = Number(b); if (full(a) && full(b) && Number.isFinite(x) && Number.isFinite(y)) return Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x)); return oneLine(a) === oneLine(b) || nameKey(a) !== '' && nameKey(a) === nameKey(b); };
+/**
+ * Икки қиймат битта нарсами. ta, tb — PDF да босилган соннинг яхлитлаш чегараси (қаторда йўқолган хонанинг ярми): Excel даги 0,4537 ва
+ * PDF даги 0,45 — битта сон. Аниқроғи босиш қоидаси бўйича (5 — юқорига) яхлитланганда иккинчиси чиқиши шарт: 3,5 ва 3 — ҳар хил сон.
+ */
+const same = (a, b, ta = 0, tb = 0) => {
+  const x = Number(a), y = Number(b); if (full(a) && full(b) && Number.isFinite(x) && Number.isFinite(y)) {
+    if (Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x))) return true; const t = Math.max(ta, tb); if (!t) return false;
+    const [c, f] = ta >= tb ? [x, y] : [y, x], d = (f - c) * (c < 0 ? -1 : 1), z = 1e-9 * Math.max(1, Math.abs(x)); return d >= -t - z && d < t - z;
+  } 
+  return oneLine(a) === oneLine(b) || nameKey(a) !== '' && nameKey(a) === nameKey(b);
+};
 const lev = (a, b) => { let p = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[b.length]; };
 /** Икки ном битта жойнинг икки хил ёзилиши бўлиши мумкинми («Varaxsha» / «Varaxsho», «X.Olimjon» / «Hamid Olimjon»). Фақат савол учун: ўзи бирлаштирмайди. */
 function alike(a, b) {
@@ -81231,7 +81841,7 @@ function collect(files, A, sel, P, { empty = false } = {}) {
     if (!cell) return { ...x, list: [x] };
     if (cell.list.some(y => optOf(y) === optOf(x) && srcTxt(y.src) === srcTxt(x.src))) return cell;
     const list = [...cell.list, x], V = [];
-    for (const y of list) if (!V.some(z => same(z.v, y.v))) V.push(y);
+    for (const y of list.some(z => z.tol) ? list.slice().sort((p, q) => (p.tol || 0) - (q.tol || 0)) : list) if (!V.some(z => same(z.v, y.v, z.tol, y.tol))) V.push(y);   // аниқроқ сон олдинда: ўша олинади
     if (V.length === 1) return { ...V[0], list };
     const a = A[qid] ?? n.was.map(w => A[qid.replace(n.id, w)]).find(full), pf = A[`pickfile:${n.id}`], hit = a !== undefined ? V.find(y => optOf(y) === a) : pf ? V.find(y => y.src?.f === pf) : null;
     if (hit) return { ...hit, list, picked: 1 };
@@ -81239,7 +81849,7 @@ function collect(files, A, sel, P, { empty = false } = {}) {
   }
   function askConf(c, n) {
     if (!c?.conf) return;
-    ask({ id: c.conf.id, type: 'pick', block: true, net: n.id, text: c.conf.what, options: c.conf.V.map(y => ({ v: optOf(y), t: showV(y.v), src: srcTxt(y.src), f: y.src?.f })) }, n);
+    ask({ id: c.conf.id, type: 'pick', block: true, net: n.id, text: c.conf.what, options: c.conf.V.map(y => ({ v: optOf(y), t: showV(y.v), src: srcTxt(y.src), ...(y.src?.pdf ? { from: y.src } : {}), f: y.src?.f })) }, n);
   }
   /** Калит бўйича бирлаштириш (кўча, регулятор, ой, МФЙ таъминоти). */
   function keyed(n, recs, tab, keyOf, title) {
@@ -81264,12 +81874,19 @@ function collect(files, A, sel, P, { empty = false } = {}) {
     }
     const groups = new Map(), sig = r => sigCols.map(c => { const v = r.cells[c]?.v; return full(v) ? (Number.isFinite(Number(v)) ? Number(v).toPrecision(10) : nameKey(v)) : ''; }).join('|');
     for (const r of rows) { const k = `${r.x.dist}|${mahKey(r.x.mfy)}|${nameKey(r.x.street)}|${tab === K4 ? r.cells.D?.v || '' : ''}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
-    const drop = new Set();
+    const drop = new Set(), num = v => (full(v) && Number.isFinite(Number(v)) ? Number(v) : null), tolOf = L => Math.max(0, ...L.flatMap(r => sigCols.map(c => r.cells[c]?.tol || 0)));
+    /** PDF қаторлари: сонлар яхлитланган бўлса ҳам, қаторлар бирма-бир мосми (матн устунлари айнан, сонлар — босиш аниқлигида). */
+    const alikeRows = (p, q) => {
+      if (p.length !== q.length) return false; if (p === q) return true;
+      const ord = L => L.slice().sort((r, s) => { for (const c of sigCols) { const a = num(r.cells[c]?.v), b = num(s.cells[c]?.v), d = a !== null && b !== null ? a - b : nameKey(r.cells[c]?.v) < nameKey(s.cells[c]?.v) ? -1 : nameKey(r.cells[c]?.v) > nameKey(s.cells[c]?.v) ? 1 : 0; if (d) return d; } return 0; }), A1 = ord(p), B1 = ord(q);
+      return A1.every((r, i) => sigCols.every(c => { const a = r.cells[c], b = B1[i].cells[c]; return !full(a?.v) && !full(b?.v) ? true : same(a?.v, b?.v, a?.tol, b?.tol); }));
+    };
     for (const [gk, L] of groups) {
       const fs = [...new Set(L.map(r => r.x.f))]; if (fs.length < 2) continue;
-      const by = fs.map(f => L.filter(r => r.x.f === f)), S = by.map(q => q.map(sig).sort().join('\n')), nm = f => fname.get(f), allId = L.every(r => r.x.id);
+      const by = fs.map(f => L.filter(r => r.x.f === f)), nm = f => fname.get(f), allId = L.every(r => r.x.id), S = by.map(q => q.map(sig).sort().join('\n')), near = tolOf(L) > 0 && by.every(q => alikeRows(by[0], q));
       if (allId) continue;                                       // ҳар қаторнинг ўз рақами бор ва улар ҳар хил — бошқа-бошқа объектлар
-      if (new Set(S).size === 1) {
+      if (new Set(S).size === 1 || near) {
+        if (near) by.sort((a, b) => tolOf(a) - tolOf(b));          // PDF ва Excel: аниқроқ ёзилгани қолади
         const a = ask({ id: `dup:${n.id}|${tab}|${fs.join('+')}`, type: 'dup', block: true, net: n.id, text: `${fs.map(f => `«${nm(f)}»`).join(' ва ')}: бир хил қаторлар бор (масалан, ${title(L[0].x)}). Битта объектми?`, options: [{ v: 'one', t: 'Ҳа, такрор — бир марта олинсин' }, { v: 'both', t: 'Йўқ, ҳар хил объектлар — ҳаммаси олинсин' }] }, n);
         if (a !== 'both') for (const r of by.slice(1).flat()) drop.add(r);
         continue;
@@ -81297,7 +81914,7 @@ function collect(files, A, sel, P, { empty = false } = {}) {
     };
     // якка катаклар: v10 нинг 8–10-варақлари, 1-, 2-, 6-, 7-варақ ва «Саволлар»
     const raw = new Map();
-    for (const x of n.raw) { const k = `${x.sheet}!${x.ref}`; raw.set(k, put(raw.get(k), { t: x.t, v: x.v, x: x.x, src: x.src }, `pick:${n.id}|${k}`, `«${x.sheet}», ${x.ref} (${cellLabel(x.sheet, x.ref)}): файлларда ҳар хил`, n)); }
+    for (const x of n.raw) { const k = `${x.sheet}!${x.ref}`; raw.set(k, put(raw.get(k), { t: x.t, v: x.v, x: x.x, ...(x.tol ? { tol: x.tol } : {}), src: x.src }, `pick:${n.id}|${k}`, `«${x.sheet}», ${x.ref} (${cellLabel(x.sheet, x.ref)}): файлларда ҳар хил`, n)); }
     for (const x of by('month')) for (const [c, y] of Object.entries(x.cells)) { const k = `2_Ойлик!${c}${x.month + 2}`; raw.set(k, put(raw.get(k), y, `pick:${n.id}|${k}`, `${x.month}-ой: «${label('2_Ойлик', c)}» файлларда ҳар хил`, n)); }
     // скелет: қувур ва регулятор турган кўчалар «3_Кўчалар» да ҳам бўлиши шарт — йўғи бўш катаклари билан қўшилади
     const have = new Set(T[K3].map(g => pk(g.x))), haveM = new Set(T[K3].map(g => `${g.x.dist}|${mahKey(g.x.mfy)}`));
@@ -81529,6 +82146,13 @@ const __m_skelet_js = (() => {
 
 
 const U = '1_Умумий', K3 = '3_Кўчалар', K4 = '4_Қувурлар', K5 = '5_Регуляторлар', K6 = '6_Меъёр_ва_паспорт', K7 = '7_Босим_ўлчовлари', F10 = '10_МФЙ_таъминоти', SV = 'Саволлар';
+/**
+ * Фақат ҳужжат майдонлари (хат, имзо, далолатнома, банд): гидравлик ҳисобга кирмайди. Ҳисоб уларсиз ҳам бошланади, лекин натижа
+ * «ҳужжатлар тўлиқ эмас» белгиси билан чиқади. PAPER_GATE — datagate.js даги шу бандларнинг калитлари.
+ */
+const PAPER = new Set([`${U}!C6`, `${U}!C7`, `${U}!C19`, `${U}!C26`, `${U}!C29`, `${SV}!D3`, `${SV}!E3`, `${SV}!C5`, `${SV}!D5`, `${SV}!E5`]);
+const isPaper = x => PAPER.has(`${x.sheet}!${x.ref}`) || (x.sheet === K5 && /^K\d+$/.test(x.ref || ''));
+const PAPER_GATE = Object.freeze(['norm', 'sign', 'rough', 'grp']);
 const full = v => v !== null && v !== undefined && String(v).trim() !== '';
 const RULES = new WeakMap(), rulesOf = P => { let R = RULES.get(P); if (!R) RULES.set(P, R = parseRules(P.chk)); return R; };
 const SHEET_TITLE = Object.freeze({ [U]: 'Умумий маълумот', '2_Ойлик': 'Ойлик газ', [K3]: 'Кўчалар', [K4]: 'Қувурлар', [K5]: 'Регуляторлар', [K6]: 'Регулятор паспорти', [K7]: 'Босим ўлчовлари', '8_Задвижкалар': 'Ёпиқ задвижкалар', '9_Қўшимча_истеъмолчилар': 'Қўшимча истеъмолчилар', '10_МФЙ_таъминоти': 'МФЙ таъминоти', [SV]: 'Саволлар' });
@@ -81640,16 +82264,16 @@ function skeleton(n, P, A = {}) {
   const blocks = [...n.over.map(o => ({ key: 'over', t: `«${o.tab}»: ${o.n} қатор, шаблонга ${o.max} та сиғади — кичикроқ ҳудудни ёки битта ГТС ни танланг` })),
     ...Object.values(n.rows).flat().filter(r => r.unsure).map(r => ({ key: 'src', id: r.unsure, t: 'файлларда ҳар хил маълумот — қайси бири тўғрилиги танланмаган' }))];
   const sheets = {}; for (const x of fields) { const q = sheets[x.sheet] ||= { total: 0, filled: 0 }; q.total++; if (x.st === 'ok') q.filled++; }
-  return { fields, total, filled, miss, blocks, soft, sheets, pct: pctOf(filled, total, blocks.length), ready: !miss.length && !blocks.length };
+  return { fields, total, filled, miss, blocks, soft, sheets, pct: pctOf(filled, total, blocks.length), paper: miss.filter(isPaper), ready: miss.every(isPaper) && !blocks.length };
 }
 /** Фоиз: пастга яхлитланади; бирор нарса етишмаса 100 бўлмайди. */
 const pctOf = (filled, total, blocks = 0) => (!total ? 0 : filled === total && !blocks ? 100 : Math.min(99, Math.floor((filled / total) * 100)));
 /** Бир нечта тармоқ бўйича умумий фоиз (ҳудуд). */
 function pctAll(L) { const t = L.reduce((a, s) => a + s.total, 0), f = L.reduce((a, s) => a + s.filled, 0); return pctOf(f, t, L.reduce((a, s) => a + s.blocks.length, 0)); }
 
-return { SHEET_TITLE, fieldLabel, skeleton, pctOf, pctAll };
+return { isPaper, PAPER_GATE, SHEET_TITLE, fieldLabel, skeleton, pctOf, pctAll };
 })();
-const { SHEET_TITLE, fieldLabel, skeleton, pctOf, pctAll } = __m_skelet_js;
+const { isPaper, PAPER_GATE, SHEET_TITLE, fieldLabel, skeleton, pctOf, pctAll } = __m_skelet_js;
 
 // ===== skelet_xlsx.js =====
 const __m_skelet_xlsx_js = (() => {
@@ -81854,7 +82478,10 @@ async function calcNet(n, wb, name, { at = '', sel = null, pause = async () => {
   // ўлчов нуқтаси кўчага боғланмаса ёки икки нуқта битта кўча охирига тушса, қайсилари экани ҳам айтилади
   const same = (M.fieldSeries?.[0]?.measDup || []).slice(0, 4), pt = r => n.V['7_Босим_ўлчовлари']?.[`B${r}`]?.v ?? '';
   const off = (M.templateReport?.notes || []).filter(t => /^Ўлчов «.*боғланмади/.test(t)).map(t => /^Ўлчов «([^»]*)»/.exec(t)[1]), more = x => (x.key === 'meas' && off.length ? `; ҳисоб схемасида охири йўқ кўчалар: ${off.slice(0, 8).join(', ')} — паст босимли қувури бор бошқа кўчаларни танланг` : '') + (x.key === 'meas' ? same.map(d => `; ${d.row}- ва ${d.by}-қатор («${pt(d.row)}», «${pt(d.by)}») битта кўча охирига тушди («${d.kocha}») — биттасининг ўрнига бошқа кўчадаги ўлчовни ёзинг`).join('') : '');
-  if (miss.length) return { ok: false, M, why: miss.map(x => ({ t: x.t, where: x.where || '', how: (x.how || '') + more(x) })) };
+  // ҳужжат бандлари ҳисобни тўхтатмайди — натижада айтилади. Лекин регуляторнинг ўзи жадвалда йўқ бўлса
+  // (дастур уни «3_Кўчалар» M бўйича шартли қўшган), бу ҳужжат камчилиги эмас — тўхтатади
+  const hard = miss.filter(x => !PAPER_GATE.includes(x.key) || (x.key === 'grp' && (M.regs || []).some(g => g.implied)));
+  if (hard.length) return { ok: false, M, why: hard.map(x => ({ t: x.t, where: x.where || '', how: (x.how || '') + more(x) })) };
   const q = quickNumbers(M, r.value, n), per = selPeriod(sel); q.pipes = pipeUse(M, n); if (per) { await pause(); q.per = periodNumbers(M, per, sel.year, sel.month || 0); }
   return { ok: true, M, results: r.value, q, soft: G.items.filter(x => !x.ok && x.soft).map(x => x.t) };
 }
@@ -81865,7 +82492,7 @@ async function calcNet(n, wb, name, { at = '', sel = null, pause = async () => {
  * absent да нима йўқлиги туради.
  */
 function regionSummary(nets, calc, sel) {
-  const rows = nets.map(x => { const c = calc.get(x.n.id), fresh = c && c.sig === x.sig ? c.r : null; return { id: x.n.id, title: netTitle(x.n), dists: x.n.dists, pct: x.pct, miss: x.S.total - x.S.filled, st: fresh ? (fresh.ok ? 'ok' : 'bad') : x.ready ? 'wait' : x.n.blank ? 'blank' : 'miss', q: fresh?.ok ? fresh.q : null, why: fresh && !fresh.ok ? fresh.why : [] }; });
+  const rows = nets.map(x => { const c = calc.get(x.n.id), fresh = c && c.sig === x.sig ? c.r : null; return { id: x.n.id, title: netTitle(x.n), dists: x.n.dists, pct: x.pct, miss: x.S.total - x.S.filled, paper: x.S.paper.length, st: fresh ? (fresh.ok ? 'ok' : 'bad') : x.ready ? 'wait' : x.n.blank ? 'blank' : 'miss', q: fresh?.ok ? fresh.q : null, why: fresh && !fresh.ok ? fresh.why : [] }; });
   const K = ['streets', 'firms', 'homes', 'homesBad', 'dem', 'short'], done = rows.filter(r => r.q), sum = Object.fromEntries(K.map(k => [k, r1(done.reduce((a, r) => a + (r.q[k] || 0), 0))])), low = done.filter(r => fin(r.q.minLow)).sort((a, b) => a.q.minLow - b.q.minLow)[0] || null;
   const ids = [...new Set([...selDistricts(sel).map(d => d.id), ...rows.flatMap(r => r.dists)])];
   const dists = ids.map(d => {
@@ -81874,10 +82501,11 @@ function regionSummary(nets, calc, sel) {
     x.homes = Math.round(x.homes); x.dem = r1(x.dem); x.short = r1(x.short); x.full = x.n > 0 && x.done === x.n; return x;
   });
   const absent = rows.filter(r => !r.q).map(r => ({ title: r.title, dists: distNames(r.dists), t: r.st === 'blank' ? 'маълумот юкланмаган' : r.st === 'bad' ? `ҳисоб рад этилди: ${r.why.slice(0, 3).map(w => w.t).join('; ')}` : r.st === 'wait' ? 'маълумот тўлиқ, ҳали ҳисобланмаган' : `маълумот ${r.pct} % тўлиқ, ${r.miss} та катак етишмайди` }));
+  const paper = nets.filter(x => x.S.paper.length && rows.find(r => r.id === x.n.id)?.q).map(x => ({ title: netTitle(x.n), dists: distNames(x.n.dists), t: `${x.S.paper.length} та ҳужжат маълумоти йўқ: ${[...new Set(x.S.paper.map(m => m.label))].slice(0, 6).join('; ')}` }));
   const Z = new Map(), want = sel?.mfy?.length ? new Set(sel.mfy) : null; for (const r of done) for (const [k, b] of Object.entries(r.q.mfy || {})) { if (want && !want.has(k)) continue; let z = Z.get(k); if (!z) Z.set(k, z = { id: k, name: b.t || 'МФЙ ёзилмаган', dist: hududDistrict(k.slice(0, k.lastIndexOf('|')))?.name || '', streets: 0, homes: 0, dem: 0, short: 0 }); for (const f of ['streets', 'homes', 'dem', 'short']) z[f] += b[f]; }
   const mfy = [...Z.values()].map(z => ({ ...z, homes: Math.round(z.homes), dem: r1(z.dem), short: r1(z.short) })).sort((a, b) => (a.dist === b.dist ? a.name.localeCompare(b.name, 'ru') : a.dist < b.dist ? -1 : 1)), noMfy = want ? [...want].filter(k => !Z.has(k)).length : 0;
   const pl = done.filter(r => r.q.per), pg = pl.filter(r => !r.q.per.err), ps = k => (pg.length && pg.every(r => fin(r.q.per[k])) ? r1(pg.reduce((a, r) => a + r.q.per[k], 0)) : NaN), per = pl.length ? { V: ps('V'), tot: ps('tot'), short: ps('short'), n: pg.length, of: pl.length, err: pl.filter(r => r.q.per.err).map(r => `${r.title}: ${r.q.per.err}`) } : null;
-  return { rows, dists, mfy, mfySel: !!want, noMfy, per, sum, low: low && { v: low.q.minLow, title: low.title }, done: done.length, n: rows.length, absent, full: rows.length > 0 && !absent.length };
+  return { rows, dists, mfy, mfySel: !!want, noMfy, per, sum, low: low && { v: low.q.minLow, title: low.title }, done: done.length, n: rows.length, absent, paper, full: rows.length > 0 && !absent.length && !paper.length };
 }
 
 return { distNames, netTitle, netSig, evalNets, followMfy, markRefused, pipeUse, missGroups, mfyList, mfyOfField, mfyPct, netFileName, netFile, streetDist, quickNumbers, periodNumbers, calcNet, regionSummary };
@@ -82133,7 +82761,7 @@ const few = (L, t) => (L.length > 3 ? `${L.length} та ${t}` : L.join(', '));
 function pickHTML(H, start = false) {
   const R = H.sel && hududRegion(H.sel.region), D = new Set(H.sel?.districts || []), names = R ? R.districts.filter(d => D.has(d.id)).map(d => d.name) : [], files = H.files?.length || 0, L = mfyNow(H), Z = (H.sel?.mfy || []).map(v => L.find(x => x.v === v)?.t || 'МФЙ');
   return `<div class="hdpick"${start ? ' data-start="1"' : ''}>${field(H, 'reg', 'Вилоят', R?.name)}${R ? field(H, 'dis', 'Туман ёки шаҳар', few(names, 'туман танланди') || whole(R), { multi: 1 }) + field(H, 'mfy', 'МФЙ', few(Z, 'МФЙ танланди') || 'Ҳамма МФЙ', { multi: 1, off: L.length || Z.length ? '' : files ? 'Файлларда МФЙ топилмади' : 'Excel юклангач чиқади' }) + field(H, 'yil', 'Йил', H.sel.year ? `${H.sel.year} йил` : '', { ph: 'Файлдаги йил' }) + (H.sel.year ? field(H, 'oy', 'Ой', H.sel.month ? MONTH_NAMES[H.sel.month - 1] : 'Бутун йил') : '') : ''}
-    ${R && start ? `<button type="button" class="ddgo" title="${files ? 'Бошланган ишга қайтиш' : 'Танланган ҳудуд учун бир нечта Excel ни бирданига юклаш'}" data-hp="${files ? 'cont' : 'files'}">${files ? `Давом эттириш (${files} та файл)` : 'Excel файлларни танлаш'}</button>` : ''}</div>`;
+    ${R && start ? `<button type="button" class="ddgo" title="${files ? 'Бошланган ишга қайтиш' : 'Танланган ҳудуд учун бир нечта Excel ва PDF ни бирданига юклаш'}" data-hp="${files ? 'cont' : 'files'}">${files ? `Давом эттириш (${files} та файл)` : 'Excel ва PDF файлларни танлаш'}</button>` : ''}</div>`;
 }
 const hududStartHTML = H => pickHTML(H, true);
 
@@ -82163,10 +82791,10 @@ const show = v => (v === null || v === undefined ? '' : typeof v === 'number' ? 
 const HUD_STEPS = Object.freeze(['Ҳудуд', 'Файл юклаш', 'Текшириш', 'Ҳисоб', 'Ҳисобот']);
 const PAGE_ROWS = 60;
 const LIST_STEP = 25;
-const KIND_T = Object.freeze({ v10: 'Универсал шаблон', general: 'Умумий маълумот', abon: 'Абонентлар рўйхати', gts: 'ГТС лар рўйхати', none: 'Керак эмас', ...Object.fromEntries(Object.entries(KINDS).map(([k, x]) => [k, x.t])) });
+const KIND_T = Object.freeze({ v10: 'Универсал шаблон', general: 'Умумий маълумот', abon: 'Абонентлар рўйхати', gts: 'ГТС лар рўйхати', pdf: 'PDF саҳифалари', none: 'Керак эмас', ...Object.fromEntries(Object.entries(KINDS).map(([k, x]) => [k, x.t])) });
 const btn = (a, t, v = '', c = '', more = '') => `<button type="button" class="${c}" data-h="${a}"${v !== '' ? ` data-v="${e(v)}"` : ''}${more}>${t}</button>`;
 /** Манба: файл, варақ ва катак номи ўзгаришсиз; дастурнинг ўз сўзлари — интерфейс ёзувида (элемент data-verbatim). */
-const srcText = s => (!s ? '' : s.hand ? lat('қўлда ёзилган') : s.auto ? lat(s.f) : [s.f, s.s, s.a].filter(Boolean).join(' · ') + (s.note ? ` (${lat(s.note)})` : '') + (s.raw ? ` — ${lat('файлда')}: ${s.raw}` : ''));
+const srcText = s => (!s ? '' : s.hand ? lat('қўлда ёзилган') : s.auto ? lat(s.f) : [s.f, ...(s.pdf ? [lat(s.s), lat(s.a)] : [s.s, s.a])].filter(Boolean).join(' · ') + (s.note ? ` (${lat(s.note)})` : '') + (s.raw ? ` — ${lat('файлда')}: ${s.raw}` : ''));
 
 /** Қайси қадамга ўтиш мумкин. */
 function stepOpen(H, k) {
@@ -82177,19 +82805,20 @@ function stepOpen(H, k) {
 const openQs = H => (H.E?.questions || []);
 /** Қадамдаги ягона асосий тугма ва «кейин нима қилиш» изоҳи. */
 function mainButton(H) {
-  const E = H.E, qs = openQs(H).filter(q => q.block), ready = E ? E.nets.filter(x => x.ready) : [], add = { a: 'pick', t: 'Excel файлларни танлаш', hint: 'Қўлингиздаги ҳамма Excel ни бирданига танланг. Кераклисини дастур ўзи ажратади.' };
-  if (H.step === 1) return H.sel ? { a: 'next', t: 'Давом этиш', hint: `Танланди: ${[selLabel(H.sel), perLabel(H.sel)].filter(Boolean).join('; ')}. Энди Excel файлларни юклайсиз.` } : { a: 'next', t: 'Давом этиш', off: 1, hint: 'Вилоятни босинг.' };
+  const E = H.E, qs = openQs(H).filter(q => q.block), ready = E ? E.nets.filter(x => x.ready) : [], add = { a: 'pick', t: 'Excel ва PDF файлларни танлаш', hint: 'Қўлингиздаги ҳамма Excel ва PDF ни бирданига танланг. Дастур кераклисини ўзи ажратади, жадвални тўлдиради ва ҳисобни бошлайди.' };
+  if (H.step === 1) return H.sel ? { a: 'next', t: 'Давом этиш', hint: `Танланди: ${[selLabel(H.sel), perLabel(H.sel)].filter(Boolean).join('; ')}. Энди Excel ва PDF файлларни юклайсиз.` } : { a: 'next', t: 'Давом этиш', off: 1, hint: 'Вилоятни босинг.' };
   if (H.busy) return { a: '', t: 'Кутинг…', off: 1, hint: H.busy };
   if (H.step === 2) return H.holds.length ? { a: '', t: 'Давом этиш', off: 1, hint: 'Аввал юқоридаги саволга жавоб беринг: бир хил номли файл.' } : !H.files.length ? add : { a: 'next', t: 'Давом этиш', hint: qs.length ? `Файллар сараланди. Кейинги экранда ${qs.length} та саволга жавоб берасиз.` : 'Файллар сараланди. Энди нима етишмаётганини кўрасиз.' };
   if (H.step === 3) {
     if (!H.files.length) return add;
     if (qs.length) return { a: 'toq', t: `Саволларга жавоб бериш (${qs.length})`, hint: 'Дастур ўзича тахмин қилмайди: жавобингизсиз бу маълумот ҳисобга олинмайди.' };
     if (ready.length && ready.every(x => x.refused)) return { a: 'xlsx', t: 'Excel ни юклаб олиш', hint: 'Ҳисоб рад этилди. Сабаблари «Нима етишмайди» рўйхатида: тузатинг ва яна ҳисобланг.' };
-    if (ready.length) return { a: 'next', t: 'Ҳисобга ўтиш', hint: ready.length === E.nets.length ? 'Маълумот тўлиқ.' : `${ready.length} та тармоқ тайёр, ${E.nets.length - ready.length} таси ҳали тўлиқ эмас. Тайёрини ҳисоблаш мумкин.` };
+    if (ready.length) return { a: 'next', t: 'Ҳисобга ўтиш', hint: ready.length === E.nets.length ? (ready.some(x => x.S.paper.length) ? 'Ҳисоб учун керакли сонлар тўлиқ. Фақат ҳужжат маълумотлари етишмайди: улар натижага таъсир қилмайди.' : 'Маълумот тўлиқ.') : `${ready.length} та тармоқ тайёр, ${E.nets.length - ready.length} таси ҳали тўлиқ эмас. Тайёрини ҳисоблаш мумкин.` };
     return { a: 'xlsx', t: 'Етишмаганлар учун Excel ни юклаб олиш', hint: 'Сариқ катакларни тўлдиринг ва файлни шу ойнага қайта ташланг. Кам бўлса, пастдаги рўйхатнинг ўзида ёзинг.' };
   }
   if (H.step === 4) { const todo = ready.filter(x => H.calc.get(x.n.id)?.sig !== x.sig); return todo.length ? { a: 'calc', t: `Ҳисоблаш (${todo.length} та тармоқ)`, hint: 'Ҳар бир ГТС тармоғи алоҳида ҳисобланади.' } : { a: 'next', t: 'Ҳисоботга ўтиш', hint: 'Тайёр тармоқлар ҳисобланди.', off: stepOpen(H, 5) ? 0 : 1 }; }
   const ok = H.sum?.rows.filter(r => r.q) || [];
+  if (ok.length === 1 && ok[0].paper) return { a: 'fill', v: ok[0].id, t: 'Ҳужжат маълумотларини тўлдириш', hint: `Ҳисоб тайёр. Расмий ҳисобот учун яна ${ok[0].paper} та ҳужжат маълумоти керак.` };
   if (ok.length === 1) return { a: 'open', v: ok[0].id, t: 'Натижа ва ҳисоботларни очиш', hint: 'Схема, жадваллар ва PDF ҳисоботлар дастурнинг одатдаги ойнасида очилади.' };
   return ok.length ? { a: 'report', t: 'Йиғма ҳисоботни тайёрлаш (PDF, Excel)', hint: H.sum.full ? 'Барча тармоқлар ҳисобланган.' : 'Ҳисобот «ТЎЛИҚ ЭМАС» белгиси билан чиқади.' } : { a: 'back', t: 'Текширишга қайтиш', hint: 'Ҳисобланган тармоқ йўқ: сабаблари рўйхатда.' };
 }
@@ -82205,7 +82834,7 @@ function s1(H) {
 function fileCard(H, F) {
   const L = (H.E?.report || []).filter(r => r.fid === F.id), s = k => L.reduce((a, r) => a + r[k], 0), t = s('taken'), any = L.length > 0;
   const part = [t ? `<b class="g">олинди: ${n0(t)} қатор</b>` : any && !s('ask') ? '<b class="r">керакли маълумот топилмади</b>' : '', s('foreign') ? `<span>бошқа ҳудуд: ${n0(s('foreign'))}</span>` : '', s('ask') ? `<b class="y">савол бор: ${n0(s('ask'))}</b>` : '', s('junk') ? `<span>керак эмас: ${n0(s('junk'))}</span>` : ''].filter(Boolean).join('');
-  const why = L.map(r => `<tr><td data-verbatim>${e(r.sheet || F.name)}</td><td>${e(KIND_T[r.kind] || r.kind)}</td><td class="n">${n0(r.taken)}</td><td class="n">${n0(r.foreign + r.junk + r.ask)}</td><td>${r.reasons.map(x => `${e(x.why)}${x.st === 'info' ? '' : `: ${n0(x.n)} та`}${x.ex?.length ? ` <span class="m">(қатор ${x.ex.slice(0, 4).map(e).join(', ')}${x.n > 4 ? '…' : ''})</span>` : ''}`).join('<br>') || '—'}</td></tr>`).join('');
+  const why = L.map(r => `<tr><td${r.pdf || !r.sheet ? '' : ' data-verbatim'}>${e(r.pdf ? r.sheet : r.sheet || (r.kind === 'pdf' ? '—' : F.name))}</td><td>${e(KIND_T[r.kind] || r.kind)}</td><td class="n">${n0(r.taken)}</td><td class="n">${n0(r.foreign + r.junk + r.ask)}</td><td>${r.reasons.map(x => `${e(x.why)}${x.st === 'info' ? '' : `: ${n0(x.n)} та`}${x.ex?.length ? ` <span class="m">(қатор ${x.ex.slice(0, 4).map(e).join(', ')}${x.n > 4 ? '…' : ''})</span>` : ''}`).join('<br>') || '—'}</td></tr>`).join('');
   return `<div class="hd-file"><div class="fh"><b data-verbatim>${e(F.name)}</b><div class="cnt">${part || '<span>сараланмоқда…</span>'}</div>${F.link && !H.noLink ? btn('relink', 'Янгилаш', F.id, 'chip', ` title="Шу манбадан янгисини олиш: жавобларингиз сақланади"${H.busy ? ' disabled' : ''}`) : ''}${btn('del', '✕', F.id, 'x', ` aria-label="Файлни олиб ташлаш" title="Файлни рўйхатдан олиб ташлаш"`)}</div>
     ${any ? `<details data-k="f:${e(F.id)}"${H.ui.open[`f:${F.id}`] ? ' open' : ''}><summary>Нима олинди, нима олинмади ва нега</summary><div class="tw"><table><thead><tr><th>Варақ</th><th>Нима бу</th><th class="n">Олинди</th><th class="n">Олинмади</th><th>Сабаби</th></tr></thead><tbody>${why}</tbody></table></div></details>` : ''}</div>`;
 }
@@ -82220,7 +82849,7 @@ function linkBlock(H) {
 }
 function s2(H) {
   const hold = H.holds.map(h => `<div class="hd-q"><h3>«<span data-verbatim>${e(h.F.name)}</span>» номли файл аввал юкланган, лекин ичи бошқача. Нима қиламиз?</h3><div class="ops">${btn('hold', 'Янгиси эскисининг ўрнига', `new|${h.F.id}`, 'op')}${btn('hold', 'Иккаласи ҳам керак', `both|${h.F.id}`, 'op')}</div></div>`).join('');
-  return `<h2>Excel файлларни юкланг</h2>${hold}<div class="hd-drop${H.files.length ? ' sm' : ''}" data-h="pick" role="button" tabindex="0"><b>Excel файлларни шу ерга ташланг ёки босинг</b><span>10 та ва ундан кўп файл бўлиши мумкин: қувурлар, абонентлар, регуляторлар, ойлик газ. Устун ва варақ номлари ҳар хил бўлса ҳам бўлади.</span></div>
+  return `<h2>Excel ва PDF файлларни юкланг</h2>${hold}<div class="hd-drop${H.files.length ? ' sm' : ''}" data-h="pick" role="button" tabindex="0"><b>Excel ва PDF файлларни шу ерга ташланг ёки босинг</b><span>10 та ва ундан кўп файл бўлиши мумкин: қувурлар, абонентлар, регуляторлар, ойлик газ. Устун ва варақ номлари ҳар хил бўлса ҳам, орасида керак эмаси бўлса ҳам бўлади. Маълумот тўлиқ бўлса, ҳисоб ўзи бошланади.</span></div>
     ${H.bad.map(b => `<div class="hd-file err"><div class="fh"><b data-verbatim>${e(b.name)}</b><div class="cnt"><b class="r">ўқилмади: ${e(b.err)}</b></div>${btn('unbad', '✕', b.name, 'x', ' aria-label="Хабарни ёпиш"')}</div></div>`).join('')}
     ${H.files.map(F => fileCard(H, F)).join('')}${linkBlock(H)}`;
 }
@@ -82231,7 +82860,7 @@ function questionCard(H) {
   const i = Math.min(H.ui.q || 0, Math.max(0, L.length - 1)), q = L[i]; let h = '';
   if (q) {
     const rest = q.rest ? L.filter(x => x.rest === q.rest).length : 0, many = q.options.length > 8, files = q.net ? [...new Set(q.options.map(o => o.f).filter(Boolean))] : [], same = files.length ? L.filter(x => x.net === q.net && x.options.some(o => o.f)).length : 0;
-    const ops = many ? `<select data-qs="${e(q.id)}"><option value="">Танланг…</option>${q.options.map(o => `<option value="${e(o.v)}">${e(o.t)}</option>`).join('')}</select>` : q.options.map(o => btn('ans', `<span${o.src ? ' data-verbatim' : ''}>${e(o.t)}</span>${o.src ? `<small data-verbatim>${e(o.src)}</small>` : ''}`, `${q.id}\u0001${o.v}`, 'op')).join('');
+    const ops = many ? `<select data-qs="${e(q.id)}"><option value="">Танланг…</option>${q.options.map(o => `<option value="${e(o.v)}">${e(o.t)}</option>`).join('')}</select>` : q.options.map(o => btn('ans', `<span${o.src ? ' data-verbatim' : ''}>${e(o.t)}</span>${o.src ? `<small data-verbatim>${e(o.from ? srcText(o.from) : o.src)}</small>` : ''}`, `${q.id}\u0001${o.v}`, 'op')).join('');
     h = `<div class="hd-q" id="hdQ"><div class="qn">Савол ${i + 1} / ${L.length}${L.length > 1 ? ` ${btn('qnav', 'Кейингиси →', String((i + 1) % L.length), 'lnk')}` : ''}</div><h3>${e(q.text)}</h3>${q.sample?.length ? `<p class="hd-mut">Шу устундан мисол: <span data-verbatim>${e(q.sample.join('; '))}</span>${q.hint ? `; ${e(q.hint)}` : ''}</p>` : ''}<div class="ops">${ops}</div>
       ${same > 2 ? `<div class="hd-row"><span class="hd-mut">Файллар орасида ${same} та шундай фарқ бор. Ҳаммасида битта файлга ишонсангиз:</span>${files.slice(0, 4).map(f => btn('pickfile', `<span data-verbatim>${e(f)}</span>`, `${q.net}\u0001${f}`, 'chip')).join('')}</div>` : ''}${rest > 1 ? `<div class="hd-row"><span class="hd-mut">Қолган ${rest} та МФЙ ҳаммаси битта ГТС дан бўлса:</span>${q.options.slice(0, 8).map(o => btn('rest', e(o.t), `${q.rest}\u0001${o.v}`, 'chip')).join('')}</div>` : ''}</div>`;
   }
@@ -82298,7 +82927,7 @@ function mfyLine(H, x) {
   if (!H.sel?.mfy?.length) return ''; const q = mfyPct(x, H.sel.mfy); if (!q.total) return '<p class="hd-mut">Танланган МФЙ бу тармоқда йўқ.</p>';
   return `<p class="hd-mfy">Танланган МФЙ бўйича: <b>${q.pct} %</b> (${n0(q.filled)} / ${n0(q.total)} катак). Ҳисоб учун бутун тармоқ маълумоти керак, шунинг учун юқоридаги фоиз тўлиқ тармоқники.</p>${x.S.miss.length ? `<label class="hd-chk"><input type="checkbox" data-allm="1"${H.ui.open.allm ? ' checked' : ''}> Етишмаганлар рўйхатида ҳамма МФЙ кўринсин</label>` : ''}`;
 }
-const curNet = H => H.E?.nets.find(x => x.n.id === H.ui.net) || H.E?.nets.find(x => !x.n.blank && !x.ready) || H.E?.nets.find(x => !x.n.blank) || H.E?.nets[0] || null;
+const curNet = H => H.E?.nets.find(x => x.n.id === H.ui.net) || H.E?.nets.find(x => !x.n.blank && !x.ready) || H.E?.nets.find(x => !x.n.blank && x.S.paper.length) || H.E?.nets.find(x => !x.n.blank) || H.E?.nets[0] || null;
 const bar = (pct, big) => `<div class="hd-bar${big ? ' hbig' : ''}" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
 const GTS_K = { ас: 'аҳоли, саноат', а: 'аҳоли', с: 'фақат саноат' };
 /** Туманга газ берадиган ГТС лар: рўйхатдан босиб танланади (gtsadd жавоби), рўйхатда йўғи — ёзилади. */
@@ -82341,16 +82970,16 @@ function pipeNote(r) {
 function s5(H) {
   const s = H.sum; if (!s) return ''; const ok = s.rows.filter(r => r.q), kpi = (v, t) => `<div><b>${v}</b><span>${t}</span></div>`;
   const P = s.per, mt = perLabel(H.sel), Zr = s.mfy.slice(0, 300);
-  return `<h2>Натижа: ${e(selLabel(H.sel))}</h2>${s.full ? '' : `<div class="hd-inc" role="status"><b>ТЎЛИҚ ЭМАС: ${s.done} / ${s.n} тармоқ ҳисобланган</b><ul>${s.absent.slice(0, 40).map(a => `<li>${e(a.title)}${a.title.includes(a.dists) ? '' : ` (${e(a.dists)})`}: ${e(a.t)}</li>`).join('')}</ul></div>`}
+  return `<h2>Натижа: ${e(selLabel(H.sel))}</h2>${s.paper.length ? `<div class="hd-inc" role="status"><b>Дастлабки натижа: ҳужжатлар тўлиқ эмас</b><ul>${s.paper.slice(0, 40).map(a => `<li>${e(a.title)}: ${e(a.t)}</li>`).join('')}</ul></div>` : ''}${s.absent.length === 0 && s.rows.length ? '' : `<div class="hd-inc" role="status"><b>ТЎЛИҚ ЭМАС: ${s.done} / ${s.n} тармоқ ҳисобланган</b><ul>${s.absent.slice(0, 40).map(a => `<li>${e(a.title)}${a.title.includes(a.dists) ? '' : ` (${e(a.dists)})`}: ${e(a.t)}</li>`).join('')}</ul></div>`}
     <div class="hd-kpi">${kpi(n0(s.sum.streets), 'кўча')}${kpi(n0(s.sum.homes), 'хонадон')}${kpi(n0(s.sum.homesBad), 'хонадонда газ етарли эмас')}${kpi(n1(s.sum.dem), 'м³/соат — ҳисобий сарф')}${kpi(n1(s.sum.short), 'м³/соат — етишмайди')}</div>
     <p class="hd-mut">Қиш, энг кўп сарф соати. Сонлар — ҳар бир тармоқ алоҳида ҳисобланиб, кейин қўшилган.</p>
     ${P ? `<h3>Давр: ${e(mt)}</h3><div class="hd-kpi">${kpi(n0(P.V), 'м³ — ГТС қабул қилган газ')}${H.sel.month ? `${kpi(n1(P.tot), 'м³/соат — шу ой ҳисобий сарфи')}${kpi(n1(P.short), 'м³/соат — шу ойда етишмайди')}` : ''}</div>${P.err.length ? `<p class="hd-mut">${P.err.slice(0, 5).map(e).join('<br>')}</p>` : ''}` : ''}
     ${ok.map(pipeNote).join('')}
     ${s.mfySel ? mfyTable(Zr, s, 1) : ''}
-    <h3>Тармоқлар</h3><div class="tw"><table><thead><tr><th>Тармоқ</th><th>Туман</th><th class="n">Кўча</th><th class="n">Хонадон</th><th class="n">Газ етарли эмас, хонадон</th><th class="n">Сарф, м³/соат</th><th class="n">Етишмайди, м³/соат</th><th></th></tr></thead><tbody>${ok.map(r => `<tr><td><b>${e(r.title)}</b></td><td>${e(distNames(r.dists))}</td><td class="n">${n0(r.q.streets)}</td><td class="n">${n0(r.q.homes)}</td><td class="n">${n0(r.q.homesBad)}</td><td class="n">${n1(r.q.dem)}</td><td class="n">${n1(r.q.short)}</td><td>${btn('open', 'Тўлиқ очиш', r.id, 'chip')}</td></tr>`).join('')}</tbody></table></div>
+    <h3>Тармоқлар</h3><div class="tw"><table><thead><tr><th>Тармоқ</th><th>Туман</th><th class="n">Кўча</th><th class="n">Хонадон</th><th class="n">Газ етарли эмас, хонадон</th><th class="n">Сарф, м³/соат</th><th class="n">Етишмайди, м³/соат</th><th></th></tr></thead><tbody>${ok.map(r => `<tr><td><b>${e(r.title)}</b></td><td>${e(distNames(r.dists))}</td><td class="n">${n0(r.q.streets)}</td><td class="n">${n0(r.q.homes)}</td><td class="n">${n0(r.q.homesBad)}</td><td class="n">${n1(r.q.dem)}</td><td class="n">${n1(r.q.short)}</td><td>${r.paper ? btn('fill', 'Ҳужжатларни тўлдириш', r.id, 'chip') : btn('open', 'Тўлиқ очиш', r.id, 'chip')}${ok.length > 1 ? btn('skelet', 'Excel', r.id, 'chip', ' title="Дастур йиққан маълумот: тўлдирилган шаблон"') : ''}</td></tr>`).join('')}</tbody></table></div>
     <details data-k="bydist"${H.ui.open.bydist ? ' open' : ''}><summary>Туманлар кесимида</summary><div class="tw"><table><thead><tr><th>Туман</th><th>Тармоқ</th><th class="n">Кўча</th><th class="n">Хонадон</th><th class="n">Сарф, м³/соат</th><th class="n">Етишмайди, м³/соат</th></tr></thead><tbody>${s.dists.map(d => `<tr><td><b>${e(d.name)}</b>${d.extra ? ' <span class="m">танланмаган, лекин шу ГТС дан таъминланади</span>' : ''}</td><td>${d.full ? 'тўлиқ' : `<b class="r">${d.done} / ${d.n} ҳисобланган</b>`}</td>${d.done ? `<td class="n">${n0(d.streets)}</td><td class="n">${n0(d.homes)}</td><td class="n">${n1(d.dem)}</td><td class="n">${n1(d.short)}</td>` : '<td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td>'}</tr>`).join('')}</tbody></table></div></details>
     ${s.mfySel || !s.mfy.length ? '' : `<details data-k="bymfy"${H.ui.open.bymfy ? ' open' : ''}><summary>МФЙ кесимида (${n0(s.mfy.length)} та)</summary>${H.ui.open.bymfy ? mfyTable(Zr, s, 0) : ''}</details>`}
-    ${ok.length === 1 ? `<div class="hd-row">${btn('report', 'Йиғма ҳисобот (PDF, Excel)', '', 'sec')}</div>` : ''}${H.out.length ? `<h3>Тайёр файллар</h3><div class="hd-row">${H.out.map((f, i) => btn('get', `⬇ ${e(f.label)}`, String(i), 'sec')).join('')}</div>` : ''}`;
+    ${ok.length === 1 ? `<div class="hd-row">${btn('report', 'Йиғма ҳисобот (PDF, Excel)', '', 'sec')}${btn('skelet', 'Дастур йиққан Excel ни олиш', ok[0].id, 'sec', ' title="Файллардан йиғилган маълумот билан тўлдирилган шаблон"')}</div>` : ''}${H.out.length ? `<h3>Тайёр файллар</h3><div class="hd-row">${H.out.map((f, i) => btn('get', `⬇ ${e(f.label)}`, String(i), 'sec')).join('')}</div>` : ''}`;
 }
 
 /** Бутун ойна. H.lists — рўйхатли майдонлар (datalist). */
@@ -82389,8 +83018,9 @@ const __m_app_hudud_js = (() => {
 
 
 
+
 const DB = 'gaz_hudud', ST = 'kv', XL_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const fresh = () => ({ sel: null, step: 1, files: [], holds: [], bad: [], A: { _at: {} }, qlog: {}, ui: { open: {}, more: {}, dd: '', find: '', link: { url: '', key: '', layers: null, pick: [], err: '', done: '' } }, E: null, cache: new Map(), calc: new Map(), sum: null, calcing: null, out: [], busy: '', prog: 0, P: null, mfys: [], years: [] });
+const fresh = () => ({ sel: null, step: 1, files: [], holds: [], bad: [], A: { _at: {} }, qlog: {}, ui: { open: {}, more: {}, dd: '', find: '', link: { url: '', key: '', layers: null, pick: [], err: '', done: '' } }, E: null, auto: 0, cache: new Map(), calc: new Map(), sum: null, calcing: null, out: [], busy: '', prog: 0, P: null, mfys: [], years: [] });
 let H = fresh(), ctx = { handleFile: null, toast: () => {}, onClose: () => {}, tr: t => t }, run = 0, timer = 0, loaded = null, dirty = false;
 const root = () => document.getElementById('gzHudHost'), pause = () => new Promise(r => setTimeout(r, 0)), sep = v => { const i = v.indexOf('\u0001'); return [v.slice(0, i), v.slice(i + 1)]; };
 
@@ -82445,14 +83075,17 @@ const later = (ms = 500) => { clearTimeout(timer); dirty = true; timer = setTime
 /* ── файллар ── */
 async function hududAddFiles(list) {
   const L = [...(list || [])]; if (!L.length) return; if (H.adding || (H.busy && !dirty)) { ctx.toast('Аввалги амал тугасин, кейин файл қўшинг', 4000); return; }
-  run++; clearTimeout(timer); H.adding = true; H.P ||= tplPreview(); H.step = Math.max(2, Math.min(H.step, 3)); let added = 0;
+  run++; clearTimeout(timer); H.adding = true; H.P ||= tplPreview(); H.step = 2; let added = 0;
   for (const [i, f] of L.entries()) {
     const name = f.name || 'файл', step = (t, p) => busy(`«${name}» (${i + 1} / ${L.length}): ${t}`, (i + p) / L.length); step('ўқилмоқда…', 0.05); await pause(); await pause();
     H.bad = H.bad.filter(b => b.name !== name);
     try {
-      if (!/\.(xlsx|xlsm|xls|csv|json|geojson)$/i.test(name)) throw new Error('бундай файл ўқилмайди (Excel, CSV, JSON ёки GeoJSON керак)');
+      if (!/\.(xlsx|xlsm|xls|pdf|csv|json|geojson)$/i.test(name)) throw new Error('бундай файл ўқилмайди (Excel, PDF, CSV, JSON ёки GeoJSON керак)');
       const at = Date.now(); let F;
-      if (/\.(csv|json|geojson)$/i.test(name)) { if (f.size > LINK_LIMITS.bytes) throw new Error('файл жуда катта (200 МБ дан ортиқ)'); const t = textOf(new Uint8Array(await f.arrayBuffer())); F = tableFile(textTable(name.replace(/\.\w+$/, ''), t), { id: linkId({ kind: 'fayl', url: `${name}|${t}` }), name, parse: parseT }); }
+      if (/\.pdf$/i.test(name)) {
+        if (f.size > PDF_LIMITS.bytes) throw new Error(`жуда катта PDF (${Math.round(PDF_LIMITS.bytes / 1048576)} МБ дан ортиқ) — керакли саҳифаларини алоҳида сақлаб юкланг`); const b = new Uint8Array(await f.arrayBuffer()); let t0 = Date.now();
+        F = await pdfFile(b, { id: (await fileHash(b)).slice(0, 24), name, parse: parseT, onPage: async (k, n) => { if (Date.now() - t0 < 120) return; step(`${k} / ${n} саҳифа`, 0.05 + 0.9 * k / n); await pause(); t0 = Date.now(); } });
+      } else if (/\.(csv|json|geojson)$/i.test(name)) { if (f.size > LINK_LIMITS.bytes) throw new Error('файл жуда катта (200 МБ дан ортиқ)'); const t = textOf(new Uint8Array(await f.arrayBuffer())); F = tableFile(textTable(name.replace(/\.\w+$/, ''), t), { id: linkId({ kind: 'fayl', url: `${name}|${t}` }), name, parse: parseT }); }
       else if (f.size > BIG_FILE) { if (!/\.xls[xm]$/i.test(name)) throw new Error('жуда катта эски .xls файл — Excel да .xlsx қилиб сақланг'); F = await readBig(f, { id: `k${f.size}-${f.lastModified || 0}`, name, at, onStep: step }); }
       else { const wb = await readWorkbookFile(f); F = parseBook(wb, { id: String(wb.srcHash || `${f.size}-${f.lastModified}-${name}`).slice(0, 24), name, at, P: H.P, prefill: prefillFromWb, XL: globalThis.XLSX, stamp: readStamp(wb) }); }
       if ([...H.files, ...H.holds.map(h => h.F)].some(x => x.id === F.id)) { ctx.toast(`«${name}» аввал юкланган: иккинчи марта олинмади`, 5000); continue; }
@@ -82460,9 +83093,23 @@ async function hududAddFiles(list) {
       H.files.push(F); added++; await saveFileRec(F);
     } catch (err) { console.warn(err); let b; try { b = f.size > BIG_FILE ? undefined : new Uint8Array(await f.arrayBuffer()); } catch { /* файл йўқолган */ } H.bad.push({ name, err: whyUnread(String(err?.message || err), b) }); }
   }
-  H.adding = false; if (added && H.files.some(F => F.stamp)) H.step = 3;   // тўлдирилган «рангли Excel» қайтди — дарҳол натижаси кўрсатилади
+  H.adding = false; H.auto = added || H.auto ? 1 : 0; if (added && !H.bad.length && H.files.some(F => F.stamp)) H.step = 3;   // тўлдирилган «рангли Excel» қайтди — дарҳол натижаси кўрсатилади
   saveState();                                                     // текширув тугамасдан дастур ёпилса ҳам файллар рўйхати қолади
-  await hududRefresh();
+  await redo();
+}
+/** Файл қўшилгандан ва саволга жавобдан кейин: саралаш, ҳаммаси тайёр бўлса — ҳисоб ҳам ўзи бошланади. */
+// ўқилмаган файл фақат 2-қадамда тўхтатади: «Давом этиш» босилган бўлса, фойдаланувчи уни кўрган
+const redo = async () => { await hududRefresh(); await autoRun(); };
+/**
+ * Ҳисобни ўзи бошлаш. Тўхтатадиган ҳоллар: ўқилмаган файл ёки бир хил номли файл (2-қадам), жавобсиз савол ёки етишмаётган катак
+ * (3-қадам) — чала маълумот билан ҳисоб бошланмайди. Маълумоти умуман йўқ туман тўхтатмайди: у «маълумот йўқ» бўлиб кўринади.
+ */
+async function autoRun() {
+  if (!H.auto || !H.on || dirty || !H.E || H.busy || H.adding || H.calcing) return; if (H.holds.length || (H.bad.length && H.step <= 2)) { if (H.step !== 2) { H.step = 2; draw(true); } return; }
+  const N = H.E.nets.filter(x => !x.n.blank), ask = openQs(H).some(q => q.block); if (!N.length && !ask) return;
+  if (ask || N.some(x => !x.ready)) { if (H.step !== 3) { H.step = 3; draw(true); saveState(); } return; }
+  H.auto = 0; H.step = 4; draw(true); await calcAll(); if (H.step !== 4 || H.busy) return;
+  if (stepOpen(H, 5) && H.sum?.rows.some(r => r.q)) H.step = 5; else { H.step = 3; H.ui.open.miss = true; } draw(true);   // рад этилган — сабаби «Нима етишмайди» да
 }
 const parseT = (wb, o) => parseBook(wb, { ...o, at: Date.now(), P: H.P, prefill: prefillFromWb, XL: globalThis.XLSX });
 
@@ -82499,7 +83146,7 @@ function takeHold(v) {
     for (const k of Object.keys(H.A)) if (k !== '_at' && k.includes(h.old) && !/^\d+$/.test(String(H.A[k])) && /^(dist|unit|col|kind):/.test(k)) { const k2 = k.split(h.old).join(id); H.A[k2] = H.A[k]; if (H.qlog[k]) H.qlog[k2] = H.qlog[k]; }
     removeFile(h.old);
   }
-  H.files.push(h.F); saveFileRec(h.F); hududRefresh();
+  H.files.push(h.F); saveFileRec(h.F); redo();
 }
 const linkVal = t => { const U = H.ui.link; if (t.dataset.lk === 'layer') { const v = Number(t.value); U.pick = t.checked ? [...new Set([...U.pick, v])] : U.pick.filter(x => x !== v); draw(); } else { if (t.dataset.lk === 'url' && U.url !== t.value) U.layers = null; U[t.dataset.lk] = t.value; } };
 function removeFile(id) { H.files = H.files.filter(f => f.id !== id); for (const k of Object.keys(H.A)) if (k !== '_at' && k.includes(id)) { delete H.A[k]; delete H.qlog[k]; } dropFileRec(id); }
@@ -82509,10 +83156,10 @@ const SLOW = 2500;
 const put = (k, v, stamp = true) => { if (v === undefined || v === null || v === '') delete H.A[k]; else H.A[k] = v; if (stamp) H.A._at[k] = Date.now(); };
 function answer(id, v) {
   const q = openQs(H).find(x => x.id === id), o = q?.options.find(x => String(x.v) === v); if (!q || !o) return;
-  if (id === 'year:*') { setSel(makeSel(H.sel.region, H.sel.districts, { ...H.sel, year: Number(o.v) })); H.ui.q = 0; hududRefresh(); return; }   // жавоб — «Йил» танловининг ўзи
+  if (id === 'year:*') { setSel(makeSel(H.sel.region, H.sel.districts, { ...H.sel, year: Number(o.v) })); H.ui.q = 0; redo(); return; }   // жавоб — «Йил» танловининг ўзи
   H.A[id] = o.v; H.qlog[id] = { text: q.text, a: o.t }; H.ui.q = 0;
   // катта ҳудудда ҳар жавобдан кейин ҳаммасини қайта текшириш ўнлаб сония: кейинги савол дарҳол чиқади, текширув — охирги жавобдан кейин бир марта
-  const rest = H.E.questions.filter(x => x.id !== id); if (!rest.length || (H.E.nets.length < 2 && H.ms < SLOW)) { hududRefresh(); return; }
+  const rest = H.E.questions.filter(x => x.id !== id); if (!rest.length || (H.E.nets.length < 2 && H.ms < SLOW)) { redo(); return; }
   run++; clearTimeout(timer); dirty = true; H.wait = true; H.E = { ...H.E, questions: rest }; draw(); saveState();
 }
 function edit(el) {
@@ -82566,7 +83213,7 @@ async function colored() {
 
 /* ── ойна ── */
 const goto = k => { if (!stepOpen(H, k)) return; H.step = k; H.ui.dd = H.ui.find = ''; draw(true); saveState(); if ((k >= 3 || (k === 2 && H.files.length)) && (!H.E || dirty)) hududRefresh(); };
-const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.xlsx,.xls,.xlsm,.csv,.json,.geojson'; i.addEventListener('change', () => hududAddFiles(i.files)); i.id = 'hdFile'; i.hidden = true; document.getElementById('hdFile')?.remove(); root().appendChild(i); i.click(); };
+const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = '.xlsx,.xls,.xlsm,.pdf,.csv,.json,.geojson'; i.addEventListener('change', () => hududAddFiles(i.files)); i.id = 'hdFile'; i.hidden = true; document.getElementById('hdFile')?.remove(); root().appendChild(i); i.click(); };
 // «танланган ҳудудга тегишли эмас» жавоби фақат ўша танлов учун тўғри — ҳудуд алмашса, қайта сўралади
 function dropDash() { for (const k of Object.keys(H.A)) if (k.startsWith('dist:') && H.A[k] === '-') { delete H.A[k]; delete H.qlog[k]; } }
 function setSel(s) { if (!H.sel || !s || H.sel.region !== s.region || H.sel.districts.join() !== s.districts.join()) dropDash(); H.sel = s; H.E = null; H.ui.net = ''; H.ui.q = 0; H.out = []; dirty = true; saveState(); }
@@ -82574,15 +83221,15 @@ const show = id => { H.ui.open[id === 'hdMiss' ? 'miss' : 'skel'] = true; draw()
 const ACT = {
   close: () => hududClose(), back: () => { H.step = Math.max(1, H.step - 1); draw(true); }, next: () => goto(H.step + 1), step: v => goto(+v),
   link: () => linkGet(), linkl: () => linkGet(H.ui.link.pick), lkstop: () => lkStop?.abort(), relink: v => { const l = H.files.find(x => x.id === v)?.link; if (!l) return undefined; Object.assign(H.ui.link, { url: l.layer === null ? l.url : `${l.url}/${l.layer}`, key: '', layers: null }); H.ui.open.link = true; return linkGet(); },
-  pick, del: v => { const f = H.files.find(x => x.id === v); if (f && !confirm(ctx.tr(`«${f.name}» рўйхатдан олинсинми? Компьютердаги файлга тегилмайди.`))) return; removeFile(v); hududRefresh(); }, unbad: v => { H.bad = H.bad.filter(b => b.name !== v); draw(); }, hold: takeHold,
+  pick, del: v => { const f = H.files.find(x => x.id === v); if (f && !confirm(ctx.tr(`«${f.name}» рўйхатдан олинсинми? Компьютердаги файлга тегилмайди.`))) return; removeFile(v); hududRefresh(); }, unbad: v => { H.bad = H.bad.filter(b => b.name !== v); draw(); if (!H.bad.length) autoRun(); }, hold: takeHold,
   gts: v => { const [d, g] = sep(v), k = `gtsadd:${d}`, L = gtsNames(H.A[k]), M = L.filter(x => gtsKey(x) !== gtsKey(g)); put(k, (M.length < L.length ? M : [...L, g]).join('; '), false); hududRefresh(); },
-  rest: v => { const [k, id] = sep(v), q = openQs(H).find(x => x.rest === k), o = q?.options.find(x => x.v === id); if (!o) return; put(k, id, false); H.qlog[k] = { text: `Қолган МФЙлар: ${hududDistrict(k.slice(4))?.name || ''}`, a: o.t }; H.ui.q = 0; hududRefresh(); },
-  ans: v => answer(...sep(v)), unans: v => { delete H.A[v]; delete H.qlog[v]; hududRefresh(); }, qnav: v => { H.ui.q = +v; draw(); }, pickfile: v => { const [n, f] = sep(v); put(`pickfile:${n}`, f, false); H.qlog[`pickfile:${n}`] = { text: 'Файллар фарқ қилган жойда', a: f }; hududRefresh(); },
+  rest: v => { const [k, id] = sep(v), q = openQs(H).find(x => x.rest === k), o = q?.options.find(x => x.v === id); if (!o) return; put(k, id, false); H.qlog[k] = { text: `Қолган МФЙлар: ${hududDistrict(k.slice(4))?.name || ''}`, a: o.t }; H.ui.q = 0; redo(); },
+  ans: v => answer(...sep(v)), unans: v => { delete H.A[v]; delete H.qlog[v]; hududRefresh(); }, qnav: v => { H.ui.q = +v; draw(); }, pickfile: v => { const [n, f] = sep(v); put(`pickfile:${n}`, f, false); H.qlog[`pickfile:${n}`] = { text: 'Файллар фарқ қилган жойда', a: f }; redo(); },
   toq: v => { if (v) { const i = openQs(H).findIndex(q => q.id === v); if (i >= 0) H.ui.q = i; } draw(); const q = document.getElementById('hdQ'); q?.scrollIntoView({ behavior: 'smooth', block: 'center' }); q?.querySelector('button.op,select')?.focus({ preventScroll: true }); },
   net: v => { H.ui.net = v; H.ui.page = 0; H.ui.cell = ''; draw(); }, miss: () => { const x = curNet(H); if (x && !x.S.miss.length && !x.S.blocks.length) ACT.toq(''); else show('hdMiss'); }, full: () => show('hdSkel'), more: v => { H.ui.more[v] = (H.ui.more[v] || LIST_STEP) + 100; draw(); },
   tab: v => { H.ui.tab = v; H.ui.page = 0; H.ui.cell = ''; draw(); }, page: v => { H.ui.page = +v; draw(); }, cell: v => { H.ui.cell = v; draw(); root().querySelector('.cellinfo [data-edit]')?.focus({ preventScroll: true }); },
   addpipe: v => { put(v, (Number(H.A[v]) || 0) + 1); hududRefresh(); }, nopipe: v => { put(v, 1); H.qlog[v] = { text: v.split('|').slice(-2).join(', '), a: 'бу кўчада қувур йўқ' }; hududRefresh(); },
-  xlsx: colored, calc: calcAll, fill: v => { H.ui.net = v; H.ui.open.miss = true; goto(3); }, open: openNet, report, get: v => { const f = H.out[+v]; if (f) saveFile(f.name, f.blob).catch(er => ctx.toast(`Файл сақланмади: ${er?.message || er}`, 6000)); },
+  skelet: async v => { if (!await fresher() || !done(v)) return; const f = await fileOf(v); if (f) await saveFile(f.name, f); }, xlsx: colored, calc: calcAll, fill: v => { H.ui.net = v; H.ui.open.miss = true; goto(3); }, open: openNet, report, get: v => { const f = H.out[+v]; if (f) saveFile(f.name, f.blob).catch(er => ctx.toast(`Файл сақланмади: ${er?.message || er}`, 6000)); },
 };
 function wire(el) {
   el.addEventListener('click', ev => { const b = ev.target.closest('[data-h]'); if (!b || b.disabled) return; ev.preventDefault(); ev.stopPropagation(); const f = ACT[b.dataset.h]; if (!f || (H.busy && !['close', 'cell', 'tab', 'page', 'net', 'qnav', 'more', 'full', 'miss', 'unbad', 'get', 'lkstop'].includes(b.dataset.h))) return; Promise.resolve(f(b.dataset.v || '')).catch(er => { console.error(er); ctx.toast(`Амал бажарилмади: ${er?.message || er}`, 7000); }); });
