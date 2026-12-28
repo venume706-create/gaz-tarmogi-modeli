@@ -1,6 +1,6 @@
 
 'use strict';
-const BUILD = '2026.12.28 18:06';
+const BUILD = '2026.12.28 19:11';
 // ===== units.js =====
 const __m_units_js = (() => {
 // Ўлчов бирликлари: босим (этап 2, 1-банд).
@@ -22449,8 +22449,8 @@ function isTemplateWorkbook(wb) {
 /** «Газ қувури ҳисоби» ойнасининг шаблони (lph_xl.js белгиси: gaz-shablon/<бўлим>/<версия>) — тармоқ модели эмас: рад сабаби ёки ''. */
 function innerTemplateReason(wb) {
   for (const n of wb?.SheetNames || []) {
-    const m = /^gaz-shablon\/(mfy|new|recon|ring)\//.exec(String(wb.Sheets?.[n]?.A3?.v ?? '').trim());
-    if (m) { const k = { mfy: 1, new: 2, recon: 3, ring: 4 }[m[1]]; return `бу — «Газ қувури ҳисоби» ойнаси ${k}-бўлимининг шаблони, тармоқ модели эмас. Уни шу ойнанинг ${k}-бўлимида «Excel юклаш» тугмаси билан юкланг. Очиқ модель ўзгармади.`; }
+    const m = /^gaz-shablon\/(mfy|zona|recon|ring|new)\//.exec(String(wb.Sheets?.[n]?.A3?.v ?? '').trim());
+    if (m) { const k = { mfy: 1, zona: 2, recon: 3, ring: 4, new: 5 }[m[1]]; return `бу — «Газ қувури ҳисоби» ойнаси ${k}-бўлимининг шаблони, тармоқ модели эмас. Уни шу ойнанинг ${k}-бўлимида «Excel юклаш» тугмаси билан юкланг. Очиқ модель ўзгармади.`; }
   }
   return '';
 }
@@ -31012,7 +31012,7 @@ const XL_VER = 1, XL_MARK = /^gaz-shablon\/([a-z]+)\/(\d+)$/;
 /** Бўлимлар: калит → [рақам, номи, файл номи]. */
 const XL_KINDS = Object.freeze({
   mfy: [1, 'МФЙ / кўча локал ҳисоби', 'Shablon_1_MFY_kocha.xlsx'],
-  new: [2, 'Янги газ қувури', 'Shablon_2_Yangi_gaz_quvuri.xlsx'],
+  new: [5, 'Янги газ қувури', 'Shablon_5_Yangi_gaz_quvuri.xlsx'],
   recon: [3, 'Реконструкция қилинадиган газ қувури', 'Shablon_3_Rekonstruksiya.xlsx'],
   ring: [4, 'Ҳалқали газ тармоғи', 'Shablon_4_Halqali_tarmoq.xlsx'],
 });
@@ -66670,7 +66670,7 @@ function hubHTML() {
     <header class="gl-hero"><div><h1>Газ қувури ҳисоби</h1><p>Нимани ҳисоблаш кераклигини танланг. Босим, диаметр ва сарф меъёр бўйича чиқади, натижа PDF ва Excel да сақланади.</p></div>
       <dl class="gl-kpis">${[['projects', 'Лойиҳалар'], ['sessions', 'Хулосалар'], ['norms', 'Норматив реестр']].map(([k, t]) => `<div><dt>${t}</dt><dd data-gls="${k}">—</dd></div>`).join('')}</dl></header>
     <section class="gl-sec"><div class="gl-sech"><h2>Гидравлик ҳисоб</h2></div>
-      <div class="gl-cgrid${U.onMfy ? ' gl-cgrid5' : ''}">${(U.onMfy ? [['mfy', 'МФЙ / кўча локал ҳисоби'], ...GL_CATS, ['zona', 'Кириш босими пасайиши таҳлили']] : GL_CATS).map(([k, t], i) => { const [d, f] = CAT_HUB[k] || ['', '']; return `<div class="gl-cell"><button type="button" class="gl-big gl-card${k === 'mfy' ? ' gl-card-mfy' : ''}" data-act="${k === 'mfy' || k === 'zona' ? k : `cat:${k}`}" title="«${esc(t)}» ни очиш"><i aria-hidden="true">${i + 1}</i><b>${esc(t)}</b><small>${esc(d)}</small><span class="gl-go"><em>${esc(f)}</em>${ARROW}</span></button>${hubXl(k, t)}</div>`; }).join('')}</div></section>
+      <div class="gl-cgrid${U.onMfy ? ' gl-cgrid5' : ''}">${(U.onMfy ? [['mfy', 'МФЙ / кўча локал ҳисоби'], ['zona', 'Кириш босими пасайиши таҳлили'], ...GL_CATS.filter(([k]) => k !== 'new'), ...GL_CATS.filter(([k]) => k === 'new')] : GL_CATS).map(([k, t], i) => { const [d, f] = CAT_HUB[k] || ['', '']; return `<div class="gl-cell"><button type="button" class="gl-big gl-card${k === 'mfy' ? ' gl-card-mfy' : ''}" data-act="${k === 'mfy' || k === 'zona' ? k : `cat:${k}`}" title="«${esc(t)}» ни очиш"><i aria-hidden="true">${i + 1}</i><b>${esc(t)}</b><small>${esc(d)}</small><span class="gl-go"><em>${esc(f)}</em>${ARROW}</span></button>${hubXl(k, t)}</div>`; }).join('')}</div></section>
     ${gdemBlock()}
     <footer class="gl-foot"><span>Нормалар: ШНҚ 2.04.08-22 · ҚР 05.02-23 · ШНҚ 2.04.12-22</span><span>Ҳисоб усули: ${U.onMfy ? 'кўча участкаси — ШНҚ 2.04.08-22 (3)/(4); қувур ва тармоқ — изотермик оқим, Дарси — Вейсбах, Альтшуль' : 'изотермик оқим, Дарси — Вейсбах, Альтшуль'}</span><span><kbd>Esc</kbd> — ёпиш</span></footer>
   </div>`;
@@ -67759,7 +67759,7 @@ const GUIDE_STEPS = Object.freeze([
       'N-1 таҳлили: «Режимлар» бўлимидаги тугма — ҳар бир ГРП/ШРП навбатма-навбат узилганда таъминот захираси; жадвал CSV файлга чиқарилади.',
       'Диаметрни сортамент бўйича автоматик танлаш: «Қувурлар» бўлими — икки вариант, солиштириш, қўллаш ва бекор қилиш.',
       '«Ҳудудлар (ТЗ)»: МФЙ кесими, етишмовчилик сабаби, ҳар бир ечимнинг самараси.',
-      '«Лойиҳа ва участка ҳисоби» (юқоридаги тугма): бош экран «Иш маркази»: «МФЙ / кўча локал ҳисоби», «Янги газ қувури», «Реконструкция», «Ҳалқали тармоқ» карточкалари ва газлаштириш лойиҳалари; шапкадаги «← Иш маркази» — ортга; пастда — умумий натижа, график, PDF ва Excel.'],
+      '«Лойиҳа ва участка ҳисоби» (юқоридаги тугма): бош экран «Иш маркази»: 1 — «МФЙ / кўча локал ҳисоби», 2 — «Кириш босими пасайиши таҳлили», 3 — «Реконструкция», 4 — «Ҳалқали тармоқ», 5 — «Янги газ қувури» карточкалари ва газлаштириш лойиҳалари; шапкадаги «← Иш маркази» — ортга; пастда — умумий натижа, график, PDF ва Excel.'],
     out: 'Режимлар солиштирмаси, N-1 жадвали, таклиф этилган диаметрлар ва ГРП/ШРП тавсиялари.',
     note: 'Ҳар бир таклиф моделни қайта ҳисоблаш билан текширилади.' },
   { n: 10, key: 'davr', tab: 'period', title: 'Давр ҳисоби, газ йўқотишлари',
@@ -80543,6 +80543,8 @@ const __m_qabul_js = (() => {
 
 const MAX_HEAD = 60, MAX_EX = 6;
 const SERVICE = new Set(['Дастур_хатолари', 'Дастур_учун', 'Бошлаш', 'Атамалар', 'Инструкция (рус)']);
+// тўлиқ кириш файли (scripts/build_toliq_kirish.py) нинг тармоқ шаблонидан ташқари варақлари: улар бу ойнада қувур ёки кўча жадвали деб олинмайди
+const FULL_EXTRA = new Set(['00_Нима_керак', '12_Такрорий_ўлчов', 'Кўча_схемаси', '14_Аҳоли_меъёри', 'Ҳисоблагичлар', 'Монтаж нархлари', '15_Туман_паспорти', '16_Ҳодисалар', 'Рўйхатлар']);
 const V10 = Object.freeze(['3_Кўчалар', '4_Қувурлар', '5_Регуляторлар']);
 const colName = c => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
 /** Шаблон варағи матни: tplText(P, варақ, катак) — «|» билан ёзилган қисқа режадан (бир марта ёйилади). */
@@ -80774,6 +80776,7 @@ function parseBook(wb, { id, name, P, prefill, XL = globalThis.XLSX, stamp = nul
     const G = gridOf(wb.Sheets[sn], XL); S.rows = G.rows.filter(r => r.some(full)).length;
     if (!S.rows) { S.kind = 'none'; S.why = 'варақ бўш'; return; }
     if (SERVICE.has(sn)) { S.kind = 'none'; S.why = 'шаблоннинг хизмат варағи — маълумот эмас'; return; }
+    if (F.v10 && FULL_EXTRA.has(sn)) { S.kind = 'none'; S.why = /^(00_|Рўй)/.test(sn) ? 'тўлиқ шаблоннинг ёрдамчи варағи — маълумот эмас' : `қўшимча варақ: бу ойнада олинмайди, файлни ${sn.startsWith('15_') ? '«Таҳлил» → «Миллий даража (ТЗ ILF)» → «Паспорт файл(лар)ини қўшиш»' : sn.startsWith('16_') ? '«Таҳлил» → «Модернизация (ТЗ)» → 6-бўлим → «Excel дан юклаш»' : '«Excel юклаш ва текширув»'} орқали юкланг`; return; }
     S.G = G;
     const A = G.pdf?.text ? null : detectAbon(G), D = A || (G.pdf?.text ? null : detectSheet(G, `${sn} ${name}`)), gen = detectGeneral(G, labels);
     if (gen.length >= 3 && (!D || D.s < gen.length)) { S.kind = 'general'; S.gen = G.pdf ? gen.map(x => ({ ...x, a: refTag(G, x.i, x.c) })) : gen; if (G.pdf) S.G = { ...G, rows: [], merges: [], pdf: undefined }; return; }
@@ -89129,8 +89132,8 @@ const { mfyXl, mfyOpen, mfyClose, mfyState, mfyExport } = __m_app_mfy_js;
 // ===== app_lph.js =====
 const __m_app_lph_js = (() => {
 // «Лойиҳа ва участка ҳисоби» — ягона ойна (юқори панелдаги битта тугма). Бош экран — «Иш маркази» (gl_ui.js): «01 Гидравлик
-// ҳисоб» бўлимида бешта карточка — «Кириш босими пасайиши таҳлили» (app_zona.js, ўз ойнаси), «МФЙ / кўча локал ҳисоби» (app_mfy.js), «Янги газ қувури», «Реконструкция», «Ҳалқали
-// тармоқ» — ва ГЛЭ-модулга ҳаволалар. Шапкада варақлар йўқ: йўл «Иш маркази › бўлим» ва ортга қайтиш.
+// ҳисоб» бўлимида бешта карточка: 1 «МФЙ / кўча локал ҳисоби» (app_mfy.js), 2 «Кириш босими пасайиши таҳлили» (app_zona.js, ўз ойнаси),
+// 3 «Реконструкция», 4 «Ҳалқали тармоқ», 5 «Янги газ қувури» — ва ГЛЭ-модулга ҳаволалар. Шапкада варақлар йўқ: йўл «Иш маркази › бўлим» ва ортга қайтиш.
 // Иккала бўлим бир марта ўрнатилади ва алмашганда яширилади холос — киритилган сонлар ва натижалар ўчмайди. Ойна ёпилганда
 // ҳам (✕, бош экранда Esc) у фақат яширилади. Бўлим ичида Esc — «Иш маркази» га қайтади.
 // «Реконструкцияга ўтказиш» — МФЙ натижасидан реконструкция лойиҳаси (lph_core.mfyToGasline). Пастда — умумий натижа
@@ -90241,7 +90244,7 @@ const __m_zona_xl_js = (() => {
 
 
 
-const ZN_XL_NAME = 'Shablon_5_Bosim_pasayishi.xlsx';
+const ZN_XL_NAME = 'Shablon_2_Bosim_pasayishi.xlsx';
 const MARK = 'gaz-shablon/zona/3', REQ = 'ha', OPT = 'ixtiyoriy';
 const FORM = [
   { g: '1. Hudud va hisob oraligʻi (quvurlar «Uchastkalar» varagʻida)' },
@@ -90306,7 +90309,7 @@ function znXlSheets(V = {}) {
     return [mid(++n), cell(t), { v: V[k] ?? '', s: 'input' }, mid(req), cell(hint), { v: k, s: 'cell' }, { f: check(k), v: V[k] ? OK : k === 'N' && !V.Q ? '● N yoki Q ni toʻldiring' : req === REQ ? TODO : '', s: 'cell' }, cell(ex)];
   });
   const malumot = { name: 'Malumot', cols: [5, 44, 26, 13, 48, 11, 30, 18], landscape: true, merges: ['A1:H1', 'A2:H2', 'A3:H3', ...FORM.map((f, i) => (f.g ? `A${F0 + i}:H${F0 + i}` : '')).filter(Boolean)], heights: { 1: 30, 2: 34 }, freeze: 4, valid, cond: color(`C${F0}:C${end}`, F0, 'G').concat(color(`G${F0}:G${end}`, F0, 'G')),
-    rows: [t1('5. Kirish bosimi pasayishi tahlili — Excel shabloni'), nt('Faqat sariq kataklarni toʻldiring. «Kod» ustunini va varaq nomlarini oʻzgartirmang. Oʻnlik son vergul yoki nuqta bilan yoziladi.'), mk, ['№', 'Koʻrsatkich', 'Qiymat', 'Majburiymi', 'Qanday toʻldiriladi', 'Kod', 'Tekshiruv', 'Namuna'].map(h), ...rows] };
+    rows: [t1('2. Kirish bosimi pasayishi tahlili — Excel shabloni'), nt('Faqat sariq kataklarni toʻldiring. «Kod» ustunini va varaq nomlarini oʻzgartirmang. Oʻnlik son vergul yoki nuqta bilan yoziladi.'), mk, ['№', 'Koʻrsatkich', 'Qiymat', 'Majburiymi', 'Qanday toʻldiriladi', 'Kod', 'Tekshiruv', 'Namuna'].map(h), ...rows] };
   const pEnd = PR0 + 23;
   const PZ = 5, v = (k, d) => If(blank(`Malumot!${AT[k]}`), d, num(`Malumot!${AT[k]}`));
   const profil = { name: 'Profil', cols: [16, 20, 20, 10, 30], merges: ['A1:E1', 'A2:E2', 'A3:E3'], heights: { 1: 30, 2: 50 }, freeze: 4, cond: color(`B${PR0}:B${pEnd}`, PR0, 'E').concat(color(`E${PR0}:E${pEnd}`, PR0, 'E')), valid: [{ ref: `B${PR0}:B${pEnd}`, title: 'Soatlik ulush', prompt: 'Eng yuklangan soat = 1. Boʻsh qolsa, standart ulush olinadi.' }],
@@ -90339,7 +90342,7 @@ function znXlSheets(V = {}) {
   const cnt = (ref, ch) => `COUNTIF(${ref},"${ch}*")`, G = `Malumot!$G$${F0}:$G$${end}`, E = `Profil!$E$${PR0}:$E$${pEnd}`, UG = `Uchastkalar!$G$${U0}:$G$${uEnd}`;
   const st = (ref, z) => If(`${cnt(ref, '✖')}>0`, `"✖ xato: "&${cnt(ref, '✖')}`, If(`${cnt(ref, '●')}>0`, `"● boʻsh: "&${cnt(ref, '●')}`, z));
   const need = Object.keys(V).length ? 0 : FORM.filter(f => f[2] === REQ).length + 1, needU = V.pipes?.length ? 0 : 1;
-  const B = [t1('5. Kirish bosimi pasayishi tahlili — qanday toʻldiriladi'), nt('Kirish bosimi P1 dan P2 ga tushirilganda gaz zaxirasi, bosim yetishmaydigan soatlar va ortiqcha gaz sarfi.'), [], [{ v: 'RANGLAR', s: 'bold' }],
+  const B = [t1('2. Kirish bosimi pasayishi tahlili — qanday toʻldiriladi'), nt('Kirish bosimi P1 dan P2 ga tushirilganda gaz zaxirasi, bosim yetishmaydigan soatlar va ortiqcha gaz sarfi.'), [], [{ v: 'RANGLAR', s: 'bold' }],
     [{ v: 'sariq', s: 'input' }, cell('shu yerga yoziladi')], [{ v: 'yashil', s: 'ok' }, cell('toʻgʻri kiritildi')], [{ v: 'qizil', s: 'bad' }, cell('xato: sababi «Tekshiruv» ustunida')], [], [{ v: 'QADAMLAR', s: 'bold' }],
     ...['«Malumot» varagʻida hisob oraligʻini (masalan, GTS → SHRP), bosim va sarfni kiriting. Katak bosilganda yonida izoh chiqadi.', '«Uchastkalar» varagʻida quvurlarni gaz yoʻli boʻyicha yozing: diametr oʻzgarsa, yangi qator.', '«Tekshiruv» ustunida «✔» boʻlishi kerak. «✖» boʻlsa, yonida sababi yozilgan.', 'Maʼlumot topilmasa, katakni boʻsh qoldiring. Taxminiy son yozmang.', 'Faylni saqlang va dasturda «Loyiha va uchastka hisobi» → «Kirish bosimi pasayishi tahlili» oynasidagi «Excel yuklash» tugmasi bilan tanlang. Hisob oʻzi bajariladi.'].map((s, i) => [mid(i + 1), cell(s)]), [], ['Varaq (bosing)', 'Mazmuni', 'Holati'].map(h)];
   const r0 = B.length + 1, L = [['Malumot', 'Hudud, hisob oraligʻi, bosim, sarf va qoʻshimcha sozlamalar.', { f: st(G, q('✔ tayyor')), v: need ? `● boʻsh: ${need}` : '✔ tayyor', s: 'cell' }], ['Uchastkalar', 'Quvur boʻlaklari: diametr, uzunlik, sarf (20 tagacha).', { f: st(UG, If(`${cnt(UG, '✔')}=0`, q('● boʻsh: 1'), `"✔ "&${cnt(UG, '✔')}&" ta uchastka"`)), v: needU ? '● boʻsh: 1' : `✔ ${V.pipes.length} ta uchastka`, s: 'cell' }], ['Profil', 'Soatlik sarf ulushlari (ixtiyoriy).', { f: st(E, If(`COUNTA(Profil!$B$${PR0}:$B$${pEnd})=0`, q('ixtiyoriy, boʻsh'), q('✔ tayyor'))), v: 'ixtiyoriy, boʻsh', s: 'cell' }], ['Natija', 'Excel hisoblagan dastlabki sonlar.', cell('')], ['Atamalar', 'Tushunarsiz soʻz uchrasa, shu yerdan qarang.', cell('')]];
