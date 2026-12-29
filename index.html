@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="uz-Latn">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-mHavEiSKYgVWoMhVpdirZ/IG1EtsePh1IkveHuOKdTE=' 'sha256-yQUNybcOaLBVjlLpGFDdhVGinMnyC2WLxlZCeE1PQLY=' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' data: blob: https://api.openai.com https://generativelanguage.googleapis.com https://api.wolframalpha.com https://www.wolframalpha.com; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-mHavEiSKYgVWoMhVpdirZ/IG1EtsePh1IkveHuOKdTE=' 'sha256-Xi+1fJB9Mcrhg8/2nGfit+R4jMc3gt1AYGrr3F/GQp0=' blob: 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'self' data: blob: https://api.openai.com https://generativelanguage.googleapis.com https://api.wolframalpha.com https://www.wolframalpha.com; worker-src blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -689,7 +689,7 @@ td.chain{min-width:420px;line-height:1.9}
 </div>
 <script>
 (function () {
-  var files = ["kod_00_lugat.js","kod_01.js","kod_02.js","kod_03.js","kod_04.js","kod_05.js","kod_06.js","kod_07.js","kod_08.js"], done = 0, failed = false;
+  var files = ["kod_00_lugat.js","kod_01.js","kod_02.js","kod_03.js","kod_04.js","kod_05.js","kod_06.js","kod_07.js","kod_08.js","kod_09.js"], done = 0, failed = false;
   var T = document.getElementById('gzBootT'), Bar = document.getElementById('gzBootB'), Btn = document.getElementById('gzBootR');
   function prog() { Bar.style.width = Math.max(4, Math.round(100 * done / files.length)) + '%'; T.textContent = 'Dastur yuklanmoqda… ' + done + ' / ' + files.length; }
   function fail(f) { if (failed) return; failed = true; T.textContent = 'Fayl yuklanmadi: ' + f + '. Internet aloqasini tekshirib, qayta urinib koʻring.'; Btn.hidden = false; }
